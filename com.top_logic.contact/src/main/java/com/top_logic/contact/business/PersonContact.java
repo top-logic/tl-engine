@@ -13,7 +13,6 @@ import java.util.Iterator;
 import java.util.Set;
 
 import com.top_logic.base.user.UserInterface;
-import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
@@ -22,7 +21,6 @@ import com.top_logic.knowledge.service.AssociationQuery;
 import com.top_logic.knowledge.service.db2.AssociationSetQuery;
 import com.top_logic.knowledge.wrap.StringWrapperAttributeComparator;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.util.TLContext;
 
 
@@ -97,13 +95,11 @@ public class PersonContact extends AbstractContact implements UserInterface {
 	 * Return the full name of the contact.
 	 * 
 	 * <p>
-	 * This method is used as method of the calculated {@link TLStructuredTypePart}
-	 * {@link PersonContact#FULLNAME}.
+	 * This is the value of the attribute {@link PersonContact#FULLNAME}.
 	 * </p>
 	 * 
 	 * @return The full name, never <code>null</code>.
 	 */
-	@CalledByReflection
 	public String getFullname() {
         String       theTitle  = (String) this.tValueByName(TITLE);
         StringBuffer theResult = new StringBuffer (64);

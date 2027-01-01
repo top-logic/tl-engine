@@ -90,11 +90,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.knowledge.wrap.Document#getData()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.element.model.storage.DocumentContentStorage"/>
 						</storage-algorithm>
 						<fulltext-relevant value="true"/>
 						<full-text>
@@ -162,11 +158,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.knowledge.wrap.WebFolder#getContent()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.element.model.storage.WebFolderContentStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>

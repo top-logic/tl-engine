@@ -126,13 +126,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<!-- The model of a TLModel is the element itself. -->
-											<!-- Empty chain results in return of the object itself. -->
-											<chain/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLModelModelStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</reference>
@@ -233,14 +227,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="module"/>
-												<get-value attribute="model"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="module"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</reference>
@@ -329,11 +318,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.dob.schema.config.DBColumnType#getDBType()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLPrimitiveDBTypeStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -342,11 +327,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.dob.schema.config.DBColumnType#getDBSize()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLPrimitiveDBSizeStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -355,11 +336,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.dob.schema.config.DBColumnType#getDBPrecision()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLPrimitiveDBPrecisionStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -368,11 +345,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.dob.schema.config.DBColumnType#isBinary()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLPrimitiveBinaryStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -432,11 +405,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLAssociation#getEnds()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLAssociationEndsStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</reference>
@@ -525,14 +494,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="owner"/>
-												<get-value attribute="model"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="owner"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</reference>
@@ -556,11 +520,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.DerivedTLTypePart#isDerived()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DerivedTLTypePartDerivedStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -621,11 +581,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLStructuredTypePart#isOverride()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLStructuredTypePartOverrideStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -634,11 +590,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLStructuredTypePart#getDefinition()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLStructuredTypePartDefinitionStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</reference>
@@ -686,11 +638,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLAssociationEnd#getEndIndex()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLAssociationEndIndexStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -729,14 +677,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="type"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</reference>
@@ -746,14 +689,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="mandatory"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -763,14 +701,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="multiple"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -780,14 +713,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="bag"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -796,14 +724,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="historyType"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -812,14 +735,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="deletionPolicy"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -829,14 +747,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="ordered"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -846,14 +759,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="abstract"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -862,14 +770,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="composite"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -878,14 +781,9 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="end"/>
-												<get-value attribute="aggregate"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+										reference="end"
+									/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -894,11 +792,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLReference#isBackwards()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLReferenceBackwardsStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -907,11 +801,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLReference#getOpposite()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLReferenceOppositeStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</reference>
@@ -920,11 +810,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLReference#getOppositeEnd()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLReferenceOppositeEndStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</reference>
@@ -961,12 +847,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<!-- FastListElement implements the method by fetching default from FastList and check for equality. This can not be described in the model. -->
-											<method-call method="com.top_logic.knowledge.wrap.list.FastListElement#isDefault()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLClassifierDefaultStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -1001,13 +882,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<get-value attribute="owner"/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TLClassifierTypeStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</reference>

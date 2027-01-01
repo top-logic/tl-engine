@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Replaces the computation through navigation steps of the attributes of the module "Contacts" by
+	a storage class in the stored model (Ticket #31106).
+
+	The replacement happens in the pre-processors, since the processors of other migrations read the
+	annotations of the attributes they change. The column is addressed with its name in the database,
+	since the stored table definition is readable only after all migrations.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31106_computed_attributes"
+		module="tl-contact"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+	</dependencies>
+	<pre-processors>
+		<processor class="com.top_logic.element.model.migration.XsltModelBaselineProcessor"
+			transform="/WEB-INF/kbase/migration/tl-contact/Ticket_31106_computed_attributes.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="META_ATTRIBUTE"
+			transform="/WEB-INF/kbase/migration/tl-contact/Ticket_31106_computed_attributes.transform.xslt"
+		/>
+	</pre-processors>
+</migration>

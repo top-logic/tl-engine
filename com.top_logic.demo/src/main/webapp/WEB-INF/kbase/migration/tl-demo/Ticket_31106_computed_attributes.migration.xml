@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Replaces the computation through navigation steps of the attributes of the modules of tl-demo by
+	a TL-Script in the stored model (Ticket #31106).
+
+	The replacement happens in the pre-processors, since the processors of other migrations read the
+	annotations of the attributes they change. The column is addressed with its name in the database,
+	since the stored table definition is readable only after all migrations.
+
+	The folder of an uploaded document is stated by the annotation "folder" instead of an option of
+	the storage algorithm.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31106_computed_attributes"
+		module="tl-demo"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-security-selfservice"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-layout-formeditor"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_29715_mail_url"
+			module="tl-mail"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-bpe"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_remove_search_lucene"
+			module="tl-bpe-app"
+		/>
+		<dependency name="Ticket_30712_remove_search_lucene"
+			module="tl-doc"
+		/>
+		<dependency name="Ticket_30982_historic_reference_columns"
+			module="tl-demo"
+		/>
+	</dependencies>
+	<pre-processors>
+		<processor class="com.top_logic.element.model.migration.XsltModelBaselineProcessor"
+			transform="/WEB-INF/kbase/migration/tl-demo/Ticket_31106_computed_attributes.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="META_ATTRIBUTE"
+			transform="/WEB-INF/kbase/migration/tl-demo/Ticket_31106_computed_attributes.transform.xslt"
+		/>
+	</pre-processors>
+	<processors>
+		<add-annotations name="DemoTypes:DemoTypes.A#document">
+			<annotations>
+				<folder>
+					<value
+						locate-attribute-value="x -> $x.get(`DemoTypes:DemoTypes.A#webFolder`)"
+						without-security="true"
+					/>
+				</folder>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="DemoPlain:DemoPlain.A#document">
+			<annotations>
+				<folder>
+					<value
+						locate-attribute-value="x -> $x.get(`DemoPlain:DemoPlain.A#webFolder`)"
+						without-security="true"
+					/>
+				</folder>
+			</annotations>
+		</add-annotations>
+	</processors>
+</migration>

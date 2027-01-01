@@ -56,15 +56,19 @@ public class TestMetricsService extends BasicTestCase {
 	/** A metric registered by code, independently of the service. */
 	private static final Counter STATIC_COUNTER = Counter.builder(COUNTER).register(Metrics.globalRegistry);
 
-	private static final CountDownLatch RELEASE_HANGING = new CountDownLatch(1);
+	/** Ends the computation of {@link HangingBinder}, a new one for each test. */
+	private static volatile CountDownLatch _releaseHanging;
 
-	private static final CountDownLatch RELEASE_METRIC = new CountDownLatch(1);
+	/** Ends the computation of {@link HangingMetric}, a new one for each test. */
+	private static volatile CountDownLatch _releaseMetric;
 
 	private MetricsService _service;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
+		_releaseHanging = new CountDownLatch(1);
+		_releaseMetric = new CountDownLatch(1);
 		TestMetricHistory.clearTable();
 	}
 
@@ -149,7 +153,7 @@ public class TestMetricsService extends BasicTestCase {
 			assertTrue("The shutdown waits for the computation of a value.",
 				System.nanoTime() - stop < TimeUnit.SECONDS.toNanos(5));
 		} finally {
-			RELEASE_HANGING.countDown();
+			_releaseHanging.countDown();
 		}
 	}
 
@@ -191,7 +195,7 @@ public class TestMetricsService extends BasicTestCase {
 			assertEquals(MetricState.ERROR, states.get(0).state());
 		} finally {
 			MetricsService.removeRecordingListener(listener);
-			RELEASE_METRIC.countDown();
+			_releaseMetric.countDown();
 		}
 	}
 
@@ -407,7 +411,7 @@ public class TestMetricsService extends BasicTestCase {
 
 		@Override
 		protected Number compute() throws Exception {
-			RELEASE_METRIC.await();
+			_releaseMetric.await();
 			return 1;
 		}
 	}
@@ -454,10 +458,11 @@ public class TestMetricsService extends BasicTestCase {
 
 		@Override
 		public void bindTo(MeterRegistry registry) {
+			CountDownLatch release = _releaseHanging;
 			Gauge.builder(METRIC, () -> {
-				while (RELEASE_HANGING.getCount() > 0) {
+				while (release.getCount() > 0) {
 					try {
-						RELEASE_HANGING.await();
+						release.await();
 					} catch (InterruptedException ex) {
 						// Does not react.
 					}

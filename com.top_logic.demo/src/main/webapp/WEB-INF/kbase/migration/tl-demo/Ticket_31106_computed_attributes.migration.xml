@@ -8,6 +8,9 @@
 	annotations of the attributes they change. The column is addressed with its name in the database,
 	since the stored table definition is readable only after all migrations.
 
+	The replacement does not know the name of the attribute it changes. An inverse reference needs no
+	computation, so that the processors remove it from the inverse references of this module.
+
 	The folder of an uploaded document is stated by the annotation "folder" instead of an option of
 	the storage algorithm.
 -->
@@ -73,6 +76,15 @@
 		/>
 	</pre-processors>
 	<processors>
+		<remove-annotations name="DemoTypes:DemoTypes.BC#structureReverse">
+			<annotation class="com.top_logic.element.config.annotation.TLStorage"/>
+		</remove-annotations>
+		<remove-annotations name="DemoTypes:DemoTypes.BC#typedWrapperCReverse">
+			<annotation class="com.top_logic.element.config.annotation.TLStorage"/>
+		</remove-annotations>
+		<remove-annotations name="DemoPlain:DemoPlain.BC#typedWrapperReverse">
+			<annotation class="com.top_logic.element.config.annotation.TLStorage"/>
+		</remove-annotations>
 		<add-annotations name="DemoTypes:DemoTypes.A#document">
 			<annotations>
 				<folder>

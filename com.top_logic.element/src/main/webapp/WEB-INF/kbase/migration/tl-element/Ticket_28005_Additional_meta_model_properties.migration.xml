@@ -92,6 +92,7 @@
 			<annotations>
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="composite"
 						reference="end"
 					/>
 				</storage-algorithm>
@@ -103,6 +104,7 @@
 			<annotations>
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="aggregate"
 						reference="end"
 					/>
 				</storage-algorithm>

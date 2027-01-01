@@ -7,6 +7,9 @@
 	The replacement happens in the pre-processors, since the processors of other migrations read the
 	annotations of the attributes they change. The column is addressed with its name in the database,
 	since the stored table definition is readable only after all migrations.
+
+	The replacement does not know the name of the attribute it changes. An inverse reference needs no
+	computation, so that the processors remove it from the attribute of this module.
 -->
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
@@ -39,4 +42,9 @@
 			transform="/WEB-INF/kbase/migration/tl-contact/Ticket_31106_computed_attributes.transform.xslt"
 		/>
 	</pre-processors>
+	<processors>
+		<remove-annotations name="Contacts:Contact.Company#staff">
+			<annotation class="com.top_logic.element.config.annotation.TLStorage"/>
+		</remove-annotations>
+	</processors>
 </migration>

@@ -26,7 +26,13 @@
 		</xsl:variable>
 		<xsl:choose>
 			<xsl:when test="$computation='-Contacts:Contact.Person#company'">
-				<!-- Value of an inverse reference. -->
+				<!--
+					The processors of the migration remove the script from "Contacts:Contact.Company#staff":
+					Without a storage algorithm, an inverse reference has the same value.
+				-->
+				<storage-algorithm>
+					<query expr="x -&gt; $x.referers(`Contacts:Contact.Person#company`)"/>
+				</storage-algorithm>
 			</xsl:when>
 			<xsl:when test="$class != ''">
 				<storage-algorithm>

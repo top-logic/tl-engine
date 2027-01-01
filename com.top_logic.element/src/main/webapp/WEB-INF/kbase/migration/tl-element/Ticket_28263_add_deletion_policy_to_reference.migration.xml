@@ -91,7 +91,7 @@
 		>
 		  <annotations>
 		    <storage-algorithm>
-		      <implementation class="com.top_logic.element.model.storage.DelegatingValueStorage" reference="end"/>
+		      <implementation class="com.top_logic.element.model.storage.DelegatingValueStorage" attribute="deletionPolicy" reference="end"/>
 		    </storage-algorithm>
 		  </annotations>
 		</create-property>

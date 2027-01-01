@@ -28,7 +28,8 @@ public class TestComputedAttributesTransform extends AbstractStorageTransformTes
 
 	public void testStaff() throws Exception {
 		assertReplaced("<navigate-backwards type=\"Contacts:Contact.Person\" attribute-name=\"company\"/>",
-			"-Contacts:Contact.Person#company", "");
+			"-Contacts:Contact.Person#company",
+			query("x -&gt; $x.referers(`Contacts:Contact.Person#company`)"));
 	}
 
 

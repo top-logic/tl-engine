@@ -19,6 +19,7 @@ import test.com.top_logic.layout.WebappFileManagerTestSetup;
 
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.mig.html.layout.LayoutStorage.LoadingHook;
 
 /**
@@ -158,6 +159,14 @@ public class TestLayoutStorage extends BasicTestCase {
 
 		waiter.assertReturns();
 		_hook.awaitRunEnded();
+	}
+
+	/**
+	 * (f) The texts for the literals in template arguments are available as long as layouts are
+	 * loaded: The background loading may still be running, when the application is stopped.
+	 */
+	public void testResourcesOutliveLoading() {
+		assertTrue(LayoutStorage.Module.INSTANCE.getDependencies().contains(ResourcesModule.Module.class));
 	}
 
 	private static void restart() throws RestartException {

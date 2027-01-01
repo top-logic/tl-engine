@@ -66,7 +66,8 @@ public class TestComputedAttributesTransform extends AbstractStorageTransformTes
 
 	private void assertInverse(String type, String attribute) throws Exception {
 		assertReplaced("<navigate-backwards type=\"" + type + "\" attribute-name=\"" + attribute + "\"/>",
-			"-" + type + "#" + attribute, "");
+			"-" + type + "#" + attribute,
+			query("x -&gt; $x.referers(`" + type + "#" + attribute + "`)"));
 	}
 
 	public void testFolder() throws Exception {

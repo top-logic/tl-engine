@@ -4,7 +4,7 @@
 	Replaces the computation through navigation steps of the attributes of the modules of tl-demo by
 	a TL-Script in the stored model (Ticket #31106).
 
-	An inverse reference has no storage algorithm of its own. The folder of the documents of
+	The folder of the documents of
 	"DemoTypes:DemoTypes.A" and "DemoPlain:DemoPlain.A" is stated by the annotation that the
 	migration adds to these attributes.
 -->
@@ -57,7 +57,13 @@
 		</xsl:variable>
 		<xsl:choose>
 			<xsl:when test="$computation='-DemoTypes:DemoTypes.A#structure' or $computation='-DemoTypes:DemoTypes.A#typedWrapperC' or $computation='-DemoPlain:DemoPlain.A#typedWrapper'">
-				<!-- Value of an inverse reference. -->
+				<!--
+					The processors of the migration remove the script from the inverse references: Without a
+					storage algorithm, they have the same value.
+				-->
+				<storage-algorithm>
+					<query expr="x -&gt; $x.referers(`{substring-after($computation, '-')}`)"/>
+				</storage-algorithm>
 			</xsl:when>
 			<xsl:when test="$parentAttribute != '' and contains($parentAttributes, concat(' ', $parentAttribute, ' '))">
 				<storage-algorithm>

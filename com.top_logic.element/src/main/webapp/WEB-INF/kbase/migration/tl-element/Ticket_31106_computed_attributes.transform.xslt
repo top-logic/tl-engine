@@ -128,6 +128,7 @@
 			<xsl:when test="$reference != ''">
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="{substring-after($computation, '/')}"
 						reference="{$reference}"
 					/>
 				</storage-algorithm>

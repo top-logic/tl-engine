@@ -95,8 +95,8 @@ public class TestComputedAttributesTransform extends AbstractStorageTransformTes
 		assertReplaced(
 			"<chain><get-value attribute=\"" + reference + "\"/><get-value attribute=\"" + attribute + "\"/></chain>",
 			reference + "/" + attribute,
-			storage("<implementation class=\"com.top_logic.element.model.storage.DelegatingValueStorage\" reference=\""
-				+ reference + "\"/>"));
+			storage("<implementation class=\"com.top_logic.element.model.storage.DelegatingValueStorage\" attribute=\""
+				+ attribute + "\" reference=\"" + reference + "\"/>"));
 	}
 
 	public void testOwner() throws Exception {

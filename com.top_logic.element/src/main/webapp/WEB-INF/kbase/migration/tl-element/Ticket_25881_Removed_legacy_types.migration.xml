@@ -360,6 +360,7 @@
 			<annotations>
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="model"
 						reference="module"
 					/>
 				</storage-algorithm>
@@ -422,6 +423,7 @@
 			<annotations>
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="model"
 						reference="owner"
 					/>
 				</storage-algorithm>
@@ -532,6 +534,7 @@
 			<annotations>
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="type"
 						reference="end"
 					/>
 				</storage-algorithm>
@@ -546,6 +549,7 @@
 			<annotations>
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="mandatory"
 						reference="end"
 					/>
 				</storage-algorithm>
@@ -560,6 +564,7 @@
 			<annotations>
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="multiple"
 						reference="end"
 					/>
 				</storage-algorithm>
@@ -574,6 +579,7 @@
 			<annotations>
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="bag"
 						reference="end"
 					/>
 				</storage-algorithm>
@@ -588,6 +594,7 @@
 			<annotations>
 				<storage-algorithm>
 					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						attribute="ordered"
 						reference="end"
 					/>
 				</storage-algorithm>

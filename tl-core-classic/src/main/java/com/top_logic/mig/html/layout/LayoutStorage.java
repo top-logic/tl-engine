@@ -53,6 +53,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 import com.top_logic.basic.util.Computation;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.util.StopWatch;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
@@ -90,6 +91,8 @@ import com.top_logic.util.error.TopLogicException;
 	CommandGroupRegistry.Module.class,
 	DynamicComponentService.Module.class,
 	FileSystemCache.Module.class,
+	// Literal texts in the arguments of a layout template are written in all supported languages.
+	ResourcesModule.Module.class,
 })
 @Label("Layout storage")
 @ServiceCategory.Of(UICategory.class)

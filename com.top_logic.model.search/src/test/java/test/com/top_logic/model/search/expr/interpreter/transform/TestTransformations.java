@@ -111,9 +111,11 @@ public class TestTransformations extends TestCase {
 	}
 
 	public void testLiteralNot() {
-		assertUnchanged(not(TRUE));
-		assertUnchanged(not(FALSE));
+		assertSimplified(FALSE, not(TRUE));
+		assertSimplified(TRUE, not(FALSE));
 		assertUnchanged(not(literal(null)));
+		assertUnchanged(not(literal("a")));
+		assertUnchanged(not(A));
 	}
 
 	public void testDuplicateNot() {

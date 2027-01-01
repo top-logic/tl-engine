@@ -90,12 +90,12 @@ x -> $x || true
 
 # Negation of a condition that becomes constant by a single rule
 c -> !($c || true)
-  => (c -> not(true))
+  => (c -> false)
   secured: 0 of 0
 
 # Negation of a condition that becomes constant by several rules
 c -> !(if($c, false, false))
-  => (c -> or(not(not($c)), not(false)))
+  => (c -> true)
   secured: 0 of 0
 
 # Rule duplicateNot

@@ -154,6 +154,8 @@ public final class Transformations {
 			case Or(var left, var right) when isLiteral(left, true) -> left;
 			case Or(var left, var right) when isLiteral(right, true) -> right;
 
+			case Not(Literal(Boolean value)) -> literal(Boolean.valueOf(!value.booleanValue()));
+
 			// Around another value, two negations convert it to a boolean.
 			case Not(Not(var b)) when isBoolean(b) -> b;
 

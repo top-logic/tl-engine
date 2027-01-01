@@ -5,7 +5,7 @@
  */
 package test.com.top_logic.model.search.expr.visit;
 
-import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
+import static com.top_logic.model.search.expr.SearchExpressions.*;
 
 import junit.framework.TestCase;
 
@@ -48,9 +48,30 @@ public class TestToString extends TestCase {
 	 * The attributes of a tag are separated by a single space.
 	 */
 	public void testTagWithAttributes() {
-		assertEquals("<a class=\"$css\" href=\"$target\">",
+		assertEquals("<a class=\"{$css}\" href=\"{$target}\">",
 			tag("a", false, attr("class", var("css")), attr("href", var("target"))).toString());
-		assertEquals("<br class=\"$css\"/>", tag("br", true, attr("class", var("css"))).toString());
+		assertEquals("<br class=\"{$css}\"/>", tag("br", true, attr("class", var("css"))).toString());
+	}
+
+	/**
+	 * Literal text and end tags are printed as their source.
+	 */
+	public void testLiteralHtml() {
+		assertEquals("{{{<p>A &amp; B</p>}}}", html(tag("p", false), text("A &amp; B"), endTag("p")).toString());
+		assertEquals("{{{\\{a\\} \\< \\\\ \"b\"}}}", html(text("{a} < \\ \"b\"")).toString());
+	}
+
+	/**
+	 * The literal parts of an attribute value are printed as their source, the other ones are
+	 * embedded.
+	 */
+	public void testAttributeValue() {
+		assertEquals("<p id=\"b\">", tag("p", false, attr("id", text("b"))).toString());
+		assertEquals("<p class=\"a {$x} b\">",
+			tag("p", false, attr("class", html(text("a "), var("x"), text(" b")))).toString());
+		assertEquals("<p title=\"\\{a\\} < \\\\ \\\"b\\\"\">",
+			tag("p", false, attr("title", text("{a} < \\ \"b\""))).toString());
+		assertEquals("<p title=\"{\"a\"}\">", tag("p", false, attr("title", literal("a"))).toString());
 	}
 
 }

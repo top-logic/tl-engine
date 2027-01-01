@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.layout.basic.fragments.RenderedFragment;
 import com.top_logic.model.search.expr.Access;
 import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.And;
@@ -65,6 +66,7 @@ import com.top_logic.model.search.expr.UnaryOperation;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.Var;
+import com.top_logic.model.search.expr.config.ExprPrinter;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.html.AttributeMacro;
 import com.top_logic.model.search.expr.html.HtmlMacro;
@@ -238,6 +240,8 @@ public final class ToString {
 					out.append('"');
 				} else if (value instanceof Collection<?> && ((Collection<?>) value).isEmpty()) {
 					out.append("none()");
+				} else if (value instanceof RenderedFragment text) {
+					out.append(ExprPrinter.quoteHtml(text.getRenderedContent()));
 				} else {
 					out.append(value);
 				}
@@ -286,11 +290,7 @@ public final class ToString {
 					if (isHtmlNative(content)) {
 						append(out, content);
 					} else {
-						// An embedded expression, e.g. a variable reference: must be wrapped in "{...}"
-						// to be distinguishable from literal HTML content.
-						out.append('{');
-						append(out, content);
-						out.append('}');
+						appendEmbedded(out, content);
 					}
 				}
 				out.append("}}}");
@@ -312,7 +312,13 @@ public final class ToString {
 				out.append(node.name());
 				out.append('=');
 				out.append('"');
-				append(out, node.value());
+				if (node.value() instanceof HtmlMacro values) {
+					for (SearchExpression content : values.contents()) {
+						appendAttributeContent(out, content);
+					}
+				} else {
+					appendAttributeContent(out, node.value());
+				}
 				out.append('"');
 			}
 			case Try node -> {
@@ -328,6 +334,24 @@ public final class ToString {
 			case AnnotatedSearchExpression node -> append(out, node.getExecutable());
 			default -> operation(out, expr.getClass().getSimpleName(), expr.parts());
 		}
+	}
+
+	private static void appendAttributeContent(StringBuilder out, SearchExpression content) {
+		if (content instanceof Literal(RenderedFragment text)) {
+			out.append(ExprPrinter.quoteAttribute(text.getRenderedContent()));
+		} else {
+			appendEmbedded(out, content);
+		}
+	}
+
+	/**
+	 * Appends an expression embedded into HTML, e.g. a variable reference: it must be wrapped in "{...}"
+	 * to be distinguishable from literal HTML content.
+	 */
+	private static void appendEmbedded(StringBuilder out, SearchExpression expr) {
+		out.append('{');
+		append(out, expr);
+		out.append('}');
 	}
 
 	/**

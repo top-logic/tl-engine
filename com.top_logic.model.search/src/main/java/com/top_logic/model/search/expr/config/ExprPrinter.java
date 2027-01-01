@@ -353,7 +353,7 @@ public class ExprPrinter implements ExprVisitor<Appendable, Appendable, IOExcept
 		arg.append("{{{");
 		for (HtmlContent x : expr.getContents()) {
 			if (x instanceof TextContent text) {
-				arg.append(quoteHtml(text));
+				arg.append(quoteHtml(text.getValue()));
 			} else {
 				x.visit(this, arg);
 			}
@@ -398,18 +398,18 @@ public class ExprPrinter implements ExprVisitor<Appendable, Appendable, IOExcept
 
 	@Override
 	public Appendable visit(TextContent node, Appendable arg) throws IOException {
-		arg.append(quoteAttribute(node));
+		arg.append(quoteAttribute(node.getValue()));
 		return arg;
 	}
 
-	/** The text as source between the tags of HTML. */
-	private static String quoteHtml(TextContent text) {
-		return text.getValue().replaceAll("[\\\\<{}]", "\\\\$0");
+	/** The given text as source between the tags of HTML. */
+	public static String quoteHtml(String text) {
+		return text.replaceAll("[\\\\<{}]", "\\\\$0");
 	}
 
-	/** The text as source in the value of an HTML attribute. */
-	private static String quoteAttribute(TextContent text) {
-		return text.getValue().replaceAll("[\\\\\"{}]", "\\\\$0");
+	/** The given text as source in the value of an HTML attribute. */
+	public static String quoteAttribute(String text) {
+		return text.replaceAll("[\\\\\"{}]", "\\\\$0");
 	}
 
 	@Override

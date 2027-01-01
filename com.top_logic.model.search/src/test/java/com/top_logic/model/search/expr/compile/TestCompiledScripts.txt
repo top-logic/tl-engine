@@ -511,7 +511,7 @@ x -> $x ? 'yes' : 'no'
 
 # HTML
 x -> {{{<div class="a {$x}" id="b"><br/>Text {$x + 1} {!(!isEmpty($x))}</div>}}}
-  => (x -> {{{<div class="{{{com.top_logic.layout.basic.fragments.RenderedFragment{$x}}}}" id="com.top_logic.layout.basic.fragments.RenderedFragment"><br/>com.top_logic.layout.basic.fragments.RenderedFragment{add($x, 1.0)}com.top_logic.layout.basic.fragments.RenderedFragment{isEmpty($x)}com.top_logic.model.search.expr.SearchExpressions$1}}})
+  => (x -> {{{<div class="a {$x}" id="b"><br/>Text {add($x, 1.0)} {isEmpty($x)}</div>}}})
   secured: 0 of 0
 
 # Functions with arguments

@@ -5,14 +5,12 @@
  */
 package com.top_logic.model.search.expr;
 
-import java.io.IOException;
 import java.util.Collections;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.NamedConstant;
-import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.fragments.Fragments;
+import com.top_logic.model.search.expr.html.EndTagFragment;
 
 /**
  * Utilities for conveniently constructing {@link SearchExpression}s.
@@ -183,12 +181,7 @@ public class SearchExpressions extends SearchExpressionFactory {
 	 * Creates a {@link #literal(Object)} {@link HTMLFragment} closing the given tag.
 	 */
 	public static SearchExpression endTag(String tag) {
-		return SearchExpressionFactory.literal(new HTMLFragment() {
-			@Override
-			public void write(DisplayContext context, TagWriter out) throws IOException {
-				out.endTag(tag);
-			}
-		});
+		return SearchExpressionFactory.literal(new EndTagFragment(tag));
 	}
 
 }

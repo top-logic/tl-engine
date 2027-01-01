@@ -150,6 +150,39 @@ public class TestTransformations extends TestCase {
 		assertNull(Transformations.distribute(and(or(A, B), C)));
 	}
 
+	/** A condition is distributed completely, or not at all, if it would become too large. */
+	public void testMaxSize() {
+		SearchExpression two = ofSize(2);
+		SearchExpression three = ofSize(3);
+
+		// The result has 2 * size + 1 + 2 + 3 nodes.
+		SearchExpression large = ofSize((Transformations.MAX_SIMPLIFIED_SIZE - 6) / 2);
+		assertSimplified(and(or(large, A), or(large, two)), or(large, and(A, two)));
+		assertUnchanged(or(large, and(A, three)));
+
+		// The result has 3 * size + 12 nodes.
+		SearchExpression condition = ofSize((Transformations.MAX_SIMPLIFIED_SIZE - 12) / 3);
+		assertSimplified(and(or(and(condition, not(A)), not(condition)), or(and(condition, not(A)), not(B))),
+			ifElse(condition, not(A), not(B)));
+		assertUnchanged(ifElse(condition, EQ, not(B)));
+
+		SearchExpression filterPart = ofSize((Transformations.MAX_DISTRIBUTED_SIZE - 6) / 2);
+		assertEquals(and(or(A, filterPart), or(two, filterPart)).toString(),
+			Transformations.distribute(or(and(A, two), filterPart)).toString());
+		assertNull(Transformations.distribute(or(and(A, three), filterPart)));
+
+		// The limit applies to the whole condition.
+		assertUnchanged(and(or(A, and(B, C)), or(large, and(A, B))));
+		// Another condition is not affected.
+		assertSimplified(filter(or(large, and(A, three)), lambda("x", and(or(A, B), or(A, C)))),
+			filter(or(large, and(A, three)), lambda("x", or(A, and(B, C)))));
+	}
+
+	/** An expression with the given number of nodes that no rule matches. */
+	private static SearchExpression ofSize(int size) {
+		return list(Collections.nCopies(size - 1, A).toArray(SearchExpression[]::new));
+	}
+
 	public void testPulloutUnionFromFilter() {
 		SearchExpression f = lambda("x", A);
 		assertSimplified(union(filter(A, f), filter(B, f)), filter(union(A, B), f));

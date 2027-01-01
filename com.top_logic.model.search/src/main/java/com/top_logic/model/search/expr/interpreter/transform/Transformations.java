@@ -8,6 +8,8 @@ package com.top_logic.model.search.expr.interpreter.transform;
 import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
 
 import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.model.search.expr.And;
@@ -44,12 +46,56 @@ import com.top_logic.model.search.expr.Union;
  */
 public final class Transformations {
 
+	/**
+	 * Maximum number of nodes of a condition created by {@link #simplify(SearchExpression)}.
+	 * 
+	 * <p>
+	 * Some rules use a part of the condition twice: they move an <code>and</code> out of an
+	 * <code>or</code>, or replace an <code>if</code> with boolean branches. Applied repeatedly, they
+	 * double the condition again and again: for {@code (a1 and b1) or (a2 and b2) or ...}, each additional
+	 * group doubles the number of comparisons. These rules are not applied to a condition that would
+	 * become larger than this limit. Its value is the same without them, but a filter using it may have
+	 * a smaller part that is evaluated by the database.
+	 * </p>
+	 * 
+	 * @see #MAX_DISTRIBUTED_SIZE
+	 */
+	public static final int MAX_SIMPLIFIED_SIZE = 600_000;
+
+	/**
+	 * Maximum number of nodes of a condition created by {@link #distribute(SearchExpression)}.
+	 * 
+	 * <p>
+	 * The limit is smaller than {@link #MAX_SIMPLIFIED_SIZE}, since the result is analyzed for parts that
+	 * can be evaluated by the database.
+	 * </p>
+	 */
+	public static final int MAX_DISTRIBUTED_SIZE = 200_000;
+
 	private final boolean _distributeLeftAnd;
+
+	private final int _maxSize;
 
 	private boolean _leftAndDistributed;
 
-	private Transformations(boolean distributeLeftAnd) {
+	/**
+	 * Whether the rules that use a part twice are applied in the condition being transformed,
+	 * <code>null</code> outside of a condition.
+	 */
+	private Boolean _duplicating;
+
+	/** Results of {@link #mayDuplicate(SearchExpression)} by the identity of the condition. */
+	private final Map<SearchExpression, Boolean> _mayDuplicate = new IdentityHashMap<>();
+
+	/**
+	 * Number of nodes of the condition {@link #mayDuplicate(SearchExpression)} is testing, <code>0</code>
+	 * outside of a test.
+	 */
+	private long _testedSize;
+
+	private Transformations(boolean distributeLeftAnd, int maxSize) {
 		_distributeLeftAnd = distributeLeftAnd;
+		_maxSize = maxSize;
 	}
 
 	/**
@@ -60,7 +106,7 @@ public final class Transformations {
 	 * @return An expression with the same result. The given expression, if no rule matches.
 	 */
 	public static SearchExpression simplify(SearchExpression expr) {
-		return new Transformations(false).transform(expr);
+		return new Transformations(false, MAX_SIMPLIFIED_SIZE).transform(expr);
 	}
 
 	/**
@@ -78,7 +124,7 @@ public final class Transformations {
 	 * @return The rewritten expression, <code>null</code>, if it contains no {@code (b1 and b2) or b3}.
 	 */
 	public static SearchExpression distribute(SearchExpression expr) {
-		Transformations transformations = new Transformations(true);
+		Transformations transformations = new Transformations(true, MAX_DISTRIBUTED_SIZE);
 		SearchExpression result = transformations.transform(expr);
 		return transformations._leftAndDistributed ? result : null;
 	}
@@ -101,17 +147,84 @@ public final class Transformations {
 	 *           several matching rules is applied first, decides about the form of the result.
 	 */
 	private SearchExpression transformOnce(SearchExpression expr) {
+		return transformOnce(expr, false);
+	}
+
+	/**
+	 * @param inCondition
+	 *        Whether the given expression is an operand of a {@link #isConditionNode(SearchExpression)
+	 *        condition}.
+	 */
+	private SearchExpression transformOnce(SearchExpression expr, boolean inCondition) {
 		if (expr instanceof KBQuery) {
 			// A compiled query stays as it is.
 			return expr;
 		}
-		SearchExpression result = expr.mapParts(this::transformOnce);
+		boolean isCondition = isConditionNode(expr);
+		if (!isCondition || inCondition) {
+			return transformNode(expr, isCondition);
+		}
+
+		boolean mayDuplicate = mayDuplicate(expr);
+		Boolean outer = _duplicating;
+		_duplicating = mayDuplicate;
+		SearchExpression result = transformNode(expr, true);
+		_duplicating = outer;
+		// The next pass continues with the same decision.
+		_mayDuplicate.put(result, mayDuplicate);
+		return result;
+	}
+
+	private SearchExpression transformNode(SearchExpression expr, boolean isCondition) {
+		SearchExpression result = expr.mapParts(part -> transformOnce(part, isCondition));
 		while (true) {
 			SearchExpression before = result;
 			result = applyRule(before);
 			if (result == before) {
 				return result;
 			}
+		}
+	}
+
+	/**
+	 * Whether the given condition stays within the size limit, if the rules that use a part twice are
+	 * applied until none of them matches.
+	 */
+	private boolean mayDuplicate(SearchExpression condition) {
+		Boolean known = _mayDuplicate.get(condition);
+		if (known != null) {
+			return known;
+		}
+		boolean result = testDuplication(condition);
+		_mayDuplicate.put(condition, result);
+		return result;
+	}
+
+	private boolean testDuplication(SearchExpression condition) {
+		Boolean outerDuplicating = _duplicating;
+		long outerSize = _testedSize;
+		boolean leftAndDistributed = _leftAndDistributed;
+		try {
+			_duplicating = true;
+			SearchExpression result = condition;
+			while (true) {
+				SearchExpression before = result;
+				_testedSize = size(before);
+				if (_testedSize > _maxSize) {
+					return false;
+				}
+				result = transformNode(before, true);
+				if (_testedSize > _maxSize) {
+					return false;
+				}
+				if (result == before) {
+					return true;
+				}
+			}
+		} finally {
+			_duplicating = outerDuplicating;
+			_testedSize = outerSize;
+			_leftAndDistributed = leftAndDistributed;
 		}
 	}
 
@@ -142,7 +255,7 @@ public final class Transformations {
 
 			// A condition with boolean branches.
 			case IfElse(var condition, var b1, var b2) when isBoolean(b1) && isBoolean(b2) ->
-				or(and(condition, b1), and(not(condition), b2));
+				duplicate(expr, or(and(condition, b1), and(not(condition), b2)));
 
 			case And(var left, var right) when isLiteral(left, false) -> left;
 			case And(var left, var right) when isLiteral(right, false) -> right;
@@ -164,14 +277,66 @@ public final class Transformations {
 			case Not(Or(var b1, var b2)) -> and(not(b1), not(b2));
 
 			// The conjunction is moved to the outside.
-			case Or(var b1, And(var b2, var b3)) -> and(or(b1, b2), or(b1, b3));
+			case Or(var b1, And(var b2, var b3)) -> duplicate(expr, and(or(b1, b2), or(b1, b3)));
 			case Or(And(var b1, var b2), var b3) when _distributeLeftAnd -> {
-				_leftAndDistributed = true;
-				yield and(or(b1, b3), or(b2, b3));
+				SearchExpression result = duplicate(expr, and(or(b1, b3), or(b2, b3)));
+				if (result != expr) {
+					_leftAndDistributed = true;
+				}
+				yield result;
 			}
 
 			default -> expr;
 		};
+	}
+
+	/**
+	 * The given replacement of a node that uses a part of the node twice, or the node itself, if the
+	 * condition would become too large.
+	 */
+	private SearchExpression duplicate(SearchExpression node, SearchExpression replacement) {
+		boolean duplicating = _duplicating == null ? mayDuplicate(node) : _duplicating;
+		if (!duplicating) {
+			return node;
+		}
+		if (_testedSize > 0) {
+			if (_testedSize > _maxSize) {
+				// The test has failed already.
+				return node;
+			}
+			_testedSize += size(replacement) - size(node);
+		}
+		return replacement;
+	}
+
+	/** The number of nodes of the given expression. */
+	private static long size(SearchExpression expr) {
+		long result = 1;
+		for (SearchExpression part : expr.parts()) {
+			result += size(part);
+		}
+		return result;
+	}
+
+	/**
+	 * Whether the given expression combines conditions. Together with the directly nested ones, it is the
+	 * condition whose size is limited.
+	 * 
+	 * @implNote An <code>if</code> is recognized before its branches are rewritten. Otherwise, each level
+	 *           of nested <code>if</code>s would be tested on its own.
+	 */
+	private static boolean isConditionNode(SearchExpression expr) {
+		return switch (expr) {
+			case And and -> true;
+			case Or or -> true;
+			case Not not -> true;
+			case IfElse(var condition, var b1, var b2) -> isCondition(b1) && isCondition(b2);
+			default -> false;
+		};
+	}
+
+	private static boolean isCondition(SearchExpression expr) {
+		return isBoolean(expr) || isConditionNode(expr);
 	}
 
 	private static boolean isEmptySet(SearchExpression expr) {

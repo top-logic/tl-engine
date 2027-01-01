@@ -44,4 +44,13 @@ public class TestToString extends TestCase {
 		assertEquals("{{{<b>{$x}}}}", expr.toString());
 	}
 
+	/**
+	 * The attributes of a tag are separated by a single space.
+	 */
+	public void testTagWithAttributes() {
+		assertEquals("<a class=\"$css\" href=\"$target\">",
+			tag("a", false, attr("class", var("css")), attr("href", var("target"))).toString());
+		assertEquals("<br class=\"$css\"/>", tag("br", true, attr("class", var("css"))).toString());
+	}
+
 }

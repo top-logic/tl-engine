@@ -300,7 +300,6 @@ public final class ToString {
 				out.append(node.tag());
 				for (SearchExpression attr : node.attributes()) {
 					append(out, attr);
-					out.append((Object) null);
 				}
 				if (node.empty()) {
 					out.append("/>");

@@ -7,11 +7,13 @@ package com.top_logic.model.search.expr.query;
 
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.TLType;
 import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.cache.TLModelOperations;
 import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.interpreter.TypeResolver;
 import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 
 /**
@@ -30,11 +32,14 @@ final class CompiledQueryExecutor extends QueryExecutor {
 
 	/**
 	 * The expression compiled for a state of the model.
+	 *
+	 * @param resultType
+	 *        See {@link QueryExecutor#getResultType()}.
 	 */
-	private record Compilation(Object modelState, SearchExpression expr) {
+	private record Compilation(Object modelState, SearchExpression expr, TLType resultType) {
 
 		Compilation withoutSecurity() {
-			return new Compilation(modelState, UpdateSecurity.disableSecurity(expr));
+			return new Compilation(modelState, UpdateSecurity.disableSecurity(expr), resultType);
 		}
 
 	}
@@ -70,7 +75,9 @@ final class CompiledQueryExecutor extends QueryExecutor {
 	}
 
 	private Compilation compile(Object modelState, SearchExpression expr) {
-		return new Compilation(modelState, compileExpr(_knowledgeBase, _tlModel, expr));
+		SearchExpression bound = resolve(expr);
+		TLType resultType = new TypeResolver(_tlModel).resolve(bound);
+		return new Compilation(modelState, compileBound(_knowledgeBase, bound), resultType);
 	}
 
 	@Override
@@ -85,9 +92,18 @@ final class CompiledQueryExecutor extends QueryExecutor {
 
 	@Override
 	public SearchExpression getSearch() {
+		return compilation().expr();
+	}
+
+	@Override
+	public TLType getResultType() {
+		return compilation().resultType();
+	}
+
+	private Compilation compilation() {
 		Compilation compilation = _compilation;
 		if (_source == null) {
-			return compilation.expr();
+			return compilation;
 		}
 		// Determined before compiling: a change in the meantime leads to another compilation.
 		Object modelState = modelState();
@@ -98,7 +114,7 @@ final class CompiledQueryExecutor extends QueryExecutor {
 			}
 			_compilation = compilation;
 		}
-		return compilation.expr();
+		return compilation;
 	}
 
 	@Override

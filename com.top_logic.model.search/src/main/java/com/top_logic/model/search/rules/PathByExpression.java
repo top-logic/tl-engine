@@ -793,7 +793,8 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	private static SearchExpression prepare(Expr expression) {
 		SearchExpressionCompiler compiler =
 			new SearchExpressionCompiler(PersistencyLayer.getKnowledgeBase().getMORepository());
-		return UpdateSecurity.disableSecurity(compiler.prepareParts(toSearchExpression(expression)));
+		SearchExpression bound = QueryExecutor.resolve(toSearchExpression(expression));
+		return UpdateSecurity.disableSecurity(compiler.prepareParts(bound));
 	}
 
 	private static SearchExpression toSearchExpression(Expr expression) {

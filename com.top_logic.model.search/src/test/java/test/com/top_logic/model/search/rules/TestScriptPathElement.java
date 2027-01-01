@@ -31,9 +31,12 @@ import test.com.top_logic.model.search.model.testScriptPathElement.ZAreaInstance
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.boundsec.manager.ElementSecurityUpdateManager;
@@ -1367,6 +1370,41 @@ public class TestScriptPathElement extends BasicTestCase {
 			+ " : TestScriptPathElement:Assignment";
 		assertEquals(TagUtil.encodeXML("expr: " + expected),
 			tooltip.toString().replaceAll("ID\\(\\d+\\)", "ID(#)").replace(TagUtil.encodeXML(table), "TABLE"));
+	}
+
+	/**
+	 * Tests that a side effect in the filter of a path happens once per object.
+	 */
+	public void testSideEffectInFilter() {
+		try (Transaction tx = beginTX()) {
+			Plant plant = createPlant("plant");
+			ZArea area = createZArea("z1");
+			createAssignment("assign1", plant, area);
+			createAssignment("assign2", plant, area);
+			tx.commit();
+		}
+		assertLoggedOncePerObject("$a.get(`TestScriptPathElement:Assignment#plant`) != null");
+		assertLoggedOncePerObject("$a.size() == 1");
+	}
+
+	private void assertLoggedOncePerObject(String condition) {
+		String marker = "visited: ";
+		PathByExpression path = newPathByExpression("all(`TestScriptPathElement:Assignment`).filter(a -> {"
+			+ "log('" + marker + "' + $a.get(`TestScriptPathElement:Assignment#name`)); " + condition + " })");
+
+		CollectingLogListener log = new CollectingLogListener(Set.of(Level.INFO), true);
+		try {
+			assertEquals(2, path.getValues(null).size());
+		} finally {
+			log.deactivate();
+		}
+		List<String> visited = log.getLogEntries().stream()
+			.map(LogEntry::getMessage)
+			.filter(message -> message.contains(marker))
+			.map(message -> message.substring(message.indexOf(marker) + marker.length()))
+			.sorted()
+			.toList();
+		assertEquals(List.of("assign1", "assign2"), visited);
 	}
 
 	/**

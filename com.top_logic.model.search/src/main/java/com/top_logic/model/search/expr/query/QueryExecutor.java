@@ -261,6 +261,13 @@ public abstract class QueryExecutor {
 	 * </p>
 	 */
 	public static SearchExpression compileExpr(KnowledgeBase kb, TLModel model, SearchExpression expr) {
+		return compileBound(kb, resolve(expr));
+	}
+
+	/**
+	 * Optimizes the given expression with {@link #resolve(SearchExpression) bound variables}.
+	 */
+	static SearchExpression compileBound(KnowledgeBase kb, SearchExpression expr) {
 		return compiler(kb).compile(expr);
 	}
 
@@ -385,11 +392,16 @@ public abstract class QueryExecutor {
 	public abstract SearchExpression getSearch();
 
 	/**
-	 * The type of the result of the {@link #getSearch() expression}.
+	 * The type of the result of the executed expression.
+	 *
+	 * <p>
+	 * It is the type of the expression as written, and does not depend on its
+	 * {@link #getSearch() optimization}.
+	 * </p>
 	 *
 	 * @return <code>null</code>, if the type is not known.
 	 */
-	public final TLType getResultType() {
+	public TLType getResultType() {
 		return new TypeResolver(getTLModel()).resolve(getSearch());
 	}
 

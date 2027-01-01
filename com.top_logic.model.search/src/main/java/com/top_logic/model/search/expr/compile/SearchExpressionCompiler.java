@@ -14,7 +14,6 @@ import com.top_logic.model.search.expr.compile.transform.CreateTableAccess;
 import com.top_logic.model.search.expr.compile.transform.FilterCompiler;
 import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
 import com.top_logic.model.search.expr.interpreter.ConstantFolding;
-import com.top_logic.model.search.expr.interpreter.DefResolver;
 import com.top_logic.model.search.expr.interpreter.transform.Transformations;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -46,14 +45,15 @@ public class SearchExpressionCompiler {
 	 * Optimizes the given {@link SearchExpression}.
 	 * 
 	 * @param expr
-	 *        The {@link SearchExpression} to compile.
+	 *        The {@link SearchExpression} to compile, with
+	 *        {@link QueryExecutor#resolve(SearchExpression) bound variables}.
 	 * @return An optimized version for more efficient interpretation. See
 	 *         {@link QueryExecutor#interpret(KnowledgeBase, TLModel, SearchExpression)}.
 	 */
 	public SearchExpression compile(SearchExpression expr) {
 		boolean sideEffectFree = !HasSideEffects.test(expr);
 
-		SearchExpression result = prepare(DefResolver.resolve(expr));
+		SearchExpression result = prepare(expr);
 		if (sideEffectFree) {
 			// Structurally simplify the expression (union pull-out, and pull-out)
 			result = Transformations.simplify(result);
@@ -64,8 +64,8 @@ public class SearchExpressionCompiler {
 	}
 
 	/**
-	 * Binds the variables of the given expression and prepares the parts of its root node for an
-	 * evaluation that sees changes that are not committed yet.
+	 * Prepares the parts of the root node of the given expression for an evaluation that sees
+	 * changes that are not committed yet.
 	 * 
 	 * <p>
 	 * An access to the instances of a type becomes a query, and operations on constants are computed. A
@@ -79,13 +79,13 @@ public class SearchExpressionCompiler {
 	 * </p>
 	 * 
 	 * @param expr
-	 *        The expression to prepare.
+	 *        The expression to prepare, with
+	 *        {@link QueryExecutor#resolve(SearchExpression) bound variables}.
 	 * @return An expression with the same result that can be evaluated.
 	 */
 	public SearchExpression prepareParts(SearchExpression expr) {
-		SearchExpression bound = DefResolver.resolve(expr);
-		boolean sideEffectFree = !HasSideEffects.test(bound);
-		return bound.mapParts(part -> {
+		boolean sideEffectFree = !HasSideEffects.test(expr);
+		return expr.mapParts(part -> {
 			SearchExpression prepared = prepare(part);
 			return sideEffectFree ? prepared : _filterCompiler.compile(prepared);
 		});

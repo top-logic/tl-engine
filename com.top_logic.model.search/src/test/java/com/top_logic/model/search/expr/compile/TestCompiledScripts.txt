@@ -1,0 +1,520 @@
+# Rule emptyUnion1
+l -> union($l, $l.filter(x -> false))
+  => (l -> $l)
+  secured: 0 of 0
+
+# Rule emptyUnion2
+l -> union($l.filter(x -> false), $l)
+  => (l -> $l)
+  secured: 0 of 0
+
+# Rule emptyIntersection1
+l -> intersection($l, $l.filter(x -> false))
+  => (l -> none())
+  secured: 0 of 0
+
+# Rule emptyIntersection2
+l -> intersection($l.filter(x -> false), $l)
+  => (l -> none())
+  secured: 0 of 0
+
+# Rule trueFilter
+l -> $l.filter(x -> true)
+  => (l -> $l)
+  secured: 0 of 0
+
+# Rule falseFilter
+l -> $l.filter(x -> false)
+  => (l -> none())
+  secured: 0 of 0
+
+# Rule emptyFilter
+l -> $l.filter(x -> false).filter(x -> $x == 1)
+  => (l -> none())
+  secured: 0 of 0
+
+# Rule trueIfElse: the condition becomes constant by other rules
+c -> a -> b -> if($c || true, $a, $b)
+  => (c -> (a -> (b -> $a)))
+  secured: 0 of 0
+
+# Rule falseIfElse: the condition becomes constant by other rules
+c -> a -> b -> if(if($c, false, false), $a, $b)
+  => (c -> (a -> (b -> $b)))
+  secured: 0 of 0
+
+# Rule booleanIfElse
+c -> x -> y -> if($c, isEmpty($x), $y == 1)
+  => (c -> (x -> (y -> and(or(and($c, isEmpty($x)), not($c)), or(and($c, isEmpty($x)), isEqual($y, 1.0))))))
+  secured: 0 of 0
+
+# Rule andFalse1
+c -> x -> if($c, false, false) && isEmpty($x)
+  => (c -> (x -> false))
+  secured: 0 of 0
+
+# Rule andFalse2
+c -> x -> isEmpty($x) && if($c, false, false)
+  => (c -> (x -> false))
+  secured: 0 of 0
+
+# Rule andTrue1
+c -> x -> ($c || true) && isEmpty($x)
+  => (c -> (x -> isEmpty($x)))
+  secured: 0 of 0
+
+# Rule andTrue2
+c -> x -> isEmpty($x) && ($c || true)
+  => (c -> (x -> isEmpty($x)))
+  secured: 0 of 0
+
+# Rule orFalse1
+c -> x -> if($c, false, false) || isEmpty($x)
+  => (c -> (x -> isEmpty($x)))
+  secured: 0 of 0
+
+# Rule orFalse2
+c -> x -> isEmpty($x) || if($c, false, false)
+  => (c -> (x -> and(or(isEmpty($x), not($c)), isEmpty($x))))
+  secured: 0 of 0
+
+# Rule orTrue1
+c -> x -> ($c || true) || isEmpty($x)
+  => (c -> (x -> true))
+  secured: 0 of 0
+
+# Rule orTrue2
+x -> $x || true
+  => (x -> true)
+  secured: 0 of 0
+
+# Negation of a condition that becomes constant by a single rule
+c -> !($c || true)
+  => (c -> not(true))
+  secured: 0 of 0
+
+# Negation of a condition that becomes constant by several rules
+c -> !(if($c, false, false))
+  => (c -> or(not(not($c)), not(false)))
+  secured: 0 of 0
+
+# Rule duplicateNot
+x -> !(!isEmpty($x))
+  => (x -> isEmpty($x))
+  secured: 0 of 0
+
+# Rule duplicateNot does not apply to a value that is no boolean
+x -> !(!$x)
+  => (x -> not(not($x)))
+  secured: 0 of 0
+
+# Rule distributeNotAnd
+a -> b -> !($a && $b)
+  => (a -> (b -> or(not($a), not($b))))
+  secured: 0 of 0
+
+# Rule distributeNotOr
+a -> b -> !($a || $b)
+  => (a -> (b -> and(not($a), not($b))))
+  secured: 0 of 0
+
+# Rule distributeOrAnd2
+a -> b -> c -> $a || ($b && $c)
+  => (a -> (b -> (c -> and(or($a, $b), or($a, $c)))))
+  secured: 0 of 0
+
+# Rule distributeOrAnd1 is not applied outside of database conditions
+a -> b -> c -> ($a && $b) || $c
+  => (a -> (b -> (c -> or(and($a, $b), $c))))
+  secured: 0 of 0
+
+# Rule pulloutUnionFromFilter
+a -> b -> union($a, $b).filter(x -> $x == 1)
+  => (a -> (b -> union(filter($a, (x -> isEqual($x, 1.0))), filter($b, (x -> isEqual($x, 1.0))))))
+  secured: 0 of 0
+
+# Rule pulloutUnionFromFilter with a function that is no lambda
+a -> b -> f -> union($a, $b).filter($f)
+  => (a -> (b -> (f -> union(filter($a, $f), filter($b, $f)))))
+  secured: 0 of 0
+
+# Rule pulloutUnionFromFilter with an outer variable of the same name
+x -> union($x, all(`TestTransformUtil:A`)).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')
+  => (x -> union(filter($x, (x -> isEqual($x.name, "foo"))), query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A))))
+  secured: 4 of 4
+
+# Rule booleanIfElse with a constant branch
+c -> x -> if($c, true, isEmpty($x))
+  => (c -> (x -> and(or($c, not($c)), or($c, isEmpty($x)))))
+  secured: 0 of 0
+
+# Rule booleanIfElse with a constant branch
+c -> x -> if($c, isEmpty($x), false)
+  => (c -> (x -> and(or(and($c, isEmpty($x)), not($c)), and($c, isEmpty($x)))))
+  secured: 0 of 0
+
+# Rule booleanIfElse does not apply to a branch that is no boolean
+c -> x -> if($c, true, $x)
+  => (c -> (x -> ($c ? true : $x)))
+  secured: 0 of 0
+
+# Several rules
+a -> b -> c -> !(!isEmpty($a) && ($b || !($c && isEmpty($b))))
+  => (a -> (b -> (c -> and(or(isEmpty($a), not($b)), and(or(isEmpty($a), not(not($c))), or(isEmpty($a), isEmpty($b)))))))
+  secured: 0 of 0
+
+# Rule distributeOrAnd1 in a database condition
+all(`TestTLScriptSecurity:Project`).filter(p -> ($p.get(`TestTLScriptSecurity:Project#budget`) > 500 and $p.get(`TestTLScriptSecurity:Project#confidential`).stringStartsWith('s')) or $p.get(`TestTLScriptSecurity:Project#budget`) > 150)
+  => query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), ((attribute(context(), TLSecProject.budget) > 500) || (attribute(context(), TLSecProject.budget) > 150))) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget > 500.0, stringStartsWith($p.confidential, "s", false)), $p.budget > 150.0)), unrestricted: query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), ((attribute(context(), TLSecProject.budget) > 500) || (attribute(context(), TLSecProject.budget) > 150))) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget > 500.0, stringStartsWith($p.confidential, "s", false)), $p.budget > 150.0))))
+  secured: 8 of 8
+
+# Rule distributeOrAnd1 in a database condition with a variable
+limit -> all(`TestTLScriptSecurity:Project`).filter(p -> ($p.get(`TestTLScriptSecurity:Project#budget`) < $limit and $p.get(`TestTLScriptSecurity:Project#confidential`).stringStartsWith('s')) or $p.get(`TestTLScriptSecurity:Project#budget`) > $limit)
+  => (limit -> query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget < $limit, stringStartsWith($p.confidential, "s", false)), $p.budget > $limit)), unrestricted: query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget < $limit, stringStartsWith($p.confidential, "s", false)), $p.budget > $limit)))))
+  dynamic: ((attribute(context(), TLSecProject.budget) < 150) || (attribute(context(), TLSecProject.budget) > 150))
+  dynamic: ((attribute(context(), TLSecProject.budget) < 150) || (attribute(context(), TLSecProject.budget) > 150))
+  secured: 8 of 8
+
+# Rule distributeOrAnd1 does not give a database condition
+all(`TestTLScriptSecurity:Project`).filter(p -> ($p.get(`TestTLScriptSecurity:Project#name`).stringStartsWith('a') and $p.get(`TestTLScriptSecurity:Project#confidential`).stringStartsWith('s')) or $p.get(`TestTLScriptSecurity:Project#budget`) > 150)
+  => query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and(stringStartsWith($p.name, "a", false), stringStartsWith($p.confidential, "s", false)), $p.budget > 150.0)), unrestricted: query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and(stringStartsWith($p.name, "a", false), stringStartsWith($p.confidential, "s", false)), $p.budget > 150.0))))
+  secured: 8 of 8
+
+# All instances of a type in one table
+all(`TestSearchExpression:WithDatabaseColumns`)
+  => query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns)
+  secured: 1 of 1
+
+# All instances of a type with specializations
+all(`TestSearchExpression:B`)
+  => query(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestSearchExpression:B, TestSearchExpression:BSpecial, TestSearchExpression:C})) : TestSearchExpression:B)
+  secured: 1 of 1
+
+# All instances of a type in several tables
+all(`TestSearchExpression:D`)
+  => query(filter(all(GenericObject), in(reference(context(), GenericObject.tType:name), {TestSearchExpression:D})) : TestSearchExpression:D)
+  secured: 1 of 1
+
+# All instances of an enumeration
+all(`TestSearchExpression:MyEnum`)
+  => all(TestSearchExpression:MyEnum)
+  secured: 1 of 1
+
+# Filter in the database
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#name`) == 'foo')
+  => query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')) : TestSearchExpression:WithDatabaseColumns, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')) : TestSearchExpression:WithDatabaseColumns))
+  secured: 3 of 3
+
+# Filter in the database with the order of the operands exchanged
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> 5 < $x.get(`TestSearchExpression:WithDatabaseColumns#int`))
+  => query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (5 < attribute(context(), WithDatabaseColumns.int))) : TestSearchExpression:WithDatabaseColumns, filter: (x -> 5.0 < $x.int), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (5 < attribute(context(), WithDatabaseColumns.int))) : TestSearchExpression:WithDatabaseColumns))
+  secured: 3 of 3
+
+# Filter in the database with null
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#name`) != null)
+  => query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (! ((isNull attribute(context(), WithDatabaseColumns.name)) || (attribute(context(), WithDatabaseColumns.name) eqtext '')))) : TestSearchExpression:WithDatabaseColumns, filter: (x -> not(isEqual($x.name, null))), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (! ((isNull attribute(context(), WithDatabaseColumns.name)) || (attribute(context(), WithDatabaseColumns.name) eqtext '')))) : TestSearchExpression:WithDatabaseColumns))
+  secured: 3 of 3
+
+# Filter in the database with a reference
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#other`) == null)
+  => query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> isEqual($x.other, null)), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (isNull reference(context(), WithDatabaseColumns.other))) : TestSearchExpression:WithDatabaseColumns))
+  secured: 3 of 3
+
+# Filter in the database with two attributes of the same object
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#int`) >= $x.get(`TestSearchExpression:WithDatabaseColumns#double`))
+  => query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> $x.int >= $x.double), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> $x.int >= $x.double)))
+  secured: 6 of 6
+
+# Filter in the database combining conditions
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> ($x.get(`TestSearchExpression:WithDatabaseColumns#int`) > 1 || $x.get(`TestSearchExpression:WithDatabaseColumns#double`) < 2) && !($x.get(`TestSearchExpression:WithDatabaseColumns#name`) == 'foo'))
+  => query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (((attribute(context(), WithDatabaseColumns.int) > 1) || (attribute(context(), WithDatabaseColumns.double) < 2.0)) && (! (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')))) : TestSearchExpression:WithDatabaseColumns, filter: (x -> and(or($x.int > 1.0, $x.double < 2.0), not(isEqual($x.name, "foo")))), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (((attribute(context(), WithDatabaseColumns.int) > 1) || (attribute(context(), WithDatabaseColumns.double) < 2.0)) && (! (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')))) : TestSearchExpression:WithDatabaseColumns))
+  secured: 5 of 5
+
+# Filter in the database with variables
+text -> number -> all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#name`) == $text && $x.get(`TestSearchExpression:WithDatabaseColumns#double`) > $number)
+  => (text -> (number -> query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> and(isEqual($x.name, $text), $x.double > $number)), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns))))
+  dynamic: (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')
+  dynamic: (attribute(context(), WithDatabaseColumns.double) > 150.0)
+  dynamic: (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')
+  dynamic: (attribute(context(), WithDatabaseColumns.double) > 150.0)
+  secured: 4 of 4
+
+# Filter in the database with a variable and a constant
+text -> all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#name`) == $text && $x.get(`TestSearchExpression:WithDatabaseColumns#double`) > 7)
+  => (text -> query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.double) > 7.0)) : TestSearchExpression:WithDatabaseColumns, filter: (x -> and(isEqual($x.name, $text), $x.double > 7.0)), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.double) > 7.0)) : TestSearchExpression:WithDatabaseColumns)))
+  dynamic: (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')
+  dynamic: (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')
+  secured: 4 of 4
+
+# Filter in the database with a local variable
+value -> { text = $value; all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#name`) == $text) }
+  => (value -> {text = $value; query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> isEqual($x.name, $text)), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns)); })
+  dynamic: (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')
+  dynamic: (attribute(context(), WithDatabaseColumns.name) eqtext 'foo')
+  secured: 3 of 3
+
+# Filter in the database with a constant local variable
+{ value = 1 + 2; all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#int`) == $value) }
+  => query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) == 3)) : TestSearchExpression:WithDatabaseColumns, filter: (x -> isEqual($x.int, 3.0)), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) == 3)) : TestSearchExpression:WithDatabaseColumns))
+  secured: 3 of 3
+
+# Filter in the database with a number of another type than the column
+number -> all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > $number)
+  => (number -> query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> $p.budget > $number), unrestricted: query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project)))
+  dynamic: incompatible types
+  dynamic: incompatible types
+  secured: 3 of 3
+
+# Filter in the database with a variable without a value
+unknown -> all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#name`) == $unknown)
+  => (unknown -> query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> isEqual($x.name, $unknown)), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns)))
+  dynamic: ((isNull attribute(context(), WithDatabaseColumns.name)) || (attribute(context(), WithDatabaseColumns.name) eqtext ''))
+  dynamic: ((isNull attribute(context(), WithDatabaseColumns.name)) || (attribute(context(), WithDatabaseColumns.name) eqtext ''))
+  secured: 3 of 3
+
+# Filter partly in the database
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#int`) > 1 && $x.get(`TestSearchExpression:WithDatabaseColumns#name`).stringContains('o'))
+  => query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)) : TestSearchExpression:WithDatabaseColumns, filter: (x -> and($x.int > 1.0, stringContains($x.name, "o", false))), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)) : TestSearchExpression:WithDatabaseColumns, filter: (x -> stringContains($x.name, "o", false))))
+  secured: 5 of 5
+
+# Filter partly in the database, the other part first
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#name`).stringContains('o') && $x.get(`TestSearchExpression:WithDatabaseColumns#int`) > 1)
+  => query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)) : TestSearchExpression:WithDatabaseColumns, filter: (x -> and(stringContains($x.name, "o", false), $x.int > 1.0)), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)) : TestSearchExpression:WithDatabaseColumns, filter: (x -> stringContains($x.name, "o", false))))
+  secured: 5 of 5
+
+# Filter without a part in the database
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#name`).stringContains('o'))
+  => query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> stringContains($x.name, "o", false)), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> stringContains($x.name, "o", false))))
+  secured: 4 of 4
+
+# Filter with a function that is no lambda
+f -> all(`TestSearchExpression:WithDatabaseColumns`).filter($f)
+  => (f -> filter(query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns), $f))
+  secured: 1 of 1
+
+# Chain of filters
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#int`) > 1).filter(y -> $y.get(`TestSearchExpression:WithDatabaseColumns#name`).stringContains('o')).filter(z -> $z.get(`TestSearchExpression:WithDatabaseColumns#double`) < 2)
+  => query(filter(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)), (attribute(context(), WithDatabaseColumns.double) < 2.0)) : TestSearchExpression:WithDatabaseColumns, filter: (x -> $x.int > 1.0), filter: (y -> stringContains($y.name, "o", false)), filter: (z -> $z.double < 2.0), unrestricted: query(filter(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)), (attribute(context(), WithDatabaseColumns.double) < 2.0)) : TestSearchExpression:WithDatabaseColumns, filter: (y -> stringContains($y.name, "o", false))))
+  secured: 6 of 6
+
+# Filter with a filter in its function
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> all(`TestSearchExpression:WithDatabaseColumns`).filter(y -> $y.get(`TestSearchExpression:WithDatabaseColumns#int`) == $x.get(`TestSearchExpression:WithDatabaseColumns#int`)).size() > 1)
+  => query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> size(query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (y -> isEqual($y.int, $x.int)), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (y -> isEqual($y.int, $x.int))))) > 1.0), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> size(query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (y -> isEqual($y.int, $x.int)), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (y -> isEqual($y.int, $x.int))))) > 1.0)))
+  secured: 14 of 14
+
+# Filter of a union of types
+union(all(`TestTransformUtil:A`), all(`TestTransformUtil:B`)).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')
+  => union(query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A)), query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:B})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:B, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:B})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:B)))
+  secured: 6 of 6
+
+# Filter of an interface
+all(`TestTransformUtil:Common`).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')
+  => query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A, TestTransformUtil:B})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:Common, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A, TestTransformUtil:B})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:Common))
+  secured: 3 of 3
+
+# Filter with read checks that the database does not apply
+all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#confidential`) == null)
+  => query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), ((isNull attribute(context(), TLSecProject.confidential)) || (attribute(context(), TLSecProject.confidential) eqtext ''))) : TestTLScriptSecurity:Project, filter: (p -> isEqual($p.confidential, null)), unrestricted: query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), ((isNull attribute(context(), TLSecProject.confidential)) || (attribute(context(), TLSecProject.confidential) eqtext ''))) : TestTLScriptSecurity:Project))
+  secured: 3 of 3
+
+# Filter with a reference that is only followed without read checks
+all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null && $p.get(`TestTLScriptSecurity:Project#budget`) > 150)
+  => query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), (attribute(context(), TLSecProject.budget) > 150)) : TestTLScriptSecurity:Project, filter: (p -> and(isEqual($p.responsible, null), $p.budget > 150.0)), unrestricted: query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), ((isNull reference(context(), TLSecProject.responsible)) && (attribute(context(), TLSecProject.budget) > 150))) : TestTLScriptSecurity:Project))
+  secured: 4 of 4
+
+# Filter with a reference and a variable
+limit -> all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null && $p.get(`TestTLScriptSecurity:Project#budget`) > $limit)
+  => (limit -> query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> and(isEqual($p.responsible, null), $p.budget > $limit)), unrestricted: query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), (isNull reference(context(), TLSecProject.responsible))) : TestTLScriptSecurity:Project)))
+  dynamic: (attribute(context(), TLSecProject.budget) > 150)
+  dynamic: (attribute(context(), TLSecProject.budget) > 150)
+  secured: 4 of 4
+
+# Filter with an attribute of a referenced object
+all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`).get(`TestTLScriptSecurity:Employee#salary`) > 1000)
+  => query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> $p.responsible.salary > 1000.0), unrestricted: query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), (attribute(reference(context(), TLSecProject.responsible), TLSecEmployee.salary) > 1000)) : TestTLScriptSecurity:Project))
+  secured: 4 of 4
+
+# Chain of filters with a variant without read checks
+all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#name`).stringStartsWith('a')).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)
+  => query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), (attribute(context(), TLSecProject.budget) > 150)) : TestTLScriptSecurity:Project, filter: (p -> stringStartsWith($p.name, "a", false)), filter: (p -> isEqual($p.responsible, null)), filter: (p -> $p.budget > 150.0), unrestricted: query(filter(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), (isNull reference(context(), TLSecProject.responsible))), (attribute(context(), TLSecProject.budget) > 150)) : TestTLScriptSecurity:Project, filter: (p -> stringStartsWith($p.name, "a", false))))
+  secured: 6 of 6
+
+# Results computed from a query
+all(`TestSearchExpression:WithDatabaseColumns`).map(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#int`)).sum()
+  => sum(map(query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns), (x -> $x.int)))
+  secured: 3 of 3
+
+# First objects of a sorted query
+all(`TestSearchExpression:WithDatabaseColumns`).sort(comparator(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#name`))).firstElement()
+  => firstElement(sort(query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns), (o1 -> (o2 -> {fun = (x -> $x.name); compare($fun($o1), $fun($o2)); }))))
+  secured: 3 of 3
+
+# Change of an attribute: no rule is applied
+x -> !(!($x.set(`TestSearchExpression:B#name`, 'foo') || true))
+  => (x -> not(not(or($x.update(`TestSearchExpression:B#name`, "foo"), true))))
+  secured: 1 of 1
+
+# Change of an attribute: constants are computed
+x -> { $x.set(`TestSearchExpression:B#value`, 1 + 2); union($x, none()) }
+  => (x -> {$x.update(`TestSearchExpression:B#value`, 3.0); $x; })
+  secured: 1 of 1
+
+# Change of an attribute: a filter is evaluated in the database
+all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#int`) > 1).foreach(x -> $x.set(`TestSearchExpression:WithDatabaseColumns#int`, 1))
+  => foreach(query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)) : TestSearchExpression:WithDatabaseColumns, filter: (x -> $x.int > 1.0), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)) : TestSearchExpression:WithDatabaseColumns)), (x -> $x.update(`TestSearchExpression:WithDatabaseColumns#int`, 1.0)))
+  secured: 4 of 4
+
+# Filter function with a side effect is not distributed
+limit -> all(`TestTLScriptSecurity:Project`).filter(p -> ($p.get(`TestTLScriptSecurity:Project#budget`) < $limit and { $p.set(`TestTLScriptSecurity:Project#budget`, 1); true }) or $p.get(`TestTLScriptSecurity:Project#budget`) > $limit)
+  => (limit -> query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget < $limit, {$p.update(`TestTLScriptSecurity:Project#budget`, 1.0); true; }), $p.budget > $limit)), unrestricted: query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget < $limit, {$p.update(`TestTLScriptSecurity:Project#budget`, 1.0); true; }), $p.budget > $limit)))))
+  secured: 8 of 8
+
+# Creating and deleting an object
+name -> { x = new(`TestSearchExpression:B`); $x.set(`TestSearchExpression:B#name`, $name); $x.delete(); if(true, $x, null) }
+  => (name -> {x = new(TestSearchExpression:B, null, null); {$x.update(`TestSearchExpression:B#name`, $name); delete($x); $x; }; })
+  secured: 3 of 3
+
+# Function with a side effect that is called for its effect
+x -> if($x.delete(), true, false)
+  => (x -> (delete($x) ? true : false))
+  secured: 1 of 1
+
+# Local variables
+a -> { b = $a + 1; c = 2; $b * $c }
+  => (a -> {b = add($a, 1.0); mul($b, 2.0); })
+  secured: 0 of 0
+
+# Local variable hiding another one
+x -> { y = $x; x = $y + 1; $x }
+  => (x -> {y = $x; {x = add($y, 1.0); $x; }; })
+  secured: 0 of 0
+
+# Function in a variable
+a -> { f = x -> $x + 1; $f($a) }
+  => (a -> {f = (x -> add($x, 1.0)); $f($a); })
+  secured: 0 of 0
+
+# Function applied in place
+(x -> y -> $x + $y)(1)(2)
+  => 3.0
+  secured: 0 of 0
+
+# Function applied in place to a variable
+a -> (x -> y -> $x + $y)($a)(2)
+  => (a -> {x = $a; add($x, 2.0); })
+  secured: 0 of 0
+
+# Constants
+(1 + 2 * 3 - 4) / 2 == 7 || 5 % 3 > 1
+  => true
+  secured: 0 of 0
+
+# Constants of functions
+list(1, 2, 3).size() + 'text'.length() + round(1.234, 2)
+  => 8.23
+  secured: 0 of 0
+
+# Constant list
+list('a', 'b').containsElement('a')
+  => containsElement([a, b], "a")
+  secured: 0 of 0
+
+# List with variables
+a -> list($a, 1, list()).size()
+  => (a -> 3.0)
+  secured: 0 of 0
+
+# Access with constant and with variable attribute
+x -> attribute -> list($x.get(`TestSearchExpression:B#name`), $x.get($attribute))
+  => (x -> (attribute -> list($x.name, get($x, $attribute))))
+  secured: 2 of 2
+
+# Access by index
+x -> index -> $x[$index][1]
+  => (x -> (index -> $x[$index][1.0]))
+  secured: 2 of 2
+
+# Type check with constant and with variable type
+x -> type -> $x.instanceOf(`TestSearchExpression:B`) && $x.instanceOf($type)
+  => (x -> (type -> and(($x instanceof TestSearchExpression:B), instanceOf($x, $type))))
+  secured: 1 of 1
+
+# Backward reference
+x -> reference -> union($x.referers(`TestSearchExpression:B#other`), $x.referers($reference))
+  => (x -> (reference -> union($x.referers(`TestSearchExpression:B#other`), referers($x, $reference))))
+  secured: 2 of 2
+
+# Recursion
+x -> recursion($x, y -> $y.get(`TestSearchExpression:B#contents`), 1, 3)
+  => (x -> recursion($x, (y -> $y.contents), 1.0, 3.0))
+  secured: 1 of 1
+
+# Loops
+l -> $l.map(x -> $x.foreach(y -> list($y))).flatten()
+  => (l -> flatten(map($l, (x -> foreach($x, (y -> list($y)))))))
+  secured: 0 of 0
+
+# Elements of sets
+l -> singleton(singleElement($l))
+  => (l -> singleton(singleElement($l)))
+  secured: 0 of 0
+
+# Containment
+a -> b -> list(containsElement($a, $b), containsAll($a, $b), containsSome($a, $b))
+  => (a -> (b -> list(containsElement($a, $b), containsAll($a, $b), containsSome($a, $b))))
+  secured: 0 of 0
+
+# Comparison of texts
+a -> b -> flag -> list(isStringEqual($a, $b, true), isStringGreater($a, $b), stringContains($a, $b, $flag), stringStartsWith($a, $b), stringEndsWith($a, $b))
+  => (a -> (b -> (flag -> list(isStringEqual($a, $b, true), isStringGreater($a, $b, false), and(or(and($flag, stringContains($a, $b, true)), not($flag)), or(and($flag, stringContains($a, $b, true)), stringContains($a, $b, false))), stringStartsWith($a, $b, false), stringEndsWith($a, $b, false)))))
+  secured: 0 of 0
+
+# Comparison of numbers and dates
+a -> b -> list($a < $b, $a <= $b, $a > $b, $a >= $b, $a != $b, isDateEqual($a, $b), isDateGreater($a, $b), isFloatEqual($a, $b, 2), isFloatGreater($a, $b, 2))
+  => (a -> (b -> list($a < $b, $a <= $b, $a > $b, $a >= $b, not(isEqual($a, $b)), isEqual(day($a), day($b)), day($a) > day($b), isEqual(round($a, 2.0), round($b, 2.0)), round($a, 2.0) > round($b, 2.0))))
+  secured: 0 of 0
+
+# Order
+l -> $l.sort(desc(comparator(x -> $x.length()))).sort()
+  => (l -> sort(sort($l, desc((o1 -> (o2 -> {fun = (x -> length($x)); compare($fun($o1), $fun($o2)); })))), (x -> (x -> compare($x, $x)))))
+  secured: 0 of 0
+
+# Comparison in the language of the user
+a -> list(compare($a, 'b'), compare('a', 'b'), compare(1, 2))
+  => (a -> list(compare($a, "b"), compare("a", "b"), -1.0))
+  secured: 0 of 0
+
+# Error handling
+x -> try($x.get(`TestSearchExpression:B#name`), message -> $message)
+  => (x -> try($x.name, (message -> $message)))
+  secured: 1 of 1
+
+# Error handling without an alternative
+x -> try(!(!isEmpty($x)))
+  => (x -> try(isEmpty($x), null))
+  secured: 0 of 0
+
+# Conditions
+x -> if($x == 1, 'one', if($x == 2, 'two'))
+  => (x -> (isEqual($x, 1.0) ? "one" : (isEqual($x, 2.0) ? "two" : null)))
+  secured: 0 of 0
+
+# Conditional chain
+x -> $x ? 'yes' : 'no'
+  => (x -> ($x ? "yes" : "no"))
+  secured: 0 of 0
+
+# HTML
+x -> {{{<div class="a {$x}" id="b"><br/>Text {$x + 1} {!(!isEmpty($x))}</div>}}}
+  => (x -> {{{<div class="{{{com.top_logic.layout.basic.fragments.RenderedFragment{$x}}}}"null id="com.top_logic.layout.basic.fragments.RenderedFragment"null><br/>com.top_logic.layout.basic.fragments.RenderedFragment{add($x, 1.0)}com.top_logic.layout.basic.fragments.RenderedFragment{isEmpty($x)}com.top_logic.model.search.expr.SearchExpressions$1}}})
+  secured: 0 of 0
+
+# Functions with arguments
+x -> $x.toString().split(',').firstElement()
+  => (x -> firstElement(split(toString($x), ",", true, 0.0)))
+  secured: 3 of 3
+
+# Constant arguments of a function
+'a,b'.toUpperCase()
+  => "A,B"
+  secured: 0 of 0

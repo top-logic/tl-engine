@@ -36,7 +36,7 @@
 		<!-- Fail on imports that are not used. -->
 		<tl.unused-imports.skip>false</tl.unused-imports.skip>
 		<!-- Generates a client from the OpenAPI description of a server, see pluginManagement. -->
-		<openapi-generator.version>7.26.0</openapi-generator.version>
+		<openapi-generator.version>7.29.0</openapi-generator.version>
 	</properties>
 
 	<dependencies>

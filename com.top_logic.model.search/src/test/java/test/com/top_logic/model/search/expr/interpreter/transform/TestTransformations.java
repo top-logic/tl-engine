@@ -5,16 +5,19 @@
  */
 package test.com.top_logic.model.search.expr.interpreter.transform;
 
-import static com.top_logic.basic.treexf.TransformFactory.*;
-import static com.top_logic.model.search.expr.interpreter.transform.GenericSearchExprFactory.*;
-import static test.com.top_logic.model.search.expr.interpreter.transform.GenericSearchExprTestFactory.*;
+import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
+
+import java.util.Collections;
+
 import junit.framework.TestCase;
 
-import com.top_logic.basic.treexf.DefaultMatch;
-import com.top_logic.basic.treexf.Node;
-import com.top_logic.basic.treexf.Transformation;
-import com.top_logic.basic.treexf.TreeTransformer;
-import com.top_logic.basic.treexf.Value;
+import com.top_logic.model.search.expr.CompareKind;
+import com.top_logic.model.search.expr.Filter;
+import com.top_logic.model.search.expr.Lambda;
+import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.Union;
+import com.top_logic.model.search.expr.Var;
+import com.top_logic.model.search.expr.interpreter.DefResolver;
 import com.top_logic.model.search.expr.interpreter.transform.Transformations;
 
 /**
@@ -25,169 +28,164 @@ import com.top_logic.model.search.expr.interpreter.transform.Transformations;
 @SuppressWarnings("javadoc")
 public class TestTransformations extends TestCase {
 
-	public void testAndTrue() {
-		Node expr = and(literal(true), var("x"));
+	private static final SearchExpression EMPTY = literal(Collections.emptySet());
 
-		Node result = transform(expr, Transformations.andTrue1());
+	private static final SearchExpression EMPTY_LIST = literal(Collections.emptyList());
 
-		assertExpression(var("x"), result);
+	private static final SearchExpression TRUE = literal(true);
+
+	private static final SearchExpression FALSE = literal(false);
+
+	/** Values of unknown type. */
+	private static final SearchExpression A = var("a");
+
+	private static final SearchExpression B = var("b");
+
+	private static final SearchExpression C = var("c");
+
+	/** A boolean expression. */
+	private static final SearchExpression EQ = isEqual(A, B);
+
+	public void testEmptyUnion() {
+		assertSimplified(A, union(A, EMPTY));
+		assertSimplified(A, union(EMPTY, A));
+		assertUnchanged(union(A, EMPTY_LIST));
+		assertUnchanged(union(EMPTY_LIST, A));
 	}
 
-	public void testInline() {
-		Value x = value("$x");
-		Node expr =
-			call(
-				lambda(x,
-					isEqual(var(x), var("y"))), var("z"));
-
-		Node result = transform(expr, Transformations.inlineCalls());
-
-		assertExpression(isEqual(var("z"), var("y")), result);
+	public void testEmptyIntersection() {
+		assertSimplified(EMPTY, intersection(A, EMPTY));
+		assertSimplified(EMPTY, intersection(EMPTY, A));
+		assertUnchanged(intersection(A, EMPTY_LIST));
+		assertUnchanged(intersection(EMPTY_LIST, A));
 	}
 
-	public void testNewId() {
-		Node expr = filter(
-			var("$s"),
-			lambda("$x",
-				and(
-					isEqual(var("$x"), var("e1")),
-					isEqual(var("$x"), var("e2")))));
-
-		Node result = transform(expr, Transformations.splitAndFilter());
-
-		assertExpression(
-			filter(
-				filter(
-					var("$s"),
-					lambda("$x",
-						isEqual(var("$x"), var("e1")))),
-				lambda("y0",
-					isEqual(var("y0"), var("e2")))),
-			result);
+	public void testLiteralFilter() {
+		assertSimplified(A, filter(A, lambda("x", TRUE)));
+		assertSimplified(EMPTY, filter(A, lambda("x", FALSE)));
+		assertUnchanged(filter(A, lambda("x", literal("true"))));
+		assertUnchanged(filter(A, lambda("x", literal(null))));
+		assertUnchanged(filter(A, B));
 	}
 
-	public void testFilterAnd() {
-		Node expr =
-			filter(
-				all("tl5.structure.demoTypes.A"),
-				lambda(
-					value("T1"),
-					and(containsElement(
-						all("tl5.interface.xref.DemoTypes"), var("T1")),
-						isEqual(access(var("T1"), "typedWrapper"),
-							var("T1")))));
-
-		Node result = transform(expr, Transformations.splitAndFilter());
-
-		assertExpression(
-			filter(
-				filter(
-					all("tl5.structure.demoTypes.A"),
-					lambda(
-						value("T1"),
-						containsElement(all("tl5.interface.xref.DemoTypes"), var("T1"))
-					)),
-				lambda(
-					value("y0"),
-					isEqual(access(var("y0"), "typedWrapper"),
-						var("y0")))
-			),
-			result);
-
+	public void testEmptyFilter() {
+		assertSimplified(EMPTY, filter(EMPTY, A));
+		assertUnchanged(filter(EMPTY_LIST, A));
 	}
 
-	public void testFilterWithEquals() {
-		Node expr = filter(
-			all(type("A")),
-			lambda("x",
-				isEqual(var("x"), access(var("y"), "ref"))));
-
-		Node result = transform(expr, Transformations.filterWithIsEqual1());
-		System.out.println(result);
-
-		assertExpression(
-			ifElse(
-				containsElement(
-					all(type("A")),
-					access(var("y"), "ref")),
-				singleton(access(var("y"), "ref")),
-				literalEmptySet()),
-			result);
+	public void testLiteralIfElse() {
+		assertSimplified(A, ifElse(TRUE, A, B));
+		assertSimplified(B, ifElse(FALSE, A, B));
+		assertUnchanged(ifElse(literal(null), A, B));
 	}
 
-	public void testFilterWithEqualsNegative() {
-		Node expr = filter(
-			all(type("A")),
-			lambda("x",
-				isEqual(var("x"), access(var("x"), "ref"))));
-
-		Node result = transform(expr, Transformations.filterWithIsEqual1());
-		System.out.println(result);
-
-		assertExpression(
-			filter(
-				all(type("A")),
-				lambda("x",
-					isEqual(var("x"), access(var("x"), "ref")))),
-			result);
+	public void testBooleanIfElse() {
+		// The disjunction created first is distributed: or(and(a, b1), and(not(a), b2)).
+		assertSimplified(and(or(and(C, EQ), not(C)), or(and(C, EQ), not(EQ))), ifElse(C, EQ, not(EQ)));
+		assertSimplified(and(or(C, not(C)), C), ifElse(C, TRUE, FALSE));
 	}
 
-	public void testSingleElement() {
-		Node expr = access(singleElement(singleton(var("x"))), "ref");
-		Node result = transform(expr, Transformations.TRANSFORMATIONS);
-
-		assertExpression(
-			access(var("x"), "ref"),
-			result);
+	public void testBooleanIfElseNotMatching() {
+		assertUnchanged(ifElse(C, EQ, A));
+		assertUnchanged(ifElse(C, A, EQ));
+		// The result of this comparison may be null.
+		assertUnchanged(ifElse(C, EQ, compareOp(CompareKind.GT, A, B)));
 	}
 
-	public void testTransform() {
-		Node expr = filter(
-			all(type("tl5.structure.demoTypes.A")),
-				lambda("T1",
-				and(
-					literal(true),
-						let(
-						"$0", access(var("T1"), part("typedWrapper")),
-						containsElement(
-							filter(
-								all(type("tl5.interface.xref.DemoTypes")), 
-								lambda("D2", and(literal(true),
-									isEqual(var("D2"), var("T1"))))),
-								var("$0"))))));
-
-		Node result = transform(expr, Transformations.TRANSFORMATIONS);
-		System.out.println(result);
-
-		assertExpression(
-			filter(
-				filter(
-					all("tl5.structure.demoTypes.A"),
-					lambda("T1",
-						instanceOf("tl5.interface.xref.DemoTypes", var("T1")))),
-				lambda("y0",
-					isEqual(access(var("y0"), "typedWrapper"), var("y0")))),
-			result);
+	public void testLiteralAnd() {
+		assertSimplified(FALSE, and(FALSE, A));
+		assertSimplified(FALSE, and(A, FALSE));
+		assertSimplified(A, and(TRUE, A));
+		assertSimplified(A, and(A, TRUE));
+		assertUnchanged(and(literal(null), A));
+		assertUnchanged(and(A, literal(null)));
 	}
 
-	private Node transform(Node expr, Transformation... transformations) {
-		return new TreeTransformer(transformations).transform(matcher(), expr);
+	public void testLiteralOr() {
+		assertSimplified(A, or(FALSE, A));
+		assertSimplified(A, or(A, FALSE));
+		assertSimplified(TRUE, or(TRUE, A));
+		assertSimplified(TRUE, or(A, TRUE));
+		assertUnchanged(or(literal(null), A));
+		assertUnchanged(or(A, literal(null)));
 	}
 
-	private DefaultMatch matcher() {
-		return new DefaultMatch();
+	public void testLiteralNot() {
+		assertUnchanged(not(TRUE));
+		assertUnchanged(not(FALSE));
+		assertUnchanged(not(literal(null)));
 	}
 
-	private void assertExpression(Node expected, Node actual) {
-		assertEquals(expected.toString(), actual.toString());
+	public void testDuplicateNot() {
+		assertSimplified(EQ, not(not(EQ)));
+		assertSimplified(TRUE, not(not(TRUE)));
+		assertUnchanged(not(not(A)));
+		assertUnchanged(not(not(compareOp(CompareKind.GT, A, B))));
 	}
 
-	private String part(String name) {
-		return name;
+	public void testDistributeNot() {
+		assertSimplified(or(not(A), not(B)), not(and(A, B)));
+		assertSimplified(and(not(A), not(B)), not(or(A, B)));
+		assertUnchanged(not(A));
+		assertUnchanged(not(ifElse(A, B, C)));
 	}
 
-	private String type(String name) {
-		return name;
+	public void testDistributeOrAnd() {
+		assertSimplified(and(or(A, B), or(A, C)), or(A, and(B, C)));
+		// The order of evaluation would change.
+		assertUnchanged(or(and(A, B), C));
+		assertUnchanged(and(A, or(B, C)));
+	}
+
+	public void testDistributeLeftAnd() {
+		assertEquals(and(or(A, C), or(B, C)).toString(), Transformations.distribute(or(and(A, B), C)).toString());
+		// All other rules are applied, too.
+		assertEquals(and(or(A, C), or(B, C)).toString(),
+			Transformations.distribute(or(and(and(A, TRUE), B), C)).toString());
+
+		assertNull(Transformations.distribute(or(A, and(B, C))));
+		assertNull(Transformations.distribute(and(A, TRUE)));
+		assertNull(Transformations.distribute(and(or(A, B), C)));
+	}
+
+	public void testPulloutUnionFromFilter() {
+		SearchExpression f = lambda("x", A);
+		assertSimplified(union(filter(A, f), filter(B, f)), filter(union(A, B), f));
+		assertSimplified(union(filter(A, C), filter(B, C)), filter(union(A, B), C));
+		assertUnchanged(filter(intersection(A, B), f));
+		assertUnchanged(union(filter(A, f), B));
+	}
+
+	/** The rules are applied in all parts and until none matches. */
+	public void testNested() {
+		assertSimplified(call(lambda("x", A), union(B, C)),
+			call(lambda("x", ifElse(not(not(TRUE)), union(A, EMPTY), B)), union(union(EMPTY, B), filter(C, lambda("y", TRUE)))));
+		assertSimplified(union(filter(A, B), union(filter(A, C), filter(B, C))),
+			union(filter(A, B), filter(union(A, union(B, EMPTY)), C)));
+	}
+
+	/** Variables stay bound, although a function is used more than once. */
+	public void testVariablesStayBound() {
+		Lambda expr = (Lambda) DefResolver.resolve(
+			lambda("s", filter(union(var("s"), singleton(var("s"))), lambda("x", isEqual(var("x"), var("s"))))));
+
+		Lambda result = (Lambda) Transformations.simplify(expr);
+
+		assertSame(expr.key(), result.key());
+		assertFalse(DefResolver.usesOuterVariables(result));
+		Union union = (Union) result.body();
+		assertSame(expr.key(), ((Var) ((Filter) union.left()).base()).key());
+		assertSame(((Filter) union.left()).function(), ((Filter) union.right()).function());
+	}
+
+	private static void assertSimplified(SearchExpression expected, SearchExpression expr) {
+		String before = expr.toString();
+		assertEquals(expected.toString(), Transformations.simplify(expr).toString());
+		assertEquals("The given expression does not change.", before, expr.toString());
+	}
+
+	private static void assertUnchanged(SearchExpression expr) {
+		assertSame(expr, Transformations.simplify(expr));
 	}
 
 }

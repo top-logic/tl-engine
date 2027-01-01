@@ -11,9 +11,6 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.NamedConstant;
-import com.top_logic.basic.treexf.Match;
-import com.top_logic.basic.treexf.Node;
-import com.top_logic.basic.treexf.Transformation;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.meta.TypeContext;
@@ -38,7 +35,6 @@ import com.top_logic.model.search.expr.Or;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.Var;
-import com.top_logic.model.search.expr.compile.SearchExpressionCompiler;
 import com.top_logic.model.search.expr.compile.eval.CompiledAnd;
 import com.top_logic.model.search.expr.compile.eval.CompiledContext;
 import com.top_logic.model.search.expr.compile.eval.ReadChecks;
@@ -46,7 +42,6 @@ import com.top_logic.model.search.expr.compile.eval.CompiledValue;
 import com.top_logic.model.search.expr.compile.eval.InterpretedExpression;
 import com.top_logic.model.search.expr.compile.eval.Value;
 import com.top_logic.model.search.expr.compile.eval.Variable;
-import com.top_logic.model.search.expr.interpreter.DefResolver;
 import com.top_logic.model.search.expr.interpreter.transform.Transformations;
 
 /**
@@ -185,7 +180,7 @@ public class FilterCompiler {
 	 *
 	 * <p>
 	 * If the filter function is not compiled completely, its form distributed with
-	 * {@link Transformations#distributeOrAnd1()} is compiled as well. If the distributed form has a
+	 * {@link Transformations#distribute(SearchExpression)} is compiled as well. If the distributed form has a
 	 * compiled part, it provides the database condition, and the original filter function is
 	 * evaluated on each database hit ({@link Compilation#recheck()}). This is exact: for readable
 	 * values, the distributed form has the same result as the original, so that the database
@@ -226,7 +221,7 @@ public class FilterCompiler {
 
 	/**
 	 * The form of the given filter function distributed with
-	 * {@link Transformations#distributeOrAnd1()}, or <code>null</code>, if the transformation does
+	 * {@link Transformations#distribute(SearchExpression)}, or <code>null</code>, if the transformation does
 	 * not apply.
 	 *
 	 * <p>
@@ -238,11 +233,7 @@ public class FilterCompiler {
 		if (HasSideEffects.test(function)) {
 			return null;
 		}
-		RecordingTransformation distributeOrAnd = new RecordingTransformation(Transformations.distributeOrAnd1());
-		SearchExpression distributed = SearchExpressionCompiler.applyTransform(
-			function, DefResolver.outerVariables(function),
-			SearchExpressionCompiler.transformsWith(distributeOrAnd));
-		return distributeOrAnd.applied() ? (Lambda) distributed : null;
+		return (Lambda) Transformations.distribute(function);
 	}
 
 	/**
@@ -386,34 +377,6 @@ public class FilterCompiler {
 		 */
 		boolean recheck() {
 			return evaluator.hasCompiledPart() && (distributed || readChecks.compiledSecuredAccess());
-		}
-	}
-
-	/**
-	 * {@link Transformation} recording whether it was applied.
-	 */
-	private static class RecordingTransformation extends Transformation {
-
-		private boolean _applied;
-
-		RecordingTransformation(Transformation transformation) {
-			super(transformation.getPattern(), transformation.getReplacement());
-		}
-
-		@Override
-		public Node replace(Match match, Node node) {
-			Node result = super.replace(match, node);
-			if (result != node) {
-				_applied = true;
-			}
-			return result;
-		}
-
-		/**
-		 * Whether this transformation replaced a node.
-		 */
-		boolean applied() {
-			return _applied;
 		}
 	}
 

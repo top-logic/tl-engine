@@ -49,9 +49,6 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ScriptingCategory;
-import com.top_logic.basic.treexf.FactoryResolver;
-import com.top_logic.basic.treexf.TreeMaterializer;
-import com.top_logic.basic.treexf.TreeMaterializer.Factory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey.Builder;
 import com.top_logic.basic.xml.TagWriter;
@@ -59,8 +56,6 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
-import com.top_logic.model.search.expr.CompareKind;
-import com.top_logic.model.search.expr.Foreach;
 import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.Recursion;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -245,8 +240,6 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	 */
 	private final Map<String, String> _assignedOperations = new LinkedHashMap<>();
 
-	private final TreeMaterializer _treeMaterializer;
-
 	private List<MethodResolver> _resolvers;
 
 	private final List<TextKind> _textKinds;
@@ -263,44 +256,8 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	public SearchBuilder(InstantiationContext context, C config) {
 		super(context, config);
 		
-		List<MethodResolver> resolvers = TypedConfiguration.getInstanceList(context, config.getMethodResolvers());
-		_resolvers = resolvers;
+		_resolvers = TypedConfiguration.getInstanceList(context, config.getMethodResolvers());
 		_textKinds = List.copyOf(TypedConfiguration.getInstanceList(context, config.getTextKinds()));
-
-		Map<Object, Factory> factories = TreeMaterializer.buildFactoryMap(SearchExpressionFactory.class);
-		
-		// Expressions, whose identifier is not their type.
-		factories.put(Foreach.id(true),
-			(type, children) -> SearchExpressionFactory.map((SearchExpression) children[0], (SearchExpression) children[1]));
-		for (CompareKind kind : CompareKind.values()) {
-			factories.put(kind, (type, children) -> SearchExpressionFactory.compareOp(kind,
-				(SearchExpression) children[0], (SearchExpression) children[1]));
-		}
-
-		FactoryResolver factoryResolver = new FactoryResolver() {
-			@Override
-			public Factory getFactory(Object type) {
-				if (type instanceof ScriptFunction function) {
-					return new FunctionFactory(function);
-				}
-
-				Factory result = factories.get(type);
-				if (result != null) {
-					return result;
-				}
-
-				for (MethodResolver resolver : resolvers) {
-					Factory dynamicFactory = resolver.getFactory(type);
-					if (dynamicFactory != null) {
-						return dynamicFactory;
-					}
-				}
-
-				return null;
-			}
-		};
-
-		_treeMaterializer = new TreeMaterializer(factoryResolver);
 
 		for (RequiredOperation assignment : config.getRequiredOperations()) {
 			String functionName = assignment.getName();
@@ -1068,65 +1025,10 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	}
 
 	/**
-	 * The {@link TreeMaterializer} for transforming {@link SearchExpression} trees.
-	 */
-	public TreeMaterializer getTreeMaterializer() {
-		return _treeMaterializer;
-	}
-
-	/**
 	 * Singleton instance of this service.
 	 */
 	public static SearchBuilder<?> getInstance() {
 		return Module.INSTANCE.getImplementationInstance();
-	}
-
-	/**
-	 * Factory creating calls of a {@link ScriptFunction}.
-	 * 
-	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
-	 */
-	public static final class FunctionFactory implements Factory {
-	
-		private final ScriptFunction _function;
-	
-		/** 
-		 * Creates a {@link FunctionFactory}.
-		 */
-		public FunctionFactory(ScriptFunction function) {
-			_function = function;
-		}
-	
-		@Override
-		public Object create(Object type, Object[] children) {
-			int argCnt = children.length;
-			SearchExpression[] args = new SearchExpression[argCnt];
-			copy(children, 0, args, 0, argCnt);
-			try {
-				return _function.build(null, args);
-			} catch (ConfigurationException ex) {
-				throw new ConfigurationError(ex);
-			}
-		}
-	
-		private void copy(Object[] result, int fromIndex, SearchExpression[] target, int toIndex, int length) {
-			for (int n = 0; n < length; n++) {
-				target[toIndex + n] = asExpr(result[fromIndex + n]);
-			}
-		}
-
-		private SearchExpression asExpr(Object object) {
-			if (object instanceof SearchExpression) {
-				return (SearchExpression) object;
-			} else {
-				return literal(object);
-			}
-		}
-
-		@Override
-		public String toString() {
-			return "Factory(" + _function + ")";
-		}
 	}
 
 	/**

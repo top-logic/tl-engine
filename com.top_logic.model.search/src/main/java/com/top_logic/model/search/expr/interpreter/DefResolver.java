@@ -6,8 +6,9 @@
 package com.top_logic.model.search.expr.interpreter;
 
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.model.search.expr.Lambda;
@@ -24,10 +25,11 @@ import com.top_logic.util.error.TopLogicException;
  */
 public final class DefResolver {
 
-	private final Map<Object, NamedConstant> _scope;
+	/** The keys of the variables in scope, indexed by their names. */
+	private final Map<Object, NamedConstant> _scope = new HashMap<>();
 
-	private DefResolver(Map<Object, NamedConstant> scope) {
-		_scope = new HashMap<>(scope);
+	private DefResolver() {
+		// See resolve().
 	}
 
 	/**
@@ -38,51 +40,30 @@ public final class DefResolver {
 	 *         If the expression uses a variable without binding it.
 	 */
 	public static SearchExpression resolve(SearchExpression expr) {
-		return resolve(expr, Map.of());
+		return new DefResolver().bind(expr);
 	}
 
 	/**
-	 * Binds the variables of a part of an expression.
-	 * 
-	 * @param outerVariables
-	 *        The {@link Lambda#key() keys} of the variables the given expression uses without binding
-	 *        them itself, indexed by variable name, see {@link #outerVariables(SearchExpression)}.
-	 * @return The expression with bound variables.
-	 * @throws TopLogicException
-	 *         If the expression uses a variable that is bound neither by itself nor from the outside.
-	 */
-	public static SearchExpression resolve(SearchExpression expr, Map<Object, NamedConstant> outerVariables) {
-		return new DefResolver(outerVariables).bind(expr);
-	}
-
-	/**
-	 * The variables the given expression uses without binding them itself.
+	 * Whether the given expression uses a variable without binding it itself.
 	 * 
 	 * @param expr
 	 *        An expression with bound variables.
-	 * @return The {@link Var#key() keys} of the variables indexed by their names.
 	 */
-	public static Map<Object, NamedConstant> outerVariables(SearchExpression expr) {
-		Map<Object, NamedConstant> result = new LinkedHashMap<>();
-		collectOuterVariables(expr, new HashMap<>(), result);
-		return result;
+	public static boolean usesOuterVariables(SearchExpression expr) {
+		return usesOuterVariables(expr, new HashSet<>());
 	}
 
-	private static void collectOuterVariables(SearchExpression expr, Map<NamedConstant, Lambda> inner,
-			Map<Object, NamedConstant> result) {
-		switch (expr) {
-			case Var variable -> {
-				if (!inner.containsKey(variable.key())) {
-					result.put(variable.name(), variable.key());
-				}
-			}
+	private static boolean usesOuterVariables(SearchExpression expr, Set<NamedConstant> inner) {
+		return switch (expr) {
+			case Var variable -> !inner.contains(variable.key());
 			case Lambda lambda -> {
-				inner.put(lambda.key(), lambda);
-				collectOuterVariables(lambda.body(), inner, result);
+				inner.add(lambda.key());
+				boolean result = usesOuterVariables(lambda.body(), inner);
 				inner.remove(lambda.key());
+				yield result;
 			}
-			default -> expr.parts().forEach(part -> collectOuterVariables(part, inner, result));
-		}
+			default -> expr.parts().stream().anyMatch(part -> usesOuterVariables(part, inner));
+		};
 	}
 
 	private SearchExpression bind(SearchExpression expr) {

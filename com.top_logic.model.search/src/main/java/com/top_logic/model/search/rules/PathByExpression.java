@@ -787,13 +787,13 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	 * <p>
 	 * The expression is not compiled completely: the update of the roles evaluates it before the
 	 * changes are committed, and a condition evaluated by the database would not see them, see
-	 * {@link SearchExpressionCompiler#prepare(SearchExpression)}.
+	 * {@link SearchExpressionCompiler#prepareParts(SearchExpression)}.
 	 * </p>
 	 */
 	private static SearchExpression prepare(Expr expression) {
 		SearchExpressionCompiler compiler =
 			new SearchExpressionCompiler(PersistencyLayer.getKnowledgeBase().getMORepository());
-		return UpdateSecurity.disableSecurity(compiler.prepare(toSearchExpression(expression)));
+		return UpdateSecurity.disableSecurity(compiler.prepareParts(toSearchExpression(expression)));
 	}
 
 	private static SearchExpression toSearchExpression(Expr expression) {
@@ -1103,7 +1103,7 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	 * within the Lambda
 	 */
 	private static boolean hasOuterVariableAccess(Lambda filterLambda) {
-		return !DefResolver.outerVariables(filterLambda).isEmpty();
+		return DefResolver.usesOuterVariables(filterLambda);
 	}
 
 	/**

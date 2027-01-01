@@ -87,11 +87,6 @@ public record CompareOp(CompareKind kind, SearchExpression left, SearchExpressio
 	}
 
 	@Override
-	public Object getId() {
-		return kind();
-	}
-
-	@Override
 	public CompareOp withOperands(SearchExpression newLeft, SearchExpression newRight) {
 		return new CompareOp(kind, newLeft, newRight);
 	}

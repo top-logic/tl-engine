@@ -12,7 +12,6 @@ import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.model.search.expr.Foreach;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.compile.SearchExpressionCompiler;
 import com.top_logic.model.search.expr.interpreter.transform.Transformations;
 import com.top_logic.model.search.expr.parser.ParseException;
 
@@ -28,7 +27,7 @@ public class TestTransformUtil extends AbstractSearchExpressionTest {
 		SearchExpression expr = search(
 			"union(all(`TestTransformUtil:A`), all(`TestTransformUtil:B`)).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')");
 
-		SearchExpression transformed = SearchExpressionCompiler.applyTransform(expr, Transformations.pulloutUnionFromFilter());
+		SearchExpression transformed = Transformations.simplify(expr);
 
 		SearchExpression expected = search(
 			"union(all(`TestTransformUtil:A`).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo'), all(`TestTransformUtil:B`).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo'))");
@@ -40,35 +39,7 @@ public class TestTransformUtil extends AbstractSearchExpressionTest {
 		SearchExpression expr = search(
 			"union(none(), all(`TestTransformUtil:A`), none()).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')");
 
-		SearchExpression transformed = SearchExpressionCompiler.applyTransform(expr,
-			Transformations.inlineCalls(),
-
-			Transformations.emptyUnion1(),
-			Transformations.emptyUnion2(),
-			Transformations.emptyIntersection1(),
-			Transformations.emptyIntersection2(),
-			Transformations.trueFilter(),
-			Transformations.falseFilter(),
-			Transformations.emptyFilter(),
-
-			Transformations.trueIfElse(),
-			Transformations.falseIfElse(),
-			Transformations.booleanIfElse(),
-			Transformations.andFalse1(),
-			Transformations.andFalse2(),
-			Transformations.andTrue1(),
-			Transformations.andTrue2(),
-			Transformations.orFalse1(),
-			Transformations.orFalse2(),
-			Transformations.orTrue1(),
-			Transformations.orTrue2(),
-			Transformations.literalNot(),
-			Transformations.distributeNotAnd(),
-			Transformations.distributeNotOr(),
-			Transformations.distributeOrAnd1(),
-			Transformations.distributeOrAnd2(),
-
-			Transformations.pulloutUnionFromFilter());
+		SearchExpression transformed = Transformations.simplify(expr);
 
 		SearchExpression expected = search(
 			"all(`TestTransformUtil:A`).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')");
@@ -81,10 +52,10 @@ public class TestTransformUtil extends AbstractSearchExpressionTest {
 	 * an element on a denied read) and <code>foreach</code> (propagates the denied read).
 	 */
 	public void testTransformKeepsMapAndForeach() throws ParseException {
-		Foreach map = (Foreach) SearchExpressionCompiler.applyTransform(search("list(1, 2).map(x -> $x)"));
+		Foreach map = (Foreach) Transformations.simplify(search("list(1, 2).map(x -> $x)"));
 		assertTrue(map.skipReadDenied());
 
-		Foreach foreach = (Foreach) SearchExpressionCompiler.applyTransform(search("list(1, 2).foreach(x -> $x)"));
+		Foreach foreach = (Foreach) Transformations.simplify(search("list(1, 2).foreach(x -> $x)"));
 		assertFalse(foreach.skipReadDenied());
 	}
 

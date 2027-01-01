@@ -184,7 +184,6 @@ public class TestStaticScriptFunctions extends AbstractSearchExpressionTest {
 
 		ScriptFunction call = SearchBuilder.getInstance().getFunction("testCallJoin");
 		assertEquals(FunctionCall.class, call.getExpressionType());
-		assertSame("Transformed calls call the same function.", call, search("testCallJoin('a')").getId());
 	}
 
 	public void testInvalidMethods() throws Exception {

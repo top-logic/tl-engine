@@ -1302,13 +1302,6 @@ public interface SearchExpression extends SearchExpressionPart {
 	}
 
 	/**
-	 * The identifier of the factory that re-creates this expression from its transformed parts.
-	 */
-	default Object getId() {
-		return getClass();
-	}
-
-	/**
 	 * Returns a {@link Locale}, either from the arguments or the session locale.
 	 * <p>
 	 * When the array is not large enough or the locale argument is null, the session locale is

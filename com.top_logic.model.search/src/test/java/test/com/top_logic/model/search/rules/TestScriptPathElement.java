@@ -6,6 +6,7 @@
 
 package test.com.top_logic.model.search.rules;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -33,6 +34,7 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.boundsec.manager.ElementSecurityUpdateManager;
 import com.top_logic.element.boundsec.manager.StorageAccessManager;
@@ -1328,6 +1330,43 @@ public class TestScriptPathElement extends BasicTestCase {
 
 			tx.commit();
 		}
+	}
+
+	/**
+	 * Tests the expression evaluated for a path: the filters are compiled only in an expression with
+	 * side effects, and the root of the expression is not replaced.
+	 */
+	public void testEvaluatedExpression() throws IOException {
+		String samePlant = "all(`TestScriptPathElement:Assignment`)"
+			+ ".filter(a -> $a.get(`TestScriptPathElement:Assignment#plant`)"
+			+ " == $base.get(`TestScriptPathElement:Assembly#plant`))";
+		String other = "all(`TestScriptPathElement:Assignment`).filter(a -> $a != $base and $a.size() == 1)";
+
+		assertEvaluated("(base -> filter(query(TABLE), (a -> isEqual($a.plant, $base.plant))))",
+			"base -> " + samePlant);
+		assertEvaluated("(base -> {log(\"info\", \"info\", \"used\"); "
+			+ "query(TABLE, filter: (a -> isEqual($a.plant, $base.plant)), "
+			+ "unrestricted: query(TABLE, filter: (a -> isEqual($a.plant, $base.plant)))); })",
+			"base -> { log('info', 'used'); " + samePlant + " }");
+
+		assertEvaluated("(base -> filter(query(TABLE), (a -> and(not(isEqual($a, $base)), isEqual(size($a), 1.0)))))",
+			"base -> " + other);
+		assertEvaluated("(base -> {log(\"info\", \"info\", \"used\"); "
+			+ "filter(query(TABLE), (a -> isEqual(size($a), 1.0))); })",
+			"base -> { log('info', 'used'); " + other + " }");
+
+		assertEvaluated("all(TestScriptPathElement:Assignment)", "all(`TestScriptPathElement:Assignment`)");
+		assertEvaluated("union(query(TABLE), query(TABLE))",
+			"union(all(`TestScriptPathElement:Assignment`), all(`TestScriptPathElement:Assignment`))");
+	}
+
+	private void assertEvaluated(String expected, String script) throws IOException {
+		StringBuilder tooltip = new StringBuilder();
+		newPathByExpression(script).appendForTooltip(tooltip);
+		String table = "filter(all(GenericObject), in(reference(context(), GenericObject.tType:name), {ID(#)}))"
+			+ " : TestScriptPathElement:Assignment";
+		assertEquals(TagUtil.encodeXML("expr: " + expected),
+			tooltip.toString().replaceAll("ID\\(\\d+\\)", "ID(#)").replace(TagUtil.encodeXML(table), "TABLE"));
 	}
 
 	/**

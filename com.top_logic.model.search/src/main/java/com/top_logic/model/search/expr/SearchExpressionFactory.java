@@ -7,7 +7,6 @@ package com.top_logic.model.search.expr;
 
 import java.util.List;
 
-import com.top_logic.basic.treexf.TreeMaterializer.NoFactory;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.TLAssociationEnd;
@@ -32,7 +31,6 @@ public class SearchExpressionFactory {
 	 * @param type
 	 *        See {@link All#instanceType()}.
 	 */
-	@NoFactory
 	public static All all(TLStructuredType type) {
 		return all(type, true);
 	}
@@ -47,29 +45,6 @@ public class SearchExpressionFactory {
 	 */
 	public static All all(TLStructuredType type, boolean usesSecurity) {
 		return new All(type, usesSecurity);
-	}
-
-	/**
-	 * Sets the {@link FunctionCall#usesSecurity() security flag} of the given
-	 * call.
-	 *
-	 * <p>
-	 * A {@link FunctionCall} is re-created from its {@link FunctionCall#function() function} with
-	 * security enabled.
-	 * A generic transformation tree therefore carries the flag of the original call in a wrapper
-	 * node that is materialized by this method.
-	 * </p>
-	 *
-	 * @param call
-	 *        The call to update.
-	 * @param usesSecurity
-	 *        See {@link FunctionCall#usesSecurity()}.
-	 * @return The given call.
-	 *
-	 * @see com.top_logic.model.search.expr.interpreter.transform.TreeBuilder#toTree(SearchExpression)
-	 */
-	public static FunctionCall withSecurity(FunctionCall call, boolean usesSecurity) {
-		return call.withSecurity(usesSecurity);
 	}
 
 	/**
@@ -146,7 +121,6 @@ public class SearchExpressionFactory {
 	 * @see Foreach#skipReadDenied()
 	 * @see #foreach(SearchExpression, SearchExpression)
 	 */
-	@NoFactory
 	public static Foreach map(SearchExpression base, SearchExpression function) {
 		return new Foreach(base, function, true);
 	}
@@ -214,7 +188,6 @@ public class SearchExpressionFactory {
 	 *        The index value (index or key).
 	 * @return The value of the given collection at the given index.
 	 */
-	@NoFactory
 	public static At at(SearchExpression self, SearchExpression index) {
 		return at(self, index, true);
 	}
@@ -237,7 +210,6 @@ public class SearchExpressionFactory {
 	 * @param part
 	 *        See {@link Access#part()}.
 	 */
-	@NoFactory
 	public static Access access(SearchExpression self, TLStructuredTypePart part) {
 		return access(self, part, true);
 	}
@@ -262,7 +234,6 @@ public class SearchExpressionFactory {
 	 * @param value
 	 *        See {@link Update#value()}.
 	 */
-	@NoFactory
 	public static Update update(SearchExpression self, TLStructuredTypePart part, SearchExpression value) {
 		return update(self, part, value, true);
 	}
@@ -295,7 +266,6 @@ public class SearchExpressionFactory {
 	 * @param reference
 	 *        See {@link Referers#reference()}.
 	 */
-	@NoFactory
 	public static Referers referers(SearchExpression target, TLReference reference) {
 		return referers(target, reference, true);
 	}
@@ -320,7 +290,6 @@ public class SearchExpressionFactory {
 	 * @param destinationEnd
 	 *        See {@link AssociationNavigation#destinationEnd()}.
 	 */
-	@NoFactory
 	public static AssociationNavigation associationNavigation(
 			SearchExpression source, TLAssociationEnd sourceEnd, TLAssociationEnd destinationEnd) {
 		return associationNavigation(source, sourceEnd, destinationEnd, true);
@@ -406,7 +375,6 @@ public class SearchExpressionFactory {
 	 *        The arguments to apply.
 	 * @return The resulting function call expression.
 	 */
-	@NoFactory
 	public static SearchExpression call(SearchExpression function, SearchExpression... arguments) {
 		SearchExpression result = function;
 		for (SearchExpression argument : arguments) {

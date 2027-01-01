@@ -67,11 +67,6 @@ public record FunctionCall(ScriptFunction function, List<SearchExpression> argum
 		return function().getName();
 	}
 
-	@Override
-	public Object getId() {
-		return function();
-	}
-
 	/**
 	 * The type of the result for arguments of the given types.
 	 *

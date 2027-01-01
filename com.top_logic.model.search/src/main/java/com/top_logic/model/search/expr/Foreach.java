@@ -42,8 +42,6 @@ import com.top_logic.model.search.expr.visit.ToString;
 public record Foreach(SearchExpression base, SearchExpression function, boolean skipReadDenied)
 		implements SearchExpression {
 
-	private static final Object SKIP_READ_DENIED_ID = List.of(Foreach.class, "skip-read-denied");
-
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		Collection<?> base = SearchExpression.asCollection(base().evalWith(definitions, args));
@@ -63,25 +61,6 @@ public record Foreach(SearchExpression base, SearchExpression function, boolean 
 			result.add(elementResult);
 		}
 		return result;
-	}
-
-	@Override
-	public Object getId() {
-		return id(skipReadDenied());
-	}
-
-	/**
-	 * The {@link #getId() identifier} of a {@link Foreach} with the given
-	 * {@link #skipReadDenied()} setting.
-	 * 
-	 * <p>
-	 * A {@link Foreach} that propagates the {@link ReadDenied} signal keeps the default identifier
-	 * (its class), the skipping variant has an identifier of its own, so that a transformation of
-	 * the expression tree creates the variant again.
-	 * </p>
-	 */
-	public static Object id(boolean skipReadDenied) {
-		return skipReadDenied ? SKIP_READ_DENIED_ID : Foreach.class;
 	}
 
 	@Override

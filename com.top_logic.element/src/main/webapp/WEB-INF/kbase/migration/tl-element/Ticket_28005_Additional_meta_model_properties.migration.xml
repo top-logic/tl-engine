@@ -18,11 +18,7 @@
 		<update-annotations name="tl.model:DerivedTLTypePart#derived">
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.model.DerivedTLTypePart#isDerived()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.DerivedTLTypePartDerivedStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</update-annotations>
@@ -41,11 +37,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.dob.schema.config.DBColumnType#getDBType()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLPrimitiveDBTypeStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -54,11 +46,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.dob.schema.config.DBColumnType#getDBSize()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLPrimitiveDBSizeStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -67,11 +55,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.dob.schema.config.DBColumnType#getDBPrecision()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLPrimitiveDBPrecisionStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -80,11 +64,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.dob.schema.config.DBColumnType#isBinary()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLPrimitiveBinaryStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -93,11 +73,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.model.TLStructuredTypePart#isOverride()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLStructuredTypePartOverrideStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -106,11 +82,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.model.TLAssociationEnd#getEndIndex()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLAssociationEndIndexStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -119,14 +91,9 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<chain>
-								<get-value attribute="end"/>
-								<get-value attribute="composite"/>
-							</chain>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						reference="end"
+					/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -135,14 +102,9 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<chain>
-								<get-value attribute="end"/>
-								<get-value attribute="aggregate"/>
-							</chain>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						reference="end"
+					/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -151,11 +113,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.model.TLReference#isBackwards()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLReferenceBackwardsStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -166,11 +124,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.model.TLAssociation#getEnds()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLAssociationEndsStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-reference>
@@ -179,11 +133,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.model.TLStructuredTypePart#getDefinition()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLStructuredTypePartDefinitionStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-reference>
@@ -192,11 +142,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.model.TLReference#getOpposite()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLReferenceOppositeStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-reference>
@@ -205,11 +151,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.model.TLReference#getOppositeEnd()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.TLReferenceOppositeEndStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-reference>

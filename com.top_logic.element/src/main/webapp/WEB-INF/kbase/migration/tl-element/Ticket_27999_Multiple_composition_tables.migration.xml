@@ -98,14 +98,9 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<chain>
-								<get-value attribute="end"/>
-								<get-value attribute="abstract"/>
-							</chain>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.DelegatingValueStorage"
+						reference="end"
+					/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>

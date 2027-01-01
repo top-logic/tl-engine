@@ -42,18 +42,14 @@
 						<reference name="overrideDerivedSameAlgorithm" type="Common">
 							<annotations>
 								<storage-algorithm>
-									<implementation class="com.top_logic.element.meta.kbbased.storage.DerivedStorage">
-										<algorithm expr="override" />
-									</implementation>
+									<query expr="x -> $x.get(`tl.demo.aspect:A#override`)" />
 								</storage-algorithm>
 							</annotations>
 						</reference>
 						<reference name="overrideDerivedDifferentAlgorithm" type="Common">
 							<annotations>
 								<storage-algorithm>
-									<implementation class="com.top_logic.element.meta.kbbased.storage.DerivedStorage">
-										<algorithm expr="override" />
-									</implementation>
+									<query expr="x -> $x.get(`tl.demo.aspect:A#override`)" />
 								</storage-algorithm>
 							</annotations>
 						</reference>
@@ -84,9 +80,7 @@
 						<reference name="overrideDerivedDifferentAlgorithm" override="true" type="B" >
 							<annotations>
 								<storage-algorithm>
-									<implementation class="com.top_logic.element.meta.kbbased.storage.DerivedStorage">
-										<algorithm expr="self()" />
-									</implementation>
+									<query expr="x -> $x" />
 								</storage-algorithm>
 							</annotations>
 						</reference>

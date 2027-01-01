@@ -179,20 +179,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<chain>
-												<navigate-backwards
-													attribute-name="structure"
-													type="TestTypes:B"
-												/>
-												<navigate-backwards
-													attribute-name="structure"
-													type="TestTypes:B"
-												/>
-											</chain>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.DoubleStructureReverseStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>

@@ -72,11 +72,7 @@
 							<annotations>
 								<search-range value="false"/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.demo.model.plain.wrap.A#tCreator()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<query expr="x -> $x.createRevision().get(`tl.core:Revision#author`)"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -86,11 +82,7 @@
 							<annotations>
 								<search-range value="false"/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.demo.model.plain.wrap.A#tLastModifier()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<query expr="x -> $x.modifiedRevision().get(`tl.core:Revision#author`)"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -100,11 +92,7 @@
 							<annotations>
 								<search-range value="false"/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.demo.model.plain.wrap.A#tCreationDate()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<query expr="x -> $x.createRevision().get(`tl.core:Revision#date`)"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -114,11 +102,7 @@
 							<annotations>
 								<search-range value="false"/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.demo.model.plain.wrap.A#tLastModificationDate()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<query expr="x -> $x.modifiedRevision().get(`tl.core:Revision#date`)"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -156,9 +140,12 @@
 							type="tl.folder:Document"
 						>
 							<annotations>
-								<storage-algorithm>
-									<document-storage folder-path="webFolder"/>
-								</storage-algorithm>
+								<folder>
+									<value
+										locate-attribute-value="x -> $x.get(`DemoPlain:DemoPlain.A#webFolder`)"
+										without-security="true"
+									/>
+								</folder>
 							</annotations>
 						</reference>
 						<property name="float"

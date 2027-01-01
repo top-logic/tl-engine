@@ -20,11 +20,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.element.changelog.model.ChangeSet#isRevert()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.ChangeSetRevertStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -33,11 +29,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.element.changelog.model.ChangeSet#isRedo()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.ChangeSetRedoStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>

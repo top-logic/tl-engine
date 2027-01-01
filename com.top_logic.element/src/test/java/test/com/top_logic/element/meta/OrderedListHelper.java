@@ -51,28 +51,21 @@ public class OrderedListHelper extends Assert {
 	
 	private static final String AttributedWrapper_NAME= "____attr";
 
-	private static AttributedStructuredElementWrapper __theAttributedWrapper = null;
-    
     /** Flag to be set in tests so that no root list is created. */
 	public static boolean doNotInitForTest = false;
 
-    /*
-     * Lazy Acessor to a constant AttributedWrapper
-     */
+	/**
+	 * The attributed object shared by the tests, created in the current {@link KnowledgeBase} if it
+	 * does not exist there.
+	 */
 	public static AttributedStructuredElementWrapper getAttributedWrapper() throws Exception {
-    	if (__theAttributedWrapper != null) {
-    		return __theAttributedWrapper;
-    	}
-    	
-    	KnowledgeBase theKB = PersistencyLayer.getKnowledgeBase();
-    	
-		AttributedStructuredElementWrapper newObject = __getAttributedWrapper(AttributedWrapper_NAME, theKB);
-    	assertTrue(theKB.commit());
-    	
-		__theAttributedWrapper = newObject;
-		return newObject;
-    }
-        
+		KnowledgeBase theKB = PersistencyLayer.getKnowledgeBase();
+
+		AttributedStructuredElementWrapper result = __getAttributedWrapper(AttributedWrapper_NAME, theKB);
+		assertTrue(theKB.commit());
+		return result;
+	}
+
 	/**
 	 * Get an example FastList with three address objects
 	 * 

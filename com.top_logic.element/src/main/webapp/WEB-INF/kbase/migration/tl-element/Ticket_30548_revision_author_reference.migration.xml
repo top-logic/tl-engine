@@ -21,11 +21,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.knowledge.service.Revision#resolveAuthor()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.RevisionAuthorStorage"/>
 				</storage-algorithm>
 				<delete-protected/>
 			</annotations>

@@ -15,7 +15,7 @@ import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.Pointer;
@@ -78,7 +78,7 @@ public class ScriptTracer {
 		_model = model;
 
 		SearchExpression rawExpr = SearchBuilder.toSearchExpression(_model, expr);
-		_debugExpr = QueryExecutor.resolve(_model, rawExpr);
+		_debugExpr = QueryExecutor.resolve(rawExpr);
 	}
 
 	/**
@@ -96,7 +96,7 @@ public class ScriptTracer {
 	 * @see QueryExecutor#disableSecurity()
 	 */
 	public void disableSecurity() {
-		UpdateSecurityVisitor.disableSecurity(_debugExpr);
+		_debugExpr = UpdateSecurity.disableSecurity(_debugExpr);
 	}
 
 	/**

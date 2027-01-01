@@ -13,13 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.basic.NamedConstant;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModel;
 import com.top_logic.model.TLType;
 import com.top_logic.model.impl.TLUnionType;
 import com.top_logic.model.search.expr.At;
 import com.top_logic.model.search.expr.Block;
 import com.top_logic.model.search.expr.Call;
-import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
@@ -41,7 +42,7 @@ import com.top_logic.model.search.expr.Var;
  * Determines the types of all objects an expression can deliver.
  *
  * <p>
- * {@link TypeResolver} attaches a single type to each expression, for an expression with several
+ * {@link TypeResolver} determines a single type for each expression, for an expression with several
  * branches the type of the first one. In contrast, the result considers all branches of
  * <code>if</code>, <code>switch</code> and <code>try</code> as well as all elements of a list, and
  * follows variables to their values.
@@ -53,24 +54,31 @@ import com.top_logic.model.search.expr.Var;
  */
 public class ResultTypes {
 
-	private final Map<Definition, Set<TLType>> _variables = new HashMap<>();
+	private final Map<NamedConstant, Set<TLType>> _variables = new HashMap<>();
 
-	private ResultTypes() {
-		// Use the factory method.
+	private final TypeResolver _types;
+
+	private ResultTypes(TypeResolver types) {
+		_types = types;
 	}
 
 	/**
 	 * The classes of the objects that are the result of the given expression, or elements of it.
 	 *
+	 * @param model
+	 *        The model the expression is formulated in.
 	 * @param expr
-	 *        An expression with resolved types, see
+	 *        An expression with bound variables, see
 	 *        {@link com.top_logic.model.search.expr.query.QueryExecutor#getSearch()}. For a function,
 	 *        the types of the function result are determined.
 	 * @return The classes. A union of types is replaced by its members.
 	 */
-	public static Set<TLClass> of(SearchExpression expr) {
+	public static Set<TLClass> of(TLModel model, SearchExpression expr) {
+		TypeResolver types = new TypeResolver(model);
+		types.resolve(expr);
+
 		Set<TLClass> result = new LinkedHashSet<>();
-		for (TLType type : new ResultTypes().types(expr, List.of())) {
+		for (TLType type : new ResultTypes(types).types(expr, List.of())) {
 			if (type instanceof TLUnionType union) {
 				result.addAll(union.getSpecializations());
 			} else if (type instanceof TLClass classType) {
@@ -88,48 +96,48 @@ public class ResultTypes {
 	 */
 	private Set<TLType> types(SearchExpression expr, List<Set<TLType>> args) {
 		return switch (expr) {
-			case IfElse ifElse -> union(types(ifElse.getIfClause(), args), types(ifElse.getElseClause(), args));
-			case Try tryExpr -> tryExpr.getCatchBlock() == null ? types(tryExpr.getTryBlock(), args)
-				: union(types(tryExpr.getTryBlock(), args), types(tryExpr.getCatchBlock(), args));
-			case Block block -> block.getContents().length == 0 ? Set.of()
-				: types(block.getContents()[block.getContents().length - 1], args);
+			case IfElse ifElse -> union(types(ifElse.ifClause(), args), types(ifElse.elseClause(), args));
+			case Try tryExpr -> tryExpr.catchBlock() == null ? types(tryExpr.tryBlock(), args)
+				: union(types(tryExpr.tryBlock(), args), types(tryExpr.catchBlock(), args));
+			case Block block -> block.contents().isEmpty() ? Set.of()
+				: types(block.contents().getLast(), args);
 			case Call call -> {
 				List<Set<TLType>> allArgs = new ArrayList<>();
-				allArgs.add(types(call.getArgument(), List.of()));
+				allArgs.add(types(call.argument(), List.of()));
 				allArgs.addAll(args);
-				yield types(call.getFunction(), allArgs);
+				yield types(call.function(), allArgs);
 			}
 			case Lambda lambda -> {
 				if (args.isEmpty()) {
-					yield types(lambda.getBody(), args);
+					yield types(lambda.body(), args);
 				}
-				_variables.put(lambda, args.get(0));
-				yield types(lambda.getBody(), args.subList(1, args.size()));
+				_variables.put(lambda.key(), args.get(0));
+				yield types(lambda.body(), args.subList(1, args.size()));
 			}
-			case Var variable -> _variables.getOrDefault(variable.getDef(), Set.of());
-			case Union union -> union(types(union.getLeft(), args), types(union.getRight(), args));
-			case Intersection intersection -> types(intersection.getLeft(), args);
-			case Filter filter -> types(filter.getBase(), args);
-			case Sort sort -> types(sort.getList(), args);
-			case Foreach foreach -> types(foreach.getFunction(), List.of(types(foreach.getBase(), args)));
+			case Var variable -> _variables.getOrDefault(variable.key(), Set.of());
+			case Union union -> union(types(union.left(), args), types(union.right(), args));
+			case Intersection intersection -> types(intersection.left(), args);
+			case Filter filter -> types(filter.base(), args);
+			case Sort sort -> types(sort.list(), args);
+			case Foreach foreach -> types(foreach.function(), List.of(types(foreach.base(), args)));
 			case Recursion recursion -> {
-				Set<TLType> start = types(recursion.getStart(), args);
-				yield union(start, types(recursion.getFunction(), List.of(start)));
+				Set<TLType> start = types(recursion.start(), args);
+				yield union(start, types(recursion.function(), List.of(start)));
 			}
-			case Flatten flatten -> types(flatten.getArgument(), args);
-			case Singleton singleton -> types(singleton.getArgument(), args);
-			case SingleElement singleElement -> types(singleElement.getArgument(), args);
-			case At at -> types(at.getSelf(), args);
+			case Flatten flatten -> types(flatten.argument(), args);
+			case Singleton singleton -> types(singleton.argument(), args);
+			case SingleElement singleElement -> types(singleElement.argument(), args);
+			case At at -> types(at.self(), args);
 			case ListExpr list -> {
 				Set<TLType> result = new LinkedHashSet<>();
-				for (SearchExpression element : list.getElements()) {
+				for (SearchExpression element : list.elements()) {
 					result.addAll(types(element, args));
 				}
 				yield result;
 			}
 			case FunctionCall method -> methodTypes(method);
 			default -> {
-				TLType type = TypeResolver.getType(expr);
+				TLType type = _types.getType(expr);
 				yield type == null ? Set.of() : Set.of(type);
 			}
 		};
@@ -140,18 +148,18 @@ public class ResultTypes {
 	 */
 	private Set<TLType> methodTypes(FunctionCall method) {
 		Set<TLType> result = new LinkedHashSet<>();
-		SearchExpression[] arguments = method.getArguments();
-		TLType[] argumentTypes = new TLType[arguments.length];
-		for (int n = 0; n < arguments.length; n++) {
-			argumentTypes[n] = arguments[n] == null ? null : TypeResolver.getType(arguments[n]);
+		List<SearchExpression> arguments = method.arguments();
+		TLType[] argumentTypes = new TLType[arguments.size()];
+		for (int n = 0; n < arguments.size(); n++) {
+			argumentTypes[n] = arguments.get(n) == null ? null : _types.getType(arguments.get(n));
 		}
-		addType(result, TypeResolver.getType(method));
-		for (int n = 0; n < arguments.length; n++) {
-			if (arguments[n] == null) {
+		addType(result, _types.getType(method));
+		for (int n = 0; n < arguments.size(); n++) {
+			if (arguments.get(n) == null) {
 				continue;
 			}
 			TLType resolved = argumentTypes[n];
-			for (TLType type : types(arguments[n], List.of())) {
+			for (TLType type : types(arguments.get(n), List.of())) {
 				argumentTypes[n] = type;
 				addType(result, method.getType(Arrays.asList(argumentTypes)));
 			}

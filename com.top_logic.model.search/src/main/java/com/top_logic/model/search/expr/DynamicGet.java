@@ -57,7 +57,7 @@ public final class DynamicGet extends ScriptFunction {
 			// Not yet set
 			return null;
 		}
-		TLStructuredTypePart part = SearchExpression.asTypePart(call.getArguments()[1], attribute);
+		TLStructuredTypePart part = SearchExpression.asTypePart(call.arguments().get(1), attribute);
 		return WithFlatMapSemantics.evalPotentialFlatMap(arguments[0],
 			value -> AccessLike.access(call, value, part, call.usesSecurity()));
 	}

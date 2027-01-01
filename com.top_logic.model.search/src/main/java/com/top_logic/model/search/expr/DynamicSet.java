@@ -47,7 +47,7 @@ public final class DynamicSet extends ScriptFunction {
 	@Override
 	public Object eval(FunctionCall call, Object[] arguments, EvalContext definitions) {
 		TLObject obj = SearchExpression.asTLObjectNonNull(call, arguments[0]);
-		TLStructuredTypePart part = SearchExpression.asTypePart(call.getArguments()[1], arguments[1]);
+		TLStructuredTypePart part = SearchExpression.asTypePart(call.arguments().get(1), arguments[1]);
 		Object value = arguments[2];
 
 		if (call.usesSecurity()) {

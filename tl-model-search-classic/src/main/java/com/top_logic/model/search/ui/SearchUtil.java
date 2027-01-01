@@ -13,8 +13,7 @@ import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLType;
 import com.top_logic.model.impl.TLUnionType;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.interpreter.TypeResolver;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * Utilities for the TL-Script search.
@@ -31,8 +30,8 @@ public class SearchUtil {
 	 * 
 	 * @return The types that the user searches for.
 	 */
-	public static Set<TLClass> getSearchedTypes(SearchExpression expression) {
-		TLType type = TypeResolver.getType(expression);
+	public static Set<TLClass> getSearchedTypes(QueryExecutor search) {
+		TLType type = search.getResultType();
 
 		return type == null ? Collections.emptySet() : createSearchedTypes(type);
 	}

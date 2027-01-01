@@ -6,6 +6,8 @@
 package com.top_logic.model.search.expr.html;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.xml.TagWriter;
@@ -14,7 +16,7 @@ import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} evaluating to a {@link HTMLFragment} that can be rendered directly.
@@ -24,50 +26,45 @@ import com.top_logic.model.search.expr.visit.Visitor;
  * placeholder, the other parts are rendered as usual.
  * </p>
  *
+ * @param contents
+ *        The contents to render.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class HtmlMacro extends RenderExpression {
-
-	SearchExpression[] _contents;
+public record HtmlMacro(List<SearchExpression> contents)
+		implements RenderExpression {
 
 	/**
 	 * Creates a {@link HtmlMacro}.
 	 */
-	public HtmlMacro(SearchExpression[] contents) {
-		_contents = contents;
-	}
-
-	/**
-	 * The contents to render.
-	 */
-	public SearchExpression[] getContents() {
-		return _contents;
-	}
-
-	/**
-	 * @see #getContents()
-	 */
-	public void setContents(SearchExpression[] contents) {
-		_contents = contents;
+	public HtmlMacro {
+		contents = List.copyOf(contents);
 	}
 
 	@Override
-	protected void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions) throws IOException {
-		for (SearchExpression content : _contents) {
+	public void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions) throws IOException {
+		for (SearchExpression content : contents()) {
 			Object result;
 			try {
 				result = content.evalWith(definitions, args);
 			} catch (ReadDenied ex) {
-				writeReadDenied(out);
+				RenderExpression.writeReadDenied(out);
 				continue;
 			}
-			writeValue(context, out, result);
+			RenderExpression.writeValue(context, out, result);
 		}
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitHtml(this, arg);
+	public HtmlMacro mapParts(UnaryOperator<SearchExpression> mapping) {
+		List<SearchExpression> newContents = SearchExpression.mapAll(contents, mapping);
+		return newContents == contents ? this
+			: new HtmlMacro(newContents);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

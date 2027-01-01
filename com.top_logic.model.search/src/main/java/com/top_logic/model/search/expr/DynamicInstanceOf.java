@@ -61,7 +61,7 @@ public final class DynamicInstanceOf extends ScriptFunction {
 	@Override
 	public Object eval(FunctionCall call, Object[] arguments, EvalContext definitions) {
 		TLStructuredType expectedType =
-			SearchExpression.asStructuredTypeNonNull(arguments[1], call.getArguments()[1]);
+			SearchExpression.asStructuredTypeNonNull(arguments[1], call.arguments().get(1));
 
 		return InstanceOf.isInstanceOf(arguments[0], expectedType);
 	}

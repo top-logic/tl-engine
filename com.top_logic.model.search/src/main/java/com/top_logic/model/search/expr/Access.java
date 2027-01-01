@@ -5,72 +5,50 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.function.UnaryOperator;
+
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * Access to a model property.
  * 
+ * @param self
+ *        The model instance to accesss.
+ * @param part
+ *        The model part to resolve from {@link #self()}.
+ * @param usesSecurity
+ *        See {@link #usesSecurity()}.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Access extends SearchExpressionWithSecurity implements AccessLike {
-	private SearchExpression _self;
-
-	private TLStructuredTypePart _part;
-
-	/**
-	 * Creates an {@link Access}.
-	 * 
-	 * @param self
-	 *        See {@link #getSelf()}.
-	 * @param part
-	 *        See {@link #getPart()}.
-	 */
-	protected Access(SearchExpression self, TLStructuredTypePart part, boolean usesSecurity) {
-		super(usesSecurity);
-		_self = self;
-		_part = part;
-	}
-
-	/**
-	 * The model instance to accesss.
-	 */
-	public SearchExpression getSelf() {
-		return _self;
-	}
-
-	/**
-	 * @see #getSelf()
-	 */
-	public void setSelf(SearchExpression self) {
-		_self = self;
-	}
-
-	/**
-	 * The model part to resolve from {@link #getSelf()}.
-	 */
-	public TLStructuredTypePart getPart() {
-		return _part;
-	}
-
-	/**
-	 * @see #getPart()
-	 */
-	public void setPart(TLStructuredTypePart part) {
-		_part = part;
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitAccess(this, arg);
-	}
+public record Access(SearchExpression self, TLStructuredTypePart part, boolean usesSecurity)
+		implements SearchExpression, AccessLike {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Object base = getSelf().evalWith(definitions, args);
+		Object base = self().evalWith(definitions, args);
 
-		return evalPotentialFlatMap(definitions, base, getPart());
+		return evalPotentialFlatMap(definitions, base, part());
+	}
+
+	@Override
+	public Access mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newSelf = mapping.apply(self);
+		return newSelf == self ? this
+			: new Access(newSelf, part, usesSecurity);
+	}
+
+	@Override
+	public Access withSecurity(boolean newUsesSecurity) {
+		return newUsesSecurity == usesSecurity ? this
+			: new Access(self, part, newUsesSecurity);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

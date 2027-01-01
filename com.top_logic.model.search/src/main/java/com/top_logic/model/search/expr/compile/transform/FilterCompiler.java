@@ -6,13 +6,11 @@
 package com.top_logic.model.search.expr.compile.transform;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import com.top_logic.basic.UnreachableAssertion;
+import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.treexf.Match;
 import com.top_logic.basic.treexf.Node;
 import com.top_logic.basic.treexf.Transformation;
@@ -27,13 +25,10 @@ import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.db2.expr.visit.DefaultDescendingQueryVisitor;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.search.expr.Access;
-import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.And;
 import com.top_logic.model.search.expr.CompareOp;
-import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.Filter;
-import com.top_logic.model.search.expr.Foreach;
 import com.top_logic.model.search.expr.IsEqual;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.Lambda;
@@ -52,14 +47,11 @@ import com.top_logic.model.search.expr.compile.eval.InterpretedExpression;
 import com.top_logic.model.search.expr.compile.eval.Value;
 import com.top_logic.model.search.expr.compile.eval.Variable;
 import com.top_logic.model.search.expr.interpreter.DefResolver;
-import com.top_logic.model.search.expr.interpreter.Rewriter;
 import com.top_logic.model.search.expr.interpreter.transform.Transformations;
-import com.top_logic.model.search.expr.visit.Copy;
-import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 
 /**
- * {@link Rewriter} that (partially) compiles {@link Filter#getFunction()} and injects the compiled
- * part of the filter function into the {@link SetExpression} of {@link KBQuery} access expressions.
+ * Processing that (partially) compiles {@link Filter#function()} and injects the compiled part of
+ * the filter function into the {@link SetExpression} of {@link KBQuery} access expressions.
  * 
  * <p>
  * The system attempts to extract an {@link Expression} from the filter to be passed to the
@@ -68,7 +60,7 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  * </p>
  * 
  * <p>
- * If outer variables are accessed in the {@link Filter#getFunction() filter function}, a database
+ * If outer variables are accessed in the {@link Filter#function() filter function}, a database
  * filter expression cannot be created at compile time, because the values for these arguments are
  * required ({@link Parameter} cannot be used because an argument could be null; see #9479). In this
  * case, the creation of the {@link Expression} is deferred to evaluation time.
@@ -102,7 +94,7 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class FilterCompiler extends Rewriter<Void> {
+public class FilterCompiler {
 
 	private final TypeContext _typeContext;
 
@@ -117,87 +109,75 @@ public class FilterCompiler extends Rewriter<Void> {
 	}
 
 	/**
+	 * Compiles all filters in the given expression.
+	 * 
 	 * @implNote The filters are compiled from the inside out, so that the filters of a chain
 	 *           arrive at the {@link KBQuery} in the order in which they are applied.
 	 */
-	@Override
-	public SearchExpression visitFilter(Filter expr, Void arg) {
-		SearchExpression base = descendPart(expr, arg, expr.getBase());
-		SearchExpression testFunction = descendPart(expr, arg, expr.getFunction());
-		expr.setBase(base);
-		expr.setFunction(testFunction);
+	public SearchExpression compile(SearchExpression expr) {
+		SearchExpression result = expr.mapParts(this::compile);
+		return result instanceof Filter filter ? compileFilter(filter) : result;
+	}
 
-		if (!(testFunction instanceof Lambda function)) {
+	private SearchExpression compileFilter(Filter expr) {
+		SearchExpression base = expr.base();
+		if (!(expr.function() instanceof Lambda function)) {
 			// Which function is applied, is not known before the evaluation.
-			return compose(expr, arg);
+			return expr;
 		}
 		KBQuery query = baseQuery(base);
 		if (query == null) {
-			return compose(expr, arg);
+			return expr;
 		}
 		MetaObject tableType = tableType(query);
 		if (tableType == null) {
-			return compose(expr, arg);
+			return expr;
 		}
-		Set<TLClass> concreteTypes = query.getInstances().types();
-		Object varName = function.getName();
+		Set<TLClass> concreteTypes = query.instances().types();
 
-		Compilation compilation = compileFunction(function, varName, tableType, concreteTypes, ReadChecks::withReadChecks);
+		Compilation compilation = compileFunction(function, tableType, concreteTypes, ReadChecks::withReadChecks);
 		if (compilation.readChecks().prevented() || compilation.readChecks().compiledSecuredAccess()
-			|| query.getUnrestricted() != null) {
-			return compileVariants(base, varName, tableType, concreteTypes, compilation, function);
+			|| query.unrestricted() != null) {
+			return compileVariants(base, tableType, concreteTypes, compilation, function);
 		}
 
 		Value evaluator = compilation.evaluator();
-		if (evaluator.hasCompiledPart()) {
-			CompiledValue compiled = evaluator.compiled();
-
-			SearchExpression enhancedBase = base.visit(InjectCompiled.INSTANCE, compiled);
-			if (compilation.recheck()) {
-				// The database condition only pre-selects, see Compilation.recheck(). The whole
-				// filter function decides on each database hit.
-				return SearchExpressionFactory.filter(enhancedBase, function);
-			}
-			if (evaluator.hasInterpretedPart()) {
-				SearchExpression subExpression = evaluator.interpreted();
-				return SearchExpressionFactory.filter(enhancedBase,
-					SearchExpressionFactory.lambda(varName, subExpression));
-			} else {
-				return enhancedBase;
-			}
+		if (!evaluator.hasCompiledPart()) {
+			return expr;
 		}
-		return compose(expr, arg);
+		SearchExpression enhancedBase = injectCompiled(base, evaluator.compiled());
+		if (compilation.recheck()) {
+			// The database condition only pre-selects, see Compilation.recheck(). The whole
+			// filter function decides on each database hit.
+			return SearchExpressionFactory.filter(enhancedBase, function);
+		}
+		if (evaluator.hasInterpretedPart()) {
+			return SearchExpressionFactory.filter(enhancedBase, function.withBody(evaluator.interpreted()));
+		}
+		return enhancedBase;
 	}
 
 	/**
 	 * Compiles a filter with read checks into a {@link KBQuery} with an
-	 * {@link KBQuery#getUnrestricted() unrestricted variant}.
+	 * {@link KBQuery#unrestricted() unrestricted variant}.
 	 *
 	 * <p>
 	 * The parts of the filter function that cannot be evaluated by the database become
-	 * {@link KBQuery#getFilters() filters} of the respective variant, so that the choice of the
+	 * {@link KBQuery#filters() filters} of the respective variant, so that the choice of the
 	 * variant decides about the whole filter. If the database condition of a variant only
 	 * pre-selects, the whole filter function becomes its filter instead, see
 	 * {@link Compilation#recheck()}.
 	 * </p>
 	 */
-	private KBQuery compileVariants(SearchExpression base, Object varName, MetaObject tableType,
-			Set<TLClass> concreteTypes, Compilation compilation, Lambda function) {
+	private static KBQuery compileVariants(SearchExpression base, MetaObject tableType, Set<TLClass> concreteTypes,
+			Compilation compilation, Lambda function) {
 		KBQuery query = foldFilters(base);
-
-		// The compilation reuses parts of the filter function in its result, the variant without
-		// read checks must therefore be compiled from a copy.
-		Lambda functionCopy = (Lambda) function.visit(Copy.INSTANCE, null);
 		Compilation unrestrictedCompilation =
-			compileFunction(functionCopy, varName, tableType, concreteTypes, ReadChecks::withoutReadChecks);
+			compileFunction(function, tableType, concreteTypes, ReadChecks::withoutReadChecks);
 
-		KBQuery unrestricted = query.getUnrestricted();
-		if (unrestricted == null) {
-			unrestricted = (KBQuery) query.visit(Copy.INSTANCE, null);
-		}
-		KBQuery result = extend(query, varName, compilation, function);
-		result.setUnrestricted(extend(unrestricted, varName, unrestrictedCompilation, functionCopy));
-		return result;
+		KBQuery unrestricted = query.unrestricted() == null ? query : query.unrestricted();
+		return extend(query, compilation, function)
+			.withUnrestricted(extend(unrestricted, unrestrictedCompilation, function));
 	}
 
 	/**
@@ -214,8 +194,6 @@ public class FilterCompiler extends Rewriter<Void> {
 	 *
 	 * @param function
 	 *        The filter function.
-	 * @param varName
-	 *        The name of the variable the filter function binds to the tested object.
 	 * @param tableType
 	 *        The table of the tested objects.
 	 * @param concreteTypes
@@ -223,22 +201,23 @@ public class FilterCompiler extends Rewriter<Void> {
 	 * @param readChecks
 	 *        Creates the {@link ReadChecks} for a compilation.
 	 */
-	private static Compilation compileFunction(Lambda function, Object varName, MetaObject tableType,
-			Set<TLClass> concreteTypes, Supplier<ReadChecks> readChecks) {
+	private static Compilation compileFunction(Lambda function, MetaObject tableType, Set<TLClass> concreteTypes,
+			Supplier<ReadChecks> readChecks) {
 		ReadChecks originalChecks = readChecks.get();
-		Value original = function.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, concreteTypes, originalChecks));
+		Value original = new ExpressionCompiler(function.key(), tableType, concreteTypes, originalChecks)
+			.compile(function.body());
 		Compilation originalCompilation = new Compilation(original, originalChecks, false);
 		if (!original.hasInterpretedPart()) {
 			return originalCompilation;
 		}
 
-		SearchExpression distributed = distribute(function);
+		Lambda distributed = distribute(function);
 		if (distributed == null) {
 			return originalCompilation;
 		}
 		ReadChecks distributedChecks = readChecks.get();
-		Value distributedValue =
-			distributed.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, concreteTypes, distributedChecks));
+		Value distributedValue = new ExpressionCompiler(distributed.key(), tableType, concreteTypes, distributedChecks)
+			.compile(distributed.body());
 		if (!distributedValue.hasCompiledPart()) {
 			return originalCompilation;
 		}
@@ -255,36 +234,30 @@ public class FilterCompiler extends Rewriter<Void> {
 	 * its parts more than once.
 	 * </p>
 	 */
-	private static SearchExpression distribute(Lambda function) {
-		if (function.visit(HasSideEffects.INSTANCE, null).booleanValue()) {
+	private static Lambda distribute(Lambda function) {
+		if (HasSideEffects.test(function)) {
 			return null;
 		}
-		OuterDefinitions outer = new OuterDefinitions();
-		function.visit(outer, null);
-
 		RecordingTransformation distributeOrAnd = new RecordingTransformation(Transformations.distributeOrAnd1());
 		SearchExpression distributed = SearchExpressionCompiler.applyTransform(
-			function.visit(Copy.INSTANCE, null), outer.definitions(),
+			function, DefResolver.outerVariables(function),
 			SearchExpressionCompiler.transformsWith(distributeOrAnd));
-		return distributeOrAnd.applied() ? distributed : null;
+		return distributeOrAnd.applied() ? (Lambda) distributed : null;
 	}
 
 	/**
 	 * Moves the functions of the filters between the given expression and its {@link KBQuery} into
-	 * the {@link KBQuery#getFilters() filters} of the query.
+	 * the {@link KBQuery#filters() filters} of the query.
 	 */
 	private static KBQuery foldFilters(SearchExpression base) {
 		if (base instanceof KBQuery query) {
 			return query;
 		}
 		Filter filter = (Filter) base;
-		KBQuery query = foldFilters(filter.getBase());
-		query.setFilters(append(query.getFilters(), filter.getFunction()));
-		KBQuery unrestricted = query.getUnrestricted();
-		if (unrestricted != null) {
-			unrestricted.setFilters(append(unrestricted.getFilters(), filter.getFunction().visit(Copy.INSTANCE, null)));
-		}
-		return query;
+		KBQuery query = foldFilters(filter.base());
+		KBQuery result = query.withFilter(filter.function());
+		KBQuery unrestricted = query.unrestricted();
+		return unrestricted == null ? result : result.withUnrestricted(unrestricted.withFilter(filter.function()));
 	}
 
 	/**
@@ -294,27 +267,15 @@ public class FilterCompiler extends Rewriter<Void> {
 	 *        The filter function, evaluated on each database hit if the compiled part only
 	 *        pre-selects, see {@link Compilation#recheck()}.
 	 */
-	private static KBQuery extend(KBQuery query, Object varName, Compilation compilation,
-			SearchExpression function) {
+	private static KBQuery extend(KBQuery query, Compilation compilation, Lambda function) {
 		Value evaluator = compilation.evaluator();
-		KBQuery result;
-		if (evaluator.hasCompiledPart()) {
-			result = (KBQuery) query.visit(InjectCompiled.INSTANCE, evaluator.compiled());
-		} else {
-			result = query;
-		}
+		KBQuery result = evaluator.hasCompiledPart() ? injectCompiled(query, evaluator.compiled()) : query;
 		if (compilation.recheck()) {
-			result.setFilters(append(result.getFilters(), function));
-		} else if (evaluator.hasInterpretedPart()) {
-			result.setFilters(append(result.getFilters(),
-				SearchExpressionFactory.lambda(varName, evaluator.interpreted())));
+			return result.withFilter(function);
 		}
-		return result;
-	}
-
-	private static List<SearchExpression> append(List<SearchExpression> filters, SearchExpression filter) {
-		List<SearchExpression> result = new ArrayList<>(filters);
-		result.add(filter);
+		if (evaluator.hasInterpretedPart()) {
+			return result.withFilter(function.withBody(evaluator.interpreted()));
+		}
 		return result;
 	}
 
@@ -325,13 +286,13 @@ public class FilterCompiler extends Rewriter<Void> {
 	private static KBQuery baseQuery(SearchExpression base) {
 		SearchExpression current = base;
 		while (current instanceof Filter filter) {
-			current = filter.getBase();
+			current = filter.base();
 		}
 		return current instanceof KBQuery query ? query : null;
 	}
 
 	private MetaObject tableType(KBQuery query) {
-		String tableName = query.visit(GetTableType.INSTANCE, null);
+		String tableName = query.query().visitQuery(QueryType.INSTANCE, null);
 		if (tableName == null) {
 			return null;
 		}
@@ -342,93 +303,61 @@ public class FilterCompiler extends Rewriter<Void> {
 		}
 	}
 
-	private static class InjectCompiled extends Rewriter<CompiledValue> {
-
-		/**
-		 * Singleton {@link FilterCompiler.InjectCompiled} instance.
-		 */
-		public static final FilterCompiler.InjectCompiled INSTANCE = new FilterCompiler.InjectCompiled();
-
-		private InjectCompiled() {
-			// Singleton constructor.
+	/**
+	 * Adds the given condition to the {@link #baseQuery(SearchExpression) query} below the given
+	 * expression.
+	 */
+	private static SearchExpression injectCompiled(SearchExpression base, CompiledValue condition) {
+		if (base instanceof Filter(var innerBase, var function)) {
+			return SearchExpressionFactory.filter(injectCompiled(innerBase, condition), function);
 		}
-
-		@Override
-		public SearchExpression visitFilter(Filter expr, CompiledValue arg) {
-			// Only transform into base.
-			return composeFilter(expr, arg, descendPart(expr, arg, expr.getBase()), expr.getFunction());
-		}
-
-		@Override
-		public SearchExpression visitForeach(Foreach expr, CompiledValue arg) {
-			throw new UnreachableAssertion("Foreach was not considered during filter optimization, see GetTableType.");
-		}
-
-		@Override
-		public SearchExpression visitAll(All expr, CompiledValue arg) {
-			throw new UnreachableAssertion("Meta-model access should have been eliminated before.");
-		}
-
-		@Override
-		public SearchExpression visitKBQuery(KBQuery expr, CompiledValue arg) {
-			List<CompiledValue> dynamicFilters = expr.getDynamicFilters();
-			List<CompiledValue> extendedDynamicFilters = new ArrayList<>(dynamicFilters);
-			Expression filter = buildFilter(ExpressionFactory.literal(Boolean.TRUE), extendedDynamicFilters, arg);
-
-			SetExpression newQuery = ExpressionFactory.filter(expr.getQuery(), filter);
-			List<CompiledValue> newDynamicFilters;
-			if (dynamicFilters.size() == extendedDynamicFilters.size()) {
-				newDynamicFilters = dynamicFilters;
-			} else {
-				newDynamicFilters = extendedDynamicFilters;
-			}
-
-			List<CompiledValue> conditions = new ArrayList<>(expr.getConditions());
-			conditions.add(arg);
-
-			return SearchExpressionFactory.query(expr.getInstances(), newQuery, conditions, newDynamicFilters,
-				expr.getFilters(), expr.getUnrestricted(), expr.usesSecurity());
-		}
-
-		/**
-		 * Analyzes the given CompiledValue and extends the given filter expression as much as
-		 * possible at compile time.
-		 * 
-		 * <p>
-		 * To do this, top-level {@link CompiledAnd ANDs} are broken down into their individual
-		 * parts and handled separately.
-		 * </p>
-		 * 
-		 * <p>
-		 * If a {@link CompiledValue} requires the {@link EvalContext evaluation context} and
-		 * therefore a filter expression cannot be created, the {@link CompiledValue} is added to
-		 * the <code>dynamicValues</code>.
-		 */
-		private Expression buildFilter(Expression filter, List<CompiledValue> dynamicalValues,
-				CompiledValue value) {
-			if (value instanceof CompiledAnd and) {
-				filter = buildFilter(filter, dynamicalValues, and.left());
-				filter = buildFilter(filter, dynamicalValues, and.right());
-			} else {
-				if (value.needsEvalContext()) {
-					dynamicalValues.add(value);
-				} else {
-					try {
-						filter = ExpressionFactory.and(filter, value.buildExpression(null));
-					} catch (CompiledValue.IncompatibleTypes ex) {
-						/* This case must not happen because the CompiledValue does not access the
-						 * context. */
-						dynamicalValues.add(value);
-					}
-				}
-			}
-			return filter;
-		}
+		return injectCompiled((KBQuery) base, condition);
 	}
 
-	private static record VarBinding(Object varName, MetaObject tableType, Set<TLClass> concreteTypes,
-			ReadChecks readChecks) {
-		// nothing special here
+	private static KBQuery injectCompiled(KBQuery query, CompiledValue condition) {
+		List<CompiledValue> dynamicFilters = new ArrayList<>(query.dynamicFilters());
+		Expression filter = buildFilter(ExpressionFactory.literal(Boolean.TRUE), dynamicFilters, condition);
+
+		List<CompiledValue> conditions = new ArrayList<>(query.conditions());
+		conditions.add(condition);
+
+		return SearchExpressionFactory.query(query.instances(), ExpressionFactory.filter(query.query(), filter),
+			conditions, dynamicFilters, query.filters(), query.unrestricted(), query.usesSecurity());
+	}
+
+	/**
+	 * Analyzes the given CompiledValue and extends the given filter expression as much as
+	 * possible at compile time.
+	 * 
+	 * <p>
+	 * To do this, top-level {@link CompiledAnd ANDs} are broken down into their individual
+	 * parts and handled separately.
+	 * </p>
+	 * 
+	 * <p>
+	 * If a {@link CompiledValue} requires the {@link EvalContext evaluation context} and
+	 * therefore a filter expression cannot be created, the {@link CompiledValue} is added to
+	 * the <code>dynamicValues</code>.
+	 */
+	private static Expression buildFilter(Expression filter, List<CompiledValue> dynamicalValues,
+			CompiledValue value) {
+		if (value instanceof CompiledAnd and) {
+			filter = buildFilter(filter, dynamicalValues, and.left());
+			filter = buildFilter(filter, dynamicalValues, and.right());
+		} else {
+			if (value.needsEvalContext()) {
+				dynamicalValues.add(value);
+			} else {
+				try {
+					filter = ExpressionFactory.and(filter, value.buildExpression(null));
+				} catch (CompiledValue.IncompatibleTypes ex) {
+					/* This case must not happen because the CompiledValue does not access the
+					 * context. */
+					dynamicalValues.add(value);
+				}
+			}
+		}
+		return filter;
 	}
 
 	/**
@@ -489,151 +418,71 @@ public class FilterCompiler extends Rewriter<Void> {
 	}
 
 	/**
-	 * Collects the {@link Definition}s of the variables, the visited expression uses without
-	 * binding them itself.
+	 * Separates the body of a filter function into the part the database can evaluate and the rest.
+	 *
+	 * @param testedObject
+	 *        The {@link Lambda#key() key} of the variable the filter function binds to the tested object.
+	 * @param tableType
+	 *        The table of the tested objects.
+	 * @param concreteTypes
+	 *        The concrete types of the tested objects.
+	 * @param readChecks
+	 *        Observes the accesses with read checks.
 	 */
-	private static class OuterDefinitions extends DefResolver {
+	private record ExpressionCompiler(NamedConstant testedObject, MetaObject tableType, Set<TLClass> concreteTypes,
+			ReadChecks readChecks) {
 
-		private final Map<Object, Definition> _definitions = new HashMap<>();
+		Value compile(SearchExpression expr) {
+			switch (expr) {
+				case And and:
+					return compile(and.left()).processAnd(and, compile(and.right()));
+				case Or or:
+					return compile(or.left()).processOr(or, compile(or.right()));
+				case Not not:
+					return compile(not.argument()).processNot(not);
+				case IsEqual isEqual:
+					return compile(isEqual.left()).processEquals(isEqual, compile(isEqual.right()));
+				case CompareOp compare:
+					return compile(compare.left()).processCompareOp(compare, compile(compare.right()));
+				case Access access:
+					return compile(access.self()).processAccess(access, access.part(), readChecks);
+				case Literal literal:
+					return Value.literal(literal, literal.value());
+				case Var variable:
+					return variable.key() == testedObject ? new CompiledContext(tableType, concreteTypes)
+						: new Variable(variable.key());
+				default:
+					// The accesses below decide, whether the read checks matter.
+					expr.parts().forEach(this::compile);
 
-		@Override
-		protected Definition resolveUnbound(Var expr) {
-			Definition definition = expr.getDef();
-			if (definition == null) {
-				return super.resolveUnbound(expr);
+					// By default, treat all expressions as interpreted.
+					return new InterpretedExpression(expr);
 			}
-			_definitions.put(expr.getName(), definition);
-			return definition;
-		}
-
-		/**
-		 * The {@link Definition}s of the variables used without binding, indexed by variable name.
-		 */
-		Map<Object, Definition> definitions() {
-			return _definitions;
-		}
-	}
-
-	private static class ExpressionCompiler extends DefaultDescendingVisitor<Value, VarBinding> {
-
-		/**
-		 * Singleton {@link FilterCompiler.ExpressionCompiler} instance.
-		 */
-		public static final FilterCompiler.ExpressionCompiler INSTANCE = new FilterCompiler.ExpressionCompiler();
-
-		private ExpressionCompiler() {
-			// Singleton constructor.
-		}
-
-		@Override
-		protected Value composeAnd(And expr, VarBinding arg, Value leftResult, Value rightResult) {
-			return leftResult.processAnd(expr, rightResult);
-		}
-
-		@Override
-		protected Value composeOr(Or expr, VarBinding arg, Value leftResult, Value rightResult) {
-			return leftResult.processOr(expr, rightResult);
-		}
-
-		@Override
-		protected Value composeNot(Not expr, VarBinding arg, Value argumentResult) {
-			return argumentResult.processNot(expr);
-		}
-
-		@Override
-		protected Value composeEquals(IsEqual expr, VarBinding arg, Value leftResult, Value rightResult) {
-			return leftResult.processEquals(expr, rightResult);
-		}
-
-		@Override
-		protected Value composeCompareOp(CompareOp expr, VarBinding arg, Value leftResult, Value rightResult) {
-			return leftResult.processCompareOp(expr, rightResult);
-		}
-
-		@Override
-		protected Value composeAccess(Access expr, VarBinding arg, Value selfResult) {
-			return selfResult.processAccess(expr, expr.getPart(), arg.readChecks());
-		}
-
-		@Override
-		public Value visitLambda(Lambda expr, VarBinding arg) {
-			if (arg.varName().equals(expr.getName())) {
-				// Reduce the filter function to its body. The function is re-assembled afterwards.
-				return expr.getBody().visit(this, arg);
-			}
-			return super.visitLambda(expr, arg);
-		}
-
-		@Override
-		public Value visitLiteral(Literal expr, VarBinding arg) {
-			return Value.literal(expr, expr.getValue());
-		}
-
-		@Override
-		public Value visitVar(Var expr, VarBinding arg) {
-			if (expr.getName().equals(arg.varName())) {
-				return new CompiledContext(arg.tableType(), arg.concreteTypes());
-			}
-			return new Variable(expr.getKey());
-		}
-
-		@Override
-		protected Value compose(SearchExpression expr, VarBinding arg, Value result) {
-			// By default, treat all expressions as interpreted.
-			return new InterpretedExpression(expr);
 		}
 
 	}
 
-	static class GetTableType extends DefaultDescendingVisitor<String, Void> {
+	/**
+	 * Retrieves the unique table name that is accessed by a certain {@link SetExpression}, or
+	 * <code>null</code> if unknown or not unique.
+	 */
+	private static class QueryType extends DefaultDescendingQueryVisitor<String, String, String, String, Void> {
 
-		public static final GetTableType INSTANCE = new GetTableType();
+		public static final QueryType INSTANCE = new QueryType();
 
-		private GetTableType() {
+		private QueryType() {
 			// Singleton constructor.
 		}
 
 		@Override
-		public String visitKBQuery(KBQuery expr, Void arg) {
-			return expr.getQuery().visitQuery(QueryType.INSTANCE, arg);
+		public String visitAllOf(AllOf expr, Void arg) {
+			return expr.getTypeName();
 		}
 
 		@Override
-		protected String descendPart(SearchExpression expr, Void arg, SearchExpression part) {
-			// Do never descend into the self-part of any other expression than the ones listed
-			// here.
-			return null;
+		public String visitFilter(com.top_logic.knowledge.search.Filter expr, Void arg) {
+			return expr.getSource().visitQuery(this, arg);
 		}
-
-		@Override
-		public String visitFilter(Filter expr, Void arg) {
-			return expr.getBase().visit(this, arg);
-		}
-
-		/**
-		 * Retrieves the unique table name that is accessed by a certain {@link SetExpression}, or
-		 * <code>null</code> if unknown or not unique.
-		 */
-		static class QueryType extends DefaultDescendingQueryVisitor<String, String, String, String, Void> {
-
-			@SuppressWarnings("hiding")
-			public static final GetTableType.QueryType INSTANCE = new GetTableType.QueryType();
-
-			private QueryType() {
-				// Singleton constructor.
-			}
-
-			@Override
-			public String visitAllOf(AllOf expr, Void arg) {
-				return expr.getTypeName();
-			}
-
-			@Override
-			public String visitFilter(com.top_logic.knowledge.search.Filter expr, Void arg) {
-				return expr.getSource().visitQuery(this, arg);
-			}
-		}
-
 	}
 
 }

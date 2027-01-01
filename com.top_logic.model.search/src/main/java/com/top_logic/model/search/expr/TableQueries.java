@@ -44,12 +44,12 @@ final class TableQueries {
 	private boolean addQueries(SearchExpression expr) {
 		if (expr instanceof KBQuery query) {
 			_queries.add(query);
-			return _tables.add(query.getInstances().table().getName());
+			return _tables.add(query.instances().table().getName());
 		}
 		if (expr instanceof Union union) {
-			return addQueries(union.getLeft()) && addQueries(union.getRight());
+			return addQueries(union.left()) && addQueries(union.right());
 		}
-		return expr instanceof Literal literal && literal.getValue() instanceof Collection<?> elements
+		return expr instanceof Literal literal && literal.value() instanceof Collection<?> elements
 			&& elements.isEmpty();
 	}
 

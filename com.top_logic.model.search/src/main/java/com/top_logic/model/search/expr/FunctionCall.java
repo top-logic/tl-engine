@@ -5,8 +5,11 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.thread.DryRun;
@@ -17,8 +20,9 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.CallProperties;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.ScriptFunction;
+import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.util.error.TopLogicException;
 
@@ -27,87 +31,45 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * The {@link #usesSecurity() security flag} is a mandatory constructor argument so that it cannot be
- * lost when an expression is reconstructed (e.g. during {@link #copy(SearchExpression[]) copying} or by
- * a rewriter that replaces a node). A call in a script is constructed with security enabled.
+ * lost when an expression is reconstructed by a
+ * processing that replaces a node. A call in a script is constructed with security enabled.
  * </p>
+ *
+ * @param function
+ *        The called function.
+ * @param arguments
+ *        The arguments of the call, <code>null</code> for an optional argument that is not given.
+ * @param usesSecurity
+ *        See {@link #usesSecurity()}.
  */
-public final class FunctionCall extends SearchExpression implements WithSecurityCheck {
-
-	private final ScriptFunction _function;
-
-	private SearchExpression[] _arguments;
-
-	private boolean _usesSecurity;
+public record FunctionCall(ScriptFunction function, List<SearchExpression> arguments, boolean usesSecurity)
+		implements SearchExpression, WithSecurityCheck {
 
 	/**
 	 * Creates a {@link FunctionCall}.
-	 *
-	 * @param function
-	 *        See {@link #getFunction()}.
-	 * @param arguments
-	 *        See {@link #getArguments()}.
-	 * @param usesSecurity
-	 *        See {@link #usesSecurity()}.
+	 */
+	public FunctionCall {
+		arguments = Collections.unmodifiableList(new ArrayList<>(arguments));
+	}
+
+	/**
+	 * Creates a {@link FunctionCall} from the arguments passed to
+	 * {@link ScriptFunction#build(Expr, SearchExpression[])}.
 	 */
 	public FunctionCall(ScriptFunction function, SearchExpression[] arguments, boolean usesSecurity) {
-		_function = function;
-		_arguments = arguments;
-		_usesSecurity = usesSecurity;
+		this(function, Arrays.asList(arguments), usesSecurity);
 	}
 
 	/**
-	 * A call of the same function with other arguments.
-	 */
-	public FunctionCall copy(SearchExpression[] arguments) {
-		return new FunctionCall(_function, arguments, _usesSecurity);
-	}
-
-	/**
-	 * The called function.
-	 */
-	public ScriptFunction getFunction() {
-		return _function;
-	}
-
-	/**
-	 * The name of the {@link #getFunction() function}.
+	 * The name of the {@link #function() function}.
 	 */
 	public String getName() {
-		return _function.getName();
-	}
-
-	/**
-	 * The arguments of the call.
-	 */
-	public SearchExpression[] getArguments() {
-		return _arguments;
-	}
-
-	/**
-	 * @see #getArguments()
-	 */
-	public void setArguments(SearchExpression[] arguments) {
-		_arguments = arguments;
-	}
-
-	@Override
-	public boolean usesSecurity() {
-		return _usesSecurity;
-	}
-
-	@Override
-	public void setUsesSecurity(boolean value) {
-		_usesSecurity = value;
+		return function().getName();
 	}
 
 	@Override
 	public Object getId() {
-		return _function;
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitFunctionCall(this, arg);
+		return function();
 	}
 
 	/**
@@ -116,7 +78,7 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	 * @see ScriptFunction#getType(List)
 	 */
 	public TLType getType(List<TLType> argumentTypes) {
-		return _function.getType(argumentTypes);
+		return function().getType(argumentTypes);
 	}
 
 	/**
@@ -125,7 +87,14 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	 * @see ScriptFunction#isSideEffectFree(SearchExpression[])
 	 */
 	public boolean isSideEffectFree() {
-		return _function.isSideEffectFree(_arguments);
+		return function().isSideEffectFree(argumentArray());
+	}
+
+	/**
+	 * The {@link #arguments()} in the form a {@link ScriptFunction} takes them.
+	 */
+	public SearchExpression[] argumentArray() {
+		return arguments.toArray(SearchExpression[]::new);
 	}
 
 	/**
@@ -134,7 +103,7 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	 * @see ScriptFunction#getSideEffect(SearchExpression[])
 	 */
 	public SideEffect getSideEffect() {
-		return _function.getSideEffect(_arguments);
+		return function().getSideEffect(argumentArray());
 	}
 
 	/**
@@ -152,7 +121,7 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	 * @see ScriptFunction#canEvaluateAtCompileTime(Object[])
 	 */
 	public boolean canEvaluateAtCompileTime(Object[] arguments) {
-		return _function.canEvaluateAtCompileTime(arguments) && getRequiredOperation() == null;
+		return function().canEvaluateAtCompileTime(arguments) && getRequiredOperation() == null;
 	}
 
 	/**
@@ -163,7 +132,7 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	 */
 	@FrameworkInternal
 	public Object evalAtCompileTime(Object[] arguments) {
-		return _function.eval(this, arguments, null);
+		return function().eval(this, arguments, null);
 	}
 
 	/**
@@ -179,7 +148,7 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	 * @see SearchBuilder#getRequiredOperation(String)
 	 */
 	public String getRequiredOperation() {
-		return SearchBuilder.requiredOperation(getName(), _function.getDeclaredOperation());
+		return SearchBuilder.requiredOperation(getName(), function().getDeclaredOperation());
 	}
 
 	/**
@@ -198,22 +167,21 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	public Object internalEval(EvalContext definitions, Args args) {
 		checkOperation();
 
-		CallProperties.Computed computed = _function.compute(this, definitions);
+		CallProperties.Computed computed = function().compute(this, definitions);
 		if (computed != null) {
 			return computed.value();
 		}
 
-		SearchExpression[] argExprs = _arguments;
-		Object[] arguments = new Object[argExprs.length];
-		for (int n = 0, cnt = arguments.length; n < cnt; n++) {
-			SearchExpression argument = argExprs[n];
-			arguments[n] = argument == null ? null : argument.eval(definitions);
+		Object[] values = new Object[arguments.size()];
+		for (int n = 0, cnt = values.length; n < cnt; n++) {
+			SearchExpression argument = arguments.get(n);
+			values[n] = argument == null ? null : argument.eval(definitions);
 		}
 
-		if (skipInDryRun(arguments)) {
+		if (skipInDryRun(values)) {
 			return null;
 		}
-		return _function.eval(this, arguments, definitions);
+		return function().eval(this, values, definitions);
 	}
 
 	/**
@@ -223,7 +191,7 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	 * @see FunctionOperations#check(boolean, String, String)
 	 */
 	private void checkOperation() {
-		if (_usesSecurity) {
+		if (usesSecurity()) {
 			String operationId = getRequiredOperation();
 			if (operationId != null) {
 				FunctionOperations.check(true, getName(), operationId);
@@ -256,7 +224,7 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	 */
 	private boolean isEvaluatedForUser() {
 		return DiscoverRight.isComputedForUser() && !ThreadContext.isSecurityBypassed()
-			&& (_usesSecurity || !dependsOnSecurity());
+			&& (usesSecurity() || !dependsOnSecurity());
 	}
 
 	/**
@@ -264,7 +232,25 @@ public final class FunctionCall extends SearchExpression implements WithSecurity
 	 * {@link #usesSecurity() use security}.
 	 */
 	private boolean dependsOnSecurity() {
-		return _function.dependsOnSecurity() || getRequiredOperation() != null;
+		return function().dependsOnSecurity() || getRequiredOperation() != null;
+	}
+
+	@Override
+	public FunctionCall mapParts(UnaryOperator<SearchExpression> mapping) {
+		List<SearchExpression> newArguments = SearchExpression.mapAll(arguments, mapping);
+		return newArguments == arguments ? this
+			: new FunctionCall(function, newArguments, usesSecurity);
+	}
+
+	@Override
+	public FunctionCall withSecurity(boolean newUsesSecurity) {
+		return newUsesSecurity == usesSecurity ? this
+			: new FunctionCall(function, arguments, newUsesSecurity);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

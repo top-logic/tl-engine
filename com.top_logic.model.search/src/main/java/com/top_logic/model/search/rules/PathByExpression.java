@@ -31,9 +31,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.element.boundsec.manager.rule.BaseObjects;
 import com.top_logic.element.boundsec.manager.rule.PathElement;
-import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
@@ -42,6 +40,7 @@ import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.cache.TLModelOperations;
 import com.top_logic.model.search.expr.Access;
 import com.top_logic.model.search.expr.All;
+import com.top_logic.model.search.expr.AssociationNavigation;
 import com.top_logic.model.search.expr.BinaryOperation;
 import com.top_logic.model.search.expr.Call;
 import com.top_logic.model.search.expr.EvalContext;
@@ -55,15 +54,15 @@ import com.top_logic.model.search.expr.Referers;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.UnaryOperation;
 import com.top_logic.model.search.expr.Union;
+import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.Var;
+import com.top_logic.model.search.expr.compile.SearchExpressionCompiler;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.interpreter.DefResolver;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
-import com.top_logic.model.search.expr.visit.GenericDescendingVisitor;
-import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
@@ -106,49 +105,6 @@ import com.top_logic.util.model.ModelService;
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class PathByExpression extends AbstractConfiguredInstance<PathByExpression.Config> implements PathElement {
-
-	/**
-	 * {@link DefaultDescendingVisitor} that checks whether a {@link Var} is contained with a key
-	 * different to the argument key.
-	 */
-	private static final class UsesUndefinedVariable extends DefaultDescendingVisitor<Boolean, Set<NamedConstant>> {
-
-		static final UsesUndefinedVariable INSTANCE = new UsesUndefinedVariable();
-
-		public boolean check(SearchExpression expr) {
-			Set<NamedConstant> allowed = new HashSet<>();
-			return expr.visit(this, allowed);
-		}
-
-		@Override
-		public Boolean visitLambda(Lambda expr, Set<NamedConstant> arg) {
-			NamedConstant key = expr.getKey();
-			boolean added = arg.add(key);
-			if (!added) {
-				throw new IllegalStateException("Key '" + key + "' is also used by a different Lambda");
-			}
-			try {
-				return super.visitLambda(expr, arg);
-			} finally {
-				arg.remove(key);
-			}
-		}
-
-		@Override
-		public Boolean visitVar(Var expr, Set<NamedConstant> arg) {
-			return !arg.contains(expr.getKey());
-		}
-
-		@Override
-		protected Boolean combine(Boolean result1, Boolean result2) {
-			return result1.booleanValue() || result2.booleanValue();
-		}
-
-		@Override
-		protected Boolean none() {
-			return Boolean.FALSE;
-		}
-	}
 
 	/**
 	 * Typed configuration interface definition for {@link PathByExpression}.
@@ -780,7 +736,7 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	 */
 	public PathByExpression(InstantiationContext context, Config config) {
 		super(context, config);
-		_expression = compileAndResolve(config.getExpression());
+		_expression = prepare(config.getExpression());
 
 		/* Do not use _expression, because access to attributes may have been removed to create
 		 * KBQuery expressions during compilation. */
@@ -818,22 +774,30 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 		return result;
 	}
 
+	/**
+	 * The expression as it is written, to analyze which values it reads.
+	 */
 	private static SearchExpression resolve(Expr expression) {
-		TLModel model = ModelService.getApplicationModel();
-		SearchExpression search = SearchBuilder.toSearchExpression(model, expression);
-		SearchExpression resolved = QueryExecutor.resolve(model, search);
-		UpdateSecurityVisitor.disableSecurity(resolved);
-		return resolved;
+		return UpdateSecurity.disableSecurity(QueryExecutor.resolve(toSearchExpression(expression)));
 	}
 
-	private static SearchExpression compileAndResolve(Expr expression) {
-		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-		TLModel model = ModelService.getApplicationModel();
-		SearchExpression search = SearchBuilder.toSearchExpression(model, expression);
-		QueryExecutor.compileExpr(kb, model, search);
-		SearchExpression resolved = QueryExecutor.resolve(model, search);
-		UpdateSecurityVisitor.disableSecurity(resolved);
-		return resolved;
+	/**
+	 * The expression to evaluate.
+	 *
+	 * <p>
+	 * The expression is not compiled completely: the update of the roles evaluates it before the
+	 * changes are committed, and a condition evaluated by the database would not see them, see
+	 * {@link SearchExpressionCompiler#prepare(SearchExpression)}.
+	 * </p>
+	 */
+	private static SearchExpression prepare(Expr expression) {
+		SearchExpressionCompiler compiler =
+			new SearchExpressionCompiler(PersistencyLayer.getKnowledgeBase().getMORepository());
+		return UpdateSecurity.disableSecurity(compiler.prepare(toSearchExpression(expression)));
+	}
+
+	private static SearchExpression toSearchExpression(Expr expression) {
+		return SearchBuilder.toSearchExpression(ModelService.getApplicationModel(), expression);
 	}
 
 	private static boolean hasParts(SearchExpression expression) {
@@ -853,21 +817,25 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 
 	private static Collection<TLStructuredTypePart> extractParts(SearchExpression expression) {
 		HashSet<TLStructuredTypePart> parts = new HashSet<>();
-		expression.visit(new GenericDescendingVisitor<Void, Void>() {
-			@Override
-			protected Void wrap(Object value) {
-				if (value instanceof TLStructuredTypePart part) {
-					parts.add(part);
-				}
-				return null;
-			}
-
-			@Override
-			protected Void compose(Class<?> type, Void arg, List<Void> contents) {
-				return null;
-			}
-		}, null);
+		addParts(parts, expression);
 		return parts;
+	}
+
+	private static void addParts(Set<TLStructuredTypePart> result, SearchExpression expression) {
+		switch (expression) {
+			case Access access -> result.add(access.part());
+			case Update update -> result.add(update.part());
+			case Referers referers -> result.add(referers.reference());
+			case AssociationNavigation navigation -> {
+				result.add(navigation.sourceEnd());
+				result.add(navigation.destinationEnd());
+			}
+			case Literal(TLStructuredTypePart part) -> result.add(part);
+			default -> {
+				// Reads no attribute itself.
+			}
+		}
+		expression.parts().forEach(part -> addParts(result, part));
 	}
 
 	/**
@@ -885,7 +853,7 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	 */
 	private static List<Step> extractChain(SearchExpression expression) {
 		if (expression instanceof Lambda lambda) {
-			return extractSubChain(lambda.getBody(), lambda.getKey(), new HashMap<>());
+			return extractSubChain(lambda.body(), lambda.key(), new HashMap<>());
 		}
 		/* A non-lambda expression does not depend on the base object. When it is a constant
 		 * expression (e.g. a singleton literal such as `module:Module#ROOT`, which compiles to a
@@ -912,8 +880,8 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	 * @param body
 	 *        the expression to decompose
 	 * @param paramName
-	 *        {@link Lambda#getKey()} of the outermost lambda; the chain terminates when a
-	 *        {@link Var} whose {@link Var#getKey()} matches this constant is found
+	 *        {@link Lambda#key()} of the outermost lambda; the chain terminates when a
+	 *        {@link Var} whose {@link Var#key()} matches this constant is found
 	 * @param bindings
 	 *        mutable map of let-bindings accumulated so far; updated in place as new let-bindings
 	 *        are encountered; the caller must ensure each branch receives an independent copy
@@ -928,10 +896,10 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	 * @param body
 	 *        the expression to decompose
 	 * @param paramName
-	 *        {@link Lambda#getKey()} of the innermost active lambda; the walk terminates when a
-	 *        {@link Var} whose {@link Var#getKey()} is identical to this constant is encountered
+	 *        {@link Lambda#key()} of the innermost active lambda; the walk terminates when a
+	 *        {@link Var} whose {@link Var#key()} is identical to this constant is encountered
 	 * @param outerAccumulators
-	 *        maps each enclosing lambda's {@link Lambda#getKey()} to the {@link LetBindingStep} list that
+	 *        maps each enclosing lambda's {@link Lambda#key()} to the {@link LetBindingStep} list that
 	 *        collects outer-side chains found at <em>any</em> nesting depth below that lambda. When
 	 *        a filter predicate comparison references a variable from an outer scope, the extracted
 	 *        chain is added to the list for the matching outer parameter and ends up at
@@ -940,7 +908,7 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	 *        two filter levels deep) writes directly into the correct level's accumulator without
 	 *        extra propagation.
 	 * @param bindings
-	 *        mutable map from a let-binding lambda's {@link Lambda#getKey()} to its binding
+	 *        mutable map from a let-binding lambda's {@link Lambda#key()} to its binding
 	 *        expression, accumulated as {@code Call(Lambda("var", body), value)} nodes are
 	 *        traversed; used to substitute variable references encountered later in the walk; the
 	 *        caller must pass an independent copy for each branch so that bindings from one branch
@@ -959,13 +927,13 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 		List<LetBindingStep> pendingLetBindings = new ArrayList<>();
 		while (true) {
 			if (current instanceof Access access) {
-				steps.add(new AccessStep(access.getPart()));
-				current = access.getSelf();
+				steps.add(new AccessStep(access.part()));
+				current = access.self();
 			} else if (current instanceof Referers referers) {
-				steps.add(new ReferersStep(referers.getReference()));
-				current = referers.getTarget();
+				steps.add(new ReferersStep(referers.reference()));
+				current = referers.target();
 			} else if (current instanceof Filter filter) {
-				if (!(filter.getFunction() instanceof Lambda filterLambda)) {
+				if (!(filter.function() instanceof Lambda filterLambda)) {
 					return null;
 				}
 				// Register this lambda's paramName in the outer-accumulator map so that
@@ -976,13 +944,13 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 				List<LetBindingStep> filterOuterSteps = new ArrayList<>();
 				Map<NamedConstant, List<LetBindingStep>> innerAccumulators = new HashMap<>(outerAccumulators);
 				innerAccumulators.put(paramName, filterOuterSteps);
-				List<Step> predicateChain = extractSubChain(filterLambda.getBody(), filterLambda.getKey(),
+				List<Step> predicateChain = extractSubChain(filterLambda.body(), filterLambda.key(),
 					innerAccumulators, new HashMap<>(bindings));
 				pendingLetBindings.addAll(filterOuterSteps);
 				// If the predicate couldn't be fully analysed AND it contains TLStructuredTypePart
 				// references, any part change could affect the filter for ALL elements -- we must
 				// not silently drop those parts by substituting an empty predicateChain.
-				if (predicateChain == null && hasParts(filterLambda.getBody())) {
+				if (predicateChain == null && hasParts(filterLambda.body())) {
 					return null;
 				}
 
@@ -994,9 +962,9 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 				}
 
 				steps.add(new FilterStep(l, predicateChain != null ? predicateChain : Collections.emptyList()));
-				current = filter.getBase();
+				current = filter.base();
 			} else if (current instanceof Foreach foreach) {
-				if (!(foreach.getFunction() instanceof Lambda innerLambda)) {
+				if (!(foreach.function() instanceof Lambda innerLambda)) {
 					return null;
 				}
 				// Register the current paramName so that filters inside the map() body can track
@@ -1004,42 +972,42 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 				List<LetBindingStep> foreachOuterSteps = new ArrayList<>();
 				Map<NamedConstant, List<LetBindingStep>> foreachAccumulators = new HashMap<>(outerAccumulators);
 				foreachAccumulators.put(paramName, foreachOuterSteps);
-				List<Step> innerChain = extractSubChain(innerLambda.getBody(), innerLambda.getKey(),
+				List<Step> innerChain = extractSubChain(innerLambda.body(), innerLambda.key(),
 					foreachAccumulators, new HashMap<>(bindings));
 				pendingLetBindings.addAll(foreachOuterSteps);
 				if (innerChain == null) {
 					return null;
 				}
 				steps.add(new ForeachStep(innerChain));
-				current = foreach.getBase();
+				current = foreach.base();
 			} else if (current instanceof UnaryOperation op) {
-				current = op.getArgument();
-			} else if (current instanceof Call call && call.getFunction() instanceof Lambda letLambda) {
+				current = op.argument();
+			} else if (current instanceof Call call && call.function() instanceof Lambda letLambda) {
 				// Let-binding: TL-Script { varName = call.getArgument(); letLambda.getBody() }.
 				// Record the binding so that filter predicates can resolve the variable.
-				bindings.put(letLambda.getKey(), call.getArgument());
+				bindings.put(letLambda.key(), call.argument());
 				// Extract an invertible sub-chain for the binding expression itself. This allows
 				// getPathBase to compute precise base objects when any part in the binding changes.
-				List<Step> bindingChain = extractSubChain(call.getArgument(), paramName,
+				List<Step> bindingChain = extractSubChain(call.argument(), paramName,
 					outerAccumulators, new HashMap<>(bindings));
 				if (bindingChain != null) {
 					pendingLetBindings.add(new LetBindingStep(bindingChain));
 				}
-				current = letLambda.getBody();
+				current = letLambda.body();
 			} else if (current instanceof IfElse ifElse) {
 				// Each branch/condition gets an independent snapshot of the current bindings.
-				List<Step> condSteps = extractSubChain(ifElse.getCondition(), paramName,
+				List<Step> condSteps = extractSubChain(ifElse.condition(), paramName,
 					outerAccumulators, new HashMap<>(bindings));
-				List<Step> ifSteps = extractSubChain(ifElse.getIfClause(), paramName,
+				List<Step> ifSteps = extractSubChain(ifElse.ifClause(), paramName,
 					outerAccumulators, new HashMap<>(bindings));
-				List<Step> elseSteps = extractSubChain(ifElse.getElseClause(), paramName,
+				List<Step> elseSteps = extractSubChain(ifElse.elseClause(), paramName,
 					outerAccumulators, new HashMap<>(bindings));
 				Collection<TLStructuredTypePart> condExternalParts =
-					condSteps == null ? extractPartsAddOverrides(ifElse.getCondition()) : Collections.emptySet();
+					condSteps == null ? extractPartsAddOverrides(ifElse.condition()) : Collections.emptySet();
 				Collection<TLStructuredTypePart> ifExternalParts =
-					ifSteps == null ? extractPartsAddOverrides(ifElse.getIfClause()) : Collections.emptySet();
+					ifSteps == null ? extractPartsAddOverrides(ifElse.ifClause()) : Collections.emptySet();
 				Collection<TLStructuredTypePart> elseExternalParts =
-					elseSteps == null ? extractPartsAddOverrides(ifElse.getElseClause()) : Collections.emptySet();
+					elseSteps == null ? extractPartsAddOverrides(ifElse.elseClause()) : Collections.emptySet();
 				if (condSteps == null && condExternalParts.isEmpty() && ifSteps == null
 					&& ifExternalParts.isEmpty() && elseSteps == null && elseExternalParts.isEmpty()) {
 					return null;
@@ -1051,9 +1019,9 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 				return steps;
 			} else if (current instanceof Union union) {
 				// Each branch gets an independent snapshot of the current bindings.
-				List<Step> left = extractSubChain(union.getLeft(), paramName,
+				List<Step> left = extractSubChain(union.left(), paramName,
 					outerAccumulators, new HashMap<>(bindings));
-				List<Step> right = extractSubChain(union.getRight(), paramName,
+				List<Step> right = extractSubChain(union.right(), paramName,
 					outerAccumulators, new HashMap<>(bindings));
 				if (left == null || right == null) {
 					return null;
@@ -1064,9 +1032,9 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 				Collections.reverse(steps); // first applied -> last applied
 				return steps;
 			} else if (current instanceof Intersection intersection) {
-				List<Step> left = extractSubChain(intersection.getLeft(), paramName,
+				List<Step> left = extractSubChain(intersection.left(), paramName,
 					outerAccumulators, new HashMap<>(bindings));
-				List<Step> right = extractSubChain(intersection.getRight(), paramName,
+				List<Step> right = extractSubChain(intersection.right(), paramName,
 					outerAccumulators, new HashMap<>(bindings));
 				if (left == null || right == null) {
 					return null;
@@ -1082,24 +1050,24 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 				// All remaining BinaryOperations (And, Or, IsEqual, ContainsElement, ContainsSome,
 				// ContainsAll, Compare, CompareOp, StringOperation subclasses, ArithmeticExpr, ...)
 				// are predicate or value operators handled uniformly via binaryPredicateStep.
-				return binaryPredicateStep(binaryOp.getLeft(), binaryOp.getRight(), paramName,
+				return binaryPredicateStep(binaryOp.left(), binaryOp.right(), paramName,
 					outerAccumulators, bindings, steps, pendingLetBindings);
 			} else if (current instanceof Var var) {
-				if (paramName == var.getKey()) {
+				if (paramName == var.key()) {
 					steps.addAll(pendingLetBindings);
 					Collections.reverse(steps);
 					return steps;
 				}
 				// Substitute let-binding variable references so the chain can continue through
 				// them.
-				SearchExpression bound = bindings.get(var.getKey());
+				SearchExpression bound = bindings.get(var.key());
 				if (bound != null) {
 					current = bound;
 				} else {
 					// Outer-lambda parameter reference: register the current path as a
 					// LetBindingStep
 					// in the enclosing level's accumulator and return an empty chain as a terminal.
-					List<LetBindingStep> outerList = outerAccumulators.get(var.getKey());
+					List<LetBindingStep> outerList = outerAccumulators.get(var.key());
 					if (outerList != null) {
 						List<Step> outerChain = new ArrayList<>(steps);
 						outerChain.addAll(pendingLetBindings);
@@ -1111,7 +1079,7 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 					}
 					return null;
 				}
-			} else if (current instanceof Literal literal && literal.getValue() instanceof TLObject literalObj) {
+			} else if (current instanceof Literal literal && literal.value() instanceof TLObject literalObj) {
 				// The walk has reached a constant root (a Literal holding a TLObject). Wrap the
 				// accumulated steps in a ConstantBranchStep so the caller treats this constant
 				// sub-chain just like a parameter-rooted chain.
@@ -1122,7 +1090,7 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 				ArrayList<Step> outerSteps = new ArrayList<>(steps);
 				Collections.reverse(outerSteps);
 				AllStep allStep =
-					new AllStep(all.getInstanceType(), outerSteps, new ArrayList<>(pendingLetBindings));
+					new AllStep(all.instanceType(), outerSteps, new ArrayList<>(pendingLetBindings));
 				return Collections.singletonList(allStep);
 			} else {
 				return null; // unsupported expression node
@@ -1135,7 +1103,7 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	 * within the Lambda
 	 */
 	private static boolean hasOuterVariableAccess(Lambda filterLambda) {
-		return UsesUndefinedVariable.INSTANCE.check(filterLambda);
+		return !DefResolver.outerVariables(filterLambda).isEmpty();
 	}
 
 	/**
@@ -1372,16 +1340,10 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 		}
 	}
 
-	private StringBuilder searchAsString() {
-		StringBuilder builder = new StringBuilder();
-		_expression.visit(ToString.INSTANCE, builder);
-		return builder;
-	}
-
 	@Override
 	public void appendForTooltip(Appendable out) throws IOException {
 		out.append("expr: ");
-		out.append(TagUtil.encodeXML(searchAsString().toString()));
+		out.append(TagUtil.encodeXML(_expression.toString()));
 	}
 
 }

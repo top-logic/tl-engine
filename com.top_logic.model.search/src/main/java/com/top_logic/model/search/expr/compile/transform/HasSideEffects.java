@@ -8,57 +8,34 @@ package com.top_logic.model.search.expr.compile.transform;
 import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.Update;
-import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 
 /**
- * Decides, whether the visited {@link SearchExpression} may have side-effects.
+ * Decides, whether a {@link SearchExpression} may have side-effects.
  * 
  * @see Update
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class HasSideEffects extends DefaultDescendingVisitor<Boolean, Void> {
+public final class HasSideEffects {
+
+	private HasSideEffects() {
+		// Static methods only.
+	}
 
 	/**
-	 * Singleton {@link HasSideEffects} instance.
-	 */
-	public static final HasSideEffects INSTANCE = new HasSideEffects();
-
-	/**
-	 * Creates a {@link HasSideEffects}.
-	 *
+	 * Whether the given expression may have side-effects.
+	 * 
 	 * <p>
-	 * Use {@link #INSTANCE}; subclasses refine the decision.
+	 * The {@link FunctionCall#isSideEffectFree() function} decides about a call together with its
+	 * arguments.
 	 * </p>
 	 */
-	protected HasSideEffects() {
-		super();
-	}
-
-	@Override
-	public Boolean visitUpdate(Update expr, Void arg) {
-		return Boolean.TRUE;
-	}
-
-	@Override
-	public Boolean visitFunctionCall(FunctionCall expr, Void arg) {
-		return Boolean.valueOf(!expr.isSideEffectFree());
-	}
-
-	@Override
-	protected Boolean combine(Boolean result1, Boolean result2) {
-		if (result1 == null) {
-			return result2;
-		}
-		if (result2 == null) {
-			return result1;
-		}
-		return Boolean.valueOf(result1.booleanValue() || result2.booleanValue());
-	}
-
-	@Override
-	protected Boolean none() {
-		return Boolean.FALSE;
+	public static boolean test(SearchExpression expr) {
+		return switch (expr) {
+			case Update update -> true;
+			case FunctionCall call -> !call.isSideEffectFree();
+			default -> expr.parts().stream().anyMatch(HasSideEffects::test);
+		};
 	}
 
 }

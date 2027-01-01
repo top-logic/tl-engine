@@ -1,5 +1,5 @@
 ---
-description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, @UsesSecurity, @Unfiltered, WithSecurityCheck, UpdateSecurityVisitor), and when the database alone answers a secured all(...).filter(...), also with size, sort, subList, sum, average, min, max and groupBy.
+description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, @UsesSecurity, @Unfiltered, WithSecurityCheck, UpdateSecurity), and when the database alone answers a secured all(...).filter(...), also with size, sort, subList, sum, average, min, max and groupBy.
 order: 23
 ---
 
@@ -123,8 +123,9 @@ result filter removed (opt-in; without a report nothing is recorded).
 - Code that executes a script on behalf of the **system** (an internal computation, a derived
   value, a maintenance job) calls `disableSecurity()` on the executor after compiling it;
   otherwise objects the current user may not read are missing, and a script executed without a
-  logged-in user sees nothing. `UpdateSecurityVisitor.disableSecurity(expr)` does the same on a
-  compiled `SearchExpression` tree.
+  logged-in user sees nothing. For a compiled `SearchExpression` tree,
+  `UpdateSecurity.disableSecurity(expr)` returns the tree without security; the given tree does not
+  change.
 - Which engine extension points run unsecured and which secured is listed in rule R12 of [the
   Discover specification](doc:access-discover-spec#r12---secured-and-unsecured-script-kinds). A
   definer's-rights computation (a derived attribute) sees everything; reading its value is

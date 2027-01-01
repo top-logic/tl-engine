@@ -20,11 +20,12 @@ import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.All;
+import com.top_logic.model.search.expr.AnnotatedSearchExpression;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.TableInstances;
 import com.top_logic.model.search.expr.SearchExpressions;
-import com.top_logic.model.search.expr.interpreter.Rewriter;
 
 /**
  * Transformation replacing {@link All} expressions by unions of {@link KBQuery} expressions directly
@@ -32,7 +33,7 @@ import com.top_logic.model.search.expr.interpreter.Rewriter;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class CreateTableAccess extends Rewriter<Void> {
+public class CreateTableAccess {
 
 	private final TypeContext _typeContext;
 
@@ -46,9 +47,24 @@ public class CreateTableAccess extends Rewriter<Void> {
 		_typeContext = typeContext;
 	}
 
-	@Override
-	public SearchExpression visitAll(All expr, Void arg) {
-		TLStructuredType type = expr.getInstanceType();
+	/**
+	 * The given expression with a query for each access to the instances of a type.
+	 * 
+	 * <p>
+	 * The source code of a part that is {@link AnnotatedSearchExpression annotated} with it is dropped,
+	 * since it is not the source of the result.
+	 * </p>
+	 */
+	public SearchExpression transform(SearchExpression expr) {
+		return switch (expr) {
+			case All all -> query(all);
+			case AnnotatedSearchExpression annotated -> transform(annotated.getExecutable());
+			default -> expr.mapParts(this::transform);
+		};
+	}
+
+	private SearchExpression query(All expr) {
+		TLStructuredType type = expr.instanceType();
 		if (!type.tValid()) {
 			// The type was deleted since the expression was created. Only an evaluation of the access fails.
 			return expr;
@@ -65,8 +81,8 @@ public class CreateTableAccess extends Rewriter<Void> {
 					MOClass tableType = (MOClass) _typeContext.getType(tableName);
 					TableInstances instances = new TableInstances(classType, tableType, types);
 					result = union(result,
-						query(instances, instances.query(), Collections.emptyList(), Collections.emptyList(),
-							Collections.emptyList(), null, expr.usesSecurity()));
+						SearchExpressionFactory.query(instances, instances.query(), Collections.emptyList(),
+							Collections.emptyList(), Collections.emptyList(), null, expr.usesSecurity()));
 				} catch (UnknownTypeException ex) {
 					throw new IllegalArgumentException("Reference to undefined table type '" + tableName + "'.", ex);
 				}

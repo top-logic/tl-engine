@@ -6,6 +6,8 @@
 package com.top_logic.model.search.expr.html;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.xml.TagWriter;
@@ -14,80 +16,38 @@ import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link RenderExpression} producing a start tag.
  *
+ * @param tag
+ *        The tag name.
+ * @param empty
+ *        Whether the tag is empty (has no explicit end tag).
+ * @param attributes
+ *        The tag's attributes.
+ *
+ *        <p>
+ *        The attributes are expected to be of {@link AttributeMacro} type.
+ *        </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class TagMacro extends RenderExpression {
-
-	String _tag;
-
-	boolean _emptyTag;
-
-	SearchExpression[] _attributes;
+public record TagMacro(String tag, boolean empty, List<SearchExpression> attributes)
+		implements RenderExpression {
 
 	/**
 	 * Creates a {@link TagMacro}.
 	 */
-	public TagMacro(String tag, boolean emptyTag, SearchExpression[] attributes) {
-		_tag = tag;
-		_emptyTag = emptyTag;
-		_attributes = attributes;
-	}
-
-	/**
-	 * The tag name.
-	 */
-	public String getTag() {
-		return _tag;
-	}
-
-	/**
-	 * @see #getTag()
-	 */
-	public void setTag(String tag) {
-		_tag = tag;
-	}
-
-	/**
-	 * Whether the tag is empty (has no explicit end tag).
-	 */
-	public boolean isEmpty() {
-		return _emptyTag;
-	}
-
-	/**
-	 * @see #isEmpty()
-	 */
-	public void setEmpty(boolean value) {
-		_emptyTag = value;
-	}
-
-	/**
-	 * The tag's attributes.
-	 * 
-	 * <p>
-	 * The attributes are expected to be of {@link AttributeMacro} type.
-	 * </p>
-	 */
-	public SearchExpression[] getAttributes() {
-		return _attributes;
-	}
-
-	/**
-	 * See {@link #getAttributes()}.
-	 */
-	public void setAttributes(AttributeMacro[] attributes) {
-		_attributes = attributes;
+	public TagMacro {
+		attributes = List.copyOf(attributes);
 	}
 
 	@Override
-	protected void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions) throws IOException {
-		out.beginBeginTag(_tag);
-		for (SearchExpression attr : _attributes) {
+	public void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions) throws IOException {
+		out.beginBeginTag(tag());
+		for (SearchExpression attr : attributes()) {
 			Object result;
 			try {
 				result = attr.evalWith(definitions, args);
@@ -100,7 +60,7 @@ public class TagMacro extends RenderExpression {
 				((HTMLFragment) result).write(context, out);
 			}
 		}
-		if (_emptyTag) {
+		if (empty()) {
 			out.endEmptyTag();
 		} else {
 			out.endBeginTag();
@@ -108,8 +68,15 @@ public class TagMacro extends RenderExpression {
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitTag(this, arg);
+	public TagMacro mapParts(UnaryOperator<SearchExpression> mapping) {
+		List<SearchExpression> newAttributes = SearchExpression.mapAll(attributes, mapping);
+		return newAttributes == attributes ? this
+			: new TagMacro(tag, empty, newAttributes);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

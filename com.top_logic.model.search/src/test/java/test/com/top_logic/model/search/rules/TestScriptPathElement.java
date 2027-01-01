@@ -1331,6 +1331,62 @@ public class TestScriptPathElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that the filters of a path see the uncommitted attribute values of the objects in an open
+	 * transaction.
+	 */
+	public void testValuesOfUncommittedChange() {
+		PathByExpression samePlant = newPathByExpression(
+			"base -> all(`TestScriptPathElement:Assignment`)"
+				+ ".filter(a -> $a.get(`TestScriptPathElement:Assignment#plant`)"
+				+ " == $base.get(`TestScriptPathElement:Assembly#plant`))");
+		PathByExpression sameName = newPathByExpression(
+			"all(`TestScriptPathElement:Assignment`)"
+				+ ".filter(a -> $a.get(`TestScriptPathElement:Assignment#name`) == 'moved')");
+		PathByExpression allAssignments = newPathByExpression("all(`TestScriptPathElement:Assignment`)");
+
+		Plant plant1;
+		Plant plant2;
+		ZArea area;
+		Assignment assign1;
+		Assignment assign2;
+		Assembly assembly;
+		try (Transaction tx = beginTX()) {
+			plant1 = createPlant("plant1");
+			plant2 = createPlant("plant2");
+			area = createZArea("z1");
+			assign1 = createAssignment("assign1", plant1, area);
+			assign2 = createAssignment("assign2", plant2, area);
+			assembly = createAssembly("assembly", createZAreaInstance(area), plant2);
+			tx.commit();
+		}
+		assertValues(set(assign2), samePlant, assembly);
+		assertValues(set(), sameName, assembly);
+		assertValues(set(assign1, assign2), allAssignments, assembly);
+
+		try (Transaction tx = beginTX()) {
+			assign1.setPlant(plant2);
+			assign1.setName("moved");
+			assign2.setPlant(plant1);
+			// The database does not know the created object yet.
+			createAssignment("moved", plant2, area);
+
+			assertValues(set(assign1), samePlant, assembly);
+			assertValues(set(assign1), sameName, assembly);
+			assertValues(set(assign1, assign2), allAssignments, assembly);
+
+			assembly.setPlant(plant1);
+			assertValues(set(assign2), samePlant, assembly);
+
+			tx.commit();
+		}
+		assertValues(set(assign2), samePlant, assembly);
+	}
+
+	private static void assertValues(Set<? extends TLObject> expected, PathByExpression path, TLObject base) {
+		assertEquals(expected, toSet(path.getValues(base)));
+	}
+
+	/**
 	 * Tests {@link PathByExpression#getPathBase} for an expression rooted in
 	 * {@code all(module:Type)}.
 	 *

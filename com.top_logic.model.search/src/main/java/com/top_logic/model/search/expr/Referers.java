@@ -7,67 +7,39 @@ package com.top_logic.model.search.expr;
 
 import java.util.Collections;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
+import com.top_logic.model.search.WithSecurityCheck;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.security.ModelAccessRights;
 
 /**
  * {@link SearchExpression} looking up objects referring to a given target object through a given
  * reference.
  * 
- * @see #getReference()
- * @see #getTarget()
+ * @param target
+ *        The object to be searched in the given {@link #reference()}.
+ * @param reference
+ *        The reference whose contents is searched for the {@link #target()} object.
+ * @param usesSecurity
+ *        See {@link #usesSecurity()}.
+ *
+ * @see #reference()
+ * @see #target()
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Referers extends SearchExpressionWithSecurity implements WithFlatMapSemantics<TLReference> {
-
-	private TLReference _reference;
-
-	private SearchExpression _target;
-
-	Referers(SearchExpression target, TLReference reference, boolean usesSecurity) {
-		super(usesSecurity);
-		_reference = reference;
-		_target = target;
-	}
-
-	/**
-	 * The reference whose contents is searched for the {@link #getTarget()} object.
-	 */
-	public TLReference getReference() {
-		return _reference;
-	}
-
-	/**
-	 * @see #getReference()
-	 */
-	public void setReference(TLReference reference) {
-		_reference = reference;
-	}
-
-	/**
-	 * The object to be searched in the given {@link #getReference()}.
-	 */
-	public SearchExpression getTarget() {
-		return _target;
-	}
-
-	/**
-	 * @see #getTarget()
-	 */
-	public void setTarget(SearchExpression target) {
-		_target = target;
-	}
+public record Referers(SearchExpression target, TLReference reference, boolean usesSecurity)
+		implements SearchExpression, WithSecurityCheck, WithFlatMapSemantics<TLReference> {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Object targetValue = _target.evalWith(definitions, args);
-		return evalPotentialFlatMap(definitions, targetValue, _reference);
+		Object targetValue = target().evalWith(definitions, args);
+		return evalPotentialFlatMap(definitions, targetValue, reference());
 	}
 
 	@Override
@@ -114,8 +86,21 @@ public class Referers extends SearchExpressionWithSecurity implements WithFlatMa
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitReferers(this, arg);
+	public Referers mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newTarget = mapping.apply(target);
+		return newTarget == target ? this
+			: new Referers(newTarget, reference, usesSecurity);
+	}
+
+	@Override
+	public Referers withSecurity(boolean newUsesSecurity) {
+		return newUsesSecurity == usesSecurity ? this
+			: new Referers(target, reference, newUsesSecurity);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

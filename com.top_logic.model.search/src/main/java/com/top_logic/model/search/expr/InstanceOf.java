@@ -5,38 +5,35 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.function.UnaryOperator;
+
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
  * {@link SearchExpression} testing the concrete type of an instance.
  * 
+ * @param value
+ *
+ * @param checkType
+ *
+ *
  * @see DynamicInstanceOf
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class InstanceOf extends TypeCheck implements BooleanExpression {
-
-	/**
-	 * Creates a {@link InstanceOf}.
-	 * @param value
-	 *        See {@link #getValue()}.
-	 * @param type
-	 *        See {@link #getCheckType()}.
-	 */
-	InstanceOf(SearchExpression value, TLStructuredType type) {
-		super(value, type);
-	}
+public record InstanceOf(SearchExpression value, TLStructuredType checkType)
+		implements SearchExpression, BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		SearchExpression inputExpr = getValue();
+		SearchExpression inputExpr = value();
 		Object value = inputExpr.evalWith(definitions, args);
 
-		return isInstanceOf(value, getCheckType());
+		return isInstanceOf(value, checkType());
 	}
 
 	/**
@@ -59,8 +56,15 @@ public class InstanceOf extends TypeCheck implements BooleanExpression {
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitInstanceOf(this, arg);
+	public InstanceOf mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newValue = mapping.apply(value);
+		return newValue == value ? this
+			: new InstanceOf(newValue, checkType);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

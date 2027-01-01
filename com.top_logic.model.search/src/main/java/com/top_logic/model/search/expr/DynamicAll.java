@@ -47,7 +47,7 @@ public final class DynamicAll extends ScriptFunction {
 			return Collections.emptyList();
 		}
 		return WithFlatMapSemantics.evalPotentialFlatMap(arguments[0], value -> {
-			TLStructuredType type = SearchExpression.asStructuredTypeNonNull(value, call.getArguments()[0]);
+			TLStructuredType type = SearchExpression.asStructuredTypeNonNull(value, call.arguments().get(0));
 			return All.all(call, type, call.usesSecurity());
 		});
 	}

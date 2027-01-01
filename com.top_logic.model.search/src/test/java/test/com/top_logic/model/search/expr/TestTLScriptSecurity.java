@@ -60,7 +60,7 @@ import com.top_logic.model.search.expr.Lambda;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.ModelAccessRights;
@@ -402,14 +402,13 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 *
 	 * <p>
 	 * The navigation is switched to unsecured evaluation with
-	 * {@link UpdateSecurityVisitor#disableSecurity(SearchExpression)} on the script, so it delivers
+	 * {@link UpdateSecurity#disableSecurity(SearchExpression)} on the script, so it delivers
 	 * the employee unfiltered (an unsecured sub-expression does not depend on which secured sources
 	 * filter, now or later), while the {@link QueryExecutor} still secures the result.
 	 * </p>
 	 */
 	public void testResultSecuredByExecutor() throws Exception {
-		SearchExpression script = search(RESPONSIBLE_OF);
-		UpdateSecurityVisitor.disableSecurity(script);
+		SearchExpression script = UpdateSecurity.disableSecurity(search(RESPONSIBLE_OF));
 		QueryExecutor responsible = QueryExecutor.compile(kb(), model(), script);
 
 		becomeUser(_root);
@@ -1288,12 +1287,12 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		String script = "limit -> " + filterProjects(
 			"(" + BUDGET + " < $limit and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > $limit");
 		SearchExpression compiled = QueryExecutor.compileExpr(kb(), model(), search(script));
-		SearchExpression query = ((Lambda) compiled).getBody();
+		SearchExpression query = ((Lambda) compiled).body();
 		while (query instanceof Filter filter) {
-			query = filter.getBase();
+			query = filter.base();
 		}
 		// The database condition depends on the variable and is built at evaluation time.
-		assertFalse("No database condition: " + compiled, ((KBQuery) query).getDynamicFilters().isEmpty());
+		assertFalse("No database condition: " + compiled, ((KBQuery) query).dynamicFilters().isEmpty());
 
 		becomeUser(_user);
 		assertEquals(set(_p2), asSet(executeInterpreted(search(script), 150)));
@@ -1302,6 +1301,39 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		becomeUser(_root);
 		assertEquals(set(_p1, _p2), asSet(executeInterpreted(search(script), 150)));
 		assertEquals(set(_p1, _p2), asSet(execute(search(script), 150)));
+	}
+
+	/**
+	 * Switching off the security of one {@link QueryExecutor} does not change another one executing
+	 * the same expression.
+	 */
+	public void testDisableSecurityKeepsOtherExecutor() throws Exception {
+		SearchExpression script = QueryExecutor.resolve(search(RESPONSIBLE_OF));
+		becomeUser(_user);
+
+		QueryExecutor compiled = QueryExecutor.compile(kb(), model(), script);
+		QueryExecutor interpreted = QueryExecutor.interpret(kb(), model(), script);
+		for (QueryExecutor secured : List.of(compiled, interpreted)) {
+			QueryExecutor unsecured = QueryExecutor.executor(kb(), model(), secured.getSearch());
+			unsecured.disableSecurity();
+			assertEquals(_e1, unsecured.execute(_p1));
+			assertNull(secured.executeIntermediate(_p1));
+			assertNull(QueryExecutor.executor(kb(), model(), secured.getSearch()).executeIntermediate(_p1));
+		}
+	}
+
+	/**
+	 * A part of a filter that the database cannot evaluate has the same meaning for a user with
+	 * administrative rights, who executes the unrestricted variant of the query.
+	 */
+	public void testIntersectionInPartOfFilter() throws Exception {
+		String script = filterProjects(BUDGET + " > 50 and list(" + BUDGET
+			+ ", 1).intersection(list(" + BUDGET + ", 2)).size() == 1");
+
+		becomeUser(_root);
+		Set<?> expected = asSet(executeInterpreted(search(script)));
+		assertTrue(expected.containsAll(set(_p1, _p2)));
+		assertEquals(expected, asSet(execute(search(script))));
 	}
 
 	/**
@@ -1314,11 +1346,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		String script = filterProjects(
 			"(" + BUDGET + " > 50 and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > 150");
 
-		SearchExpression interpreted = QueryExecutor.resolve(model(), search(script));
-		UpdateSecurityVisitor.disableSecurity(interpreted);
-		SearchExpression compiled = QueryExecutor.resolve(model(), search(script));
-		UpdateSecurityVisitor.disableSecurity(compiled);
-		compiled = QueryExecutor.compileExpr(kb(), model(), compiled);
+		SearchExpression interpreted = UpdateSecurity.disableSecurity(QueryExecutor.resolve(search(script)));
+		SearchExpression compiled = QueryExecutor.compileExpr(kb(), model(), interpreted);
 		assertTrue(hasDatabaseCondition(compiled, script));
 
 		becomeUser(_user);

@@ -10,67 +10,35 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} sorting {@link List}s.
  *
+ * @param list
+ *        The expression evaluating to a {@link Collection} to be sorted.
+ * @param comparator
+ *        Function expression building a sort key for a list element.
+ *
+ *        <p>
+ *        The {@link #list()} is sorted according to the natural compare order of the values
+ *        computed by the {@link #comparator()} for the respective elements.
+ *        </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Sort extends SearchExpression {
-
-	private SearchExpression _list;
-
-	private SearchExpression _comparator;
-
-	/**
-	 * Creates a {@link Sort}.
-	 */
-	public Sort(SearchExpression list, SearchExpression comparator) {
-		_list = list;
-		_comparator = comparator;
-	}
-
-	/**
-	 * The expression evaluating to a {@link Collection} to be sorted.
-	 */
-	public SearchExpression getList() {
-		return _list;
-	}
-
-	/**
-	 * @see #getList()
-	 */
-	public void setList(SearchExpression list) {
-		_list = list;
-	}
-
-	/**
-	 * Function expression building a sort key for a list element.
-	 * 
-	 * <p>
-	 * The {@link #getList()} is sorted according to the natural compare order of the values
-	 * computed by the {@link #getComparator()} for the respective elements.
-	 * </p>
-	 */
-	public SearchExpression getComparator() {
-		return _comparator;
-	}
-
-	/**
-	 * @see #getComparator()
-	 */
-	public void setComparator(SearchExpression comparator) {
-		_comparator = comparator;
-	}
+public record Sort(SearchExpression list, SearchExpression comparator)
+		implements SearchExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		Head head = head();
-		return head != null ? head.getAll(definitions) : sort(asList(_list.evalWith(definitions, args)), definitions);
+		return head != null ? head.getAll(definitions)
+			: sort(SearchExpression.asList(list().evalWith(definitions, args)), definitions);
 	}
 
 	/**
@@ -84,11 +52,11 @@ public class Sort extends SearchExpression {
 	 *         this case.
 	 */
 	public Head head() {
-		List<KBQuery> queries = TableQueries.of(_list);
+		List<KBQuery> queries = TableQueries.of(list());
 		if (queries == null) {
 			return null;
 		}
-		SortKey key = SortKey.of(_comparator);
+		SortKey key = SortKey.of(comparator());
 		return key == null ? null : new Head(queries, key);
 	}
 
@@ -152,7 +120,7 @@ public class Sort extends SearchExpression {
 	}
 
 	private Comparator<Object> cmp(EvalContext definitions) {
-		SearchExpression comparator = _comparator.evalFunction(definitions);
+		SearchExpression comparator = comparator().evalFunction(definitions);
 		return new Comparator<>() {
 			@Override
 			public int compare(Object o1, Object o2) {
@@ -166,8 +134,16 @@ public class Sort extends SearchExpression {
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitSort(this, arg);
+	public Sort mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newList = mapping.apply(list);
+		SearchExpression newComparator = mapping.apply(comparator);
+		return newList == list && newComparator == comparator ? this
+			: new Sort(newList, newComparator);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

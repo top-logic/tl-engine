@@ -27,7 +27,6 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.config.operations.regex.Match;
 import com.top_logic.model.search.expr.config.operations.string.I18NConstants;
-import com.top_logic.model.search.expr.visit.Copy;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -812,7 +811,7 @@ public class StringFunctions extends TLScriptFunctions {
 			SearchExpression string2, Comparison comparison) {
 		return SearchExpressionFactory.ifElse(caseSensitive,
 			comparison.create(string1, string2, true),
-			comparison.create(Copy.copy(string1), Copy.copy(string2), false));
+			comparison.create(string1, string2, false));
 	}
 
 	/**

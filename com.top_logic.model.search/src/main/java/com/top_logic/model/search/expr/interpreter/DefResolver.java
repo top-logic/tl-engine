@@ -6,87 +6,106 @@
 package com.top_logic.model.search.expr.interpreter;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
-import com.top_logic.model.search.expr.Definition;
+import com.top_logic.basic.NamedConstant;
 import com.top_logic.model.search.expr.Lambda;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.Var;
-import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Fills {@link Var#setDef(Definition)}.
+ * Binds each variable reference of an expression to the {@link Lambda} in scope that has its name.
+ * 
+ * @see Var#key()
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class DefResolver extends DefaultDescendingVisitor<Void, Void> {
+public final class DefResolver {
 
-	private Map<Object, Definition> _data = new HashMap<>();
+	private final Map<Object, NamedConstant> _scope;
 
-	/**
-	 * Creates a {@link DefResolver} for a whole expression, in which each variable is bound.
-	 */
-	public DefResolver() {
-		this(Map.of());
+	private DefResolver(Map<Object, NamedConstant> scope) {
+		_scope = new HashMap<>(scope);
 	}
 
 	/**
-	 * Creates a {@link DefResolver} for a part of an expression.
-	 *
-	 * @param outerDefinitions
-	 *        The {@link Definition}s of the variables, the visited expression uses without binding
-	 *        them itself, indexed by variable name.
+	 * Binds the variables of a whole expression.
+	 * 
+	 * @return The expression with bound variables.
+	 * @throws TopLogicException
+	 *         If the expression uses a variable without binding it.
 	 */
-	public DefResolver(Map<Object, Definition> outerDefinitions) {
-		_data.putAll(outerDefinitions);
+	public static SearchExpression resolve(SearchExpression expr) {
+		return resolve(expr, Map.of());
 	}
 
-	private Definition enter(Object name, Definition def) {
-		return _data.put(name, def);
+	/**
+	 * Binds the variables of a part of an expression.
+	 * 
+	 * @param outerVariables
+	 *        The {@link Lambda#key() keys} of the variables the given expression uses without binding
+	 *        them itself, indexed by variable name, see {@link #outerVariables(SearchExpression)}.
+	 * @return The expression with bound variables.
+	 * @throws TopLogicException
+	 *         If the expression uses a variable that is bound neither by itself nor from the outside.
+	 */
+	public static SearchExpression resolve(SearchExpression expr, Map<Object, NamedConstant> outerVariables) {
+		return new DefResolver(outerVariables).bind(expr);
 	}
 
-	private void exit(Object name, Definition before) {
-		if (before == null) {
-			_data.remove(name);
-		} else {
-			_data.put(name, before);
-		}
-	}
-
-	private Definition getDef(Object name) {
-		return _data.get(name);
-	}
-
-	@Override
-	public Void visitLambda(Lambda expr, Void arg) {
-		Definition before = enter(expr.getName(), expr);
-		Void result = super.visitLambda(expr, arg);
-		exit(expr.getName(), before);
-
+	/**
+	 * The variables the given expression uses without binding them itself.
+	 * 
+	 * @param expr
+	 *        An expression with bound variables.
+	 * @return The {@link Var#key() keys} of the variables indexed by their names.
+	 */
+	public static Map<Object, NamedConstant> outerVariables(SearchExpression expr) {
+		Map<Object, NamedConstant> result = new LinkedHashMap<>();
+		collectOuterVariables(expr, new HashMap<>(), result);
 		return result;
 	}
 
-	@Override
-	public Void visitVar(Var expr, Void arg) {
-		Object name = expr.getName();
-		Definition definition = getDef(name);
-		if (definition == null) {
-			definition = resolveUnbound(expr);
+	private static void collectOuterVariables(SearchExpression expr, Map<NamedConstant, Lambda> inner,
+			Map<Object, NamedConstant> result) {
+		switch (expr) {
+			case Var variable -> {
+				if (!inner.containsKey(variable.key())) {
+					result.put(variable.name(), variable.key());
+				}
+			}
+			case Lambda lambda -> {
+				inner.put(lambda.key(), lambda);
+				collectOuterVariables(lambda.body(), inner, result);
+				inner.remove(lambda.key());
+			}
+			default -> expr.parts().forEach(part -> collectOuterVariables(part, inner, result));
 		}
-		expr.setDef(definition);
-		
-		return super.visitVar(expr, arg);
 	}
 
-	/**
-	 * Determines the {@link Definition} of a variable that is not bound in the visited expression.
-	 *
-	 * @param expr
-	 *        The variable access.
-	 * @return The {@link Definition} to set.
-	 */
-	protected Definition resolveUnbound(Var expr) {
-		throw new TopLogicException(I18NConstants.ERROR_UNRESOLVED_VARIABLE__NAME.fill(expr.getName()));
+	private SearchExpression bind(SearchExpression expr) {
+		return switch (expr) {
+			case Var variable -> {
+				NamedConstant key = _scope.get(variable.name());
+				if (key == null) {
+					throw new TopLogicException(I18NConstants.ERROR_UNRESOLVED_VARIABLE__NAME.fill(variable.name()));
+				}
+				yield variable.withKey(key);
+			}
+			case Lambda lambda -> {
+				NamedConstant before = _scope.put(lambda.name(), lambda.key());
+				SearchExpression body = bind(lambda.body());
+				if (before == null) {
+					_scope.remove(lambda.name());
+				} else {
+					_scope.put(lambda.name(), before);
+				}
+				yield lambda.withBody(body);
+			}
+			default -> expr.mapParts(this::bind);
+		};
 	}
 
 }

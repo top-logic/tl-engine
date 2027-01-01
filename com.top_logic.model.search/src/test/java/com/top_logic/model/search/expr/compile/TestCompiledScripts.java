@@ -36,7 +36,6 @@ import com.top_logic.model.search.expr.Lambda;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.compile.eval.CompiledValue;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
@@ -112,7 +111,7 @@ public class TestCompiledScripts extends AbstractSearchExpressionTest {
 	private static List<String> describe(String script) throws Exception {
 		SearchExpression compiled = QueryExecutor.compileExpr(kb(), model(), search(script));
 		Description description = new Description();
-		compiled.visit(description, null);
+		description.add(compiled);
 
 		List<String> result = new ArrayList<>();
 		result.add(TREE + text(compiled));
@@ -165,7 +164,7 @@ public class TestCompiledScripts extends AbstractSearchExpressionTest {
 	/**
 	 * Collects what the text of a {@link SearchExpression} does not show.
 	 */
-	private static class Description extends DefaultDescendingVisitor<Void, Void> {
+	private static class Description {
 
 		final List<String> _conditions = new ArrayList<>();
 
@@ -175,18 +174,22 @@ public class TestCompiledScripts extends AbstractSearchExpressionTest {
 
 		private final EvalContext _context = new EvalContext(kb(), model(), null, null);
 
-		@Override
-		public Void visitLambda(Lambda expr, Void arg) {
-			_context.defineVar(expr.getKey(), VALUES.get(expr.getName()));
-			return super.visitLambda(expr, arg);
-		}
-
-		@Override
-		public Void visitKBQuery(KBQuery expr, Void arg) {
-			for (CompiledValue condition : expr.getDynamicFilters()) {
-				_conditions.add(build(condition));
+		void add(SearchExpression expr) {
+			if (expr instanceof Lambda lambda) {
+				_context.defineVar(lambda.key(), VALUES.get(lambda.name()));
 			}
-			return super.visitKBQuery(expr, arg);
+			if (expr instanceof KBQuery query) {
+				for (CompiledValue condition : query.dynamicFilters()) {
+					_conditions.add(build(condition));
+				}
+			}
+			if (expr instanceof WithSecurityCheck checking) {
+				_checking++;
+				if (checking.usesSecurity()) {
+					_secured++;
+				}
+			}
+			expr.parts().forEach(this::add);
 		}
 
 		private String build(CompiledValue condition) {
@@ -195,17 +198,6 @@ public class TestCompiledScripts extends AbstractSearchExpressionTest {
 			} catch (CompiledValue.IncompatibleTypes ex) {
 				return "incompatible types";
 			}
-		}
-
-		@Override
-		protected Void compose(SearchExpression expr, Void arg, Void result) {
-			if (expr instanceof WithSecurityCheck checking) {
-				_checking++;
-				if (checking.usesSecurity()) {
-					_secured++;
-				}
-			}
-			return super.compose(expr, arg, result);
 		}
 	}
 

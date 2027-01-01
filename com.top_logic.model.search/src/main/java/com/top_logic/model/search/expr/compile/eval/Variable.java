@@ -72,7 +72,7 @@ public class Variable extends CompiledValue {
 				// collation, which may differ from the in-memory comparison. Keep it interpreted.
 				return new InterpretedExpression(orig);
 			}
-			return new CompiledCompareOp(this, otherCompiled, orig.getKind());
+			return new CompiledCompareOp(this, otherCompiled, orig.kind());
 		}
 		return new InterpretedExpression(orig);
 	}

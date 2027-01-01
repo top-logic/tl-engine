@@ -8,6 +8,7 @@ package com.top_logic.model.search.expr.compile;
 import java.util.Arrays;
 import java.util.Map;
 
+import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.treexf.DefaultMatch;
 import com.top_logic.basic.treexf.Node;
 import com.top_logic.basic.treexf.Transformation;
@@ -16,7 +17,6 @@ import com.top_logic.basic.treexf.TreeTransformer;
 import com.top_logic.dob.meta.TypeContext;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLModel;
-import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.compile.transform.CreateTableAccess;
 import com.top_logic.model.search.expr.compile.transform.FilterCompiler;
@@ -128,45 +128,33 @@ public class SearchExpressionCompiler {
 	 *         {@link QueryExecutor#interpret(KnowledgeBase, TLModel, SearchExpression)}.
 	 */
 	public SearchExpression compile(SearchExpression expr) {
-		expr.visit(new DefResolver(), null);
+		boolean sideEffectFree = !HasSideEffects.test(expr);
 
-		// Generate queries for type instance access.
-		expr = expr.visit(_createSource, null);
-
-		boolean sideEffectFree = isSideEffectFree(expr);
+		SearchExpression result = prepare(expr);
 		if (sideEffectFree) {
-			// Remove redundant variable bindings.
-			// TODO #22261: Optimization is broken - it removes top-level functions whose arguments
-			// are unused. This changes the semantics of the expression.
-			// expr = InlineLocals.transform(expr);
-
-			// Execute operations on literals.
-			expr = ConstantFolding.transform(expr);
-
 			// Structurally simplify the expression (union pull-out, and pull-out)
-			expr = SearchExpressionCompiler.applyTransform(expr, TRANSFORMS);
-		} else {
-			// Execute operations on literals.
-			expr = ConstantFolding.transform(expr);
+			result = applyTransform(result, TRANSFORMS);
 		}
 
 		// (Partially) compile filter functions to DB queries.
-		expr = expr.visit(_filterCompiler, null);
-
-		if (sideEffectFree) {
-			// Extract independent parts of e.g. filter functions that were not compiled into the DB
-			// query to speed up interpretation of the resulting expression.
-
-			// TODO #22261: Optimization is broken - it pulls out subexpressions to far causing
-			// undefined variable accesses.
-			// expr = SubExpressionPullOut.transform(expr);
-		}
-
-		return expr;
+		return _filterCompiler.compile(result);
 	}
 
-	private boolean isSideEffectFree(SearchExpression expr) {
-		return !expr.visit(HasSideEffects.INSTANCE, null);
+	/**
+	 * The first steps of {@link #compile(SearchExpression)}: binds the variables, replaces the accesses
+	 * to the instances of a type by queries, and computes operations on constants.
+	 * 
+	 * <p>
+	 * A filter of the result is still evaluated in memory: it sees the values of an object that are not
+	 * committed yet, other than a condition evaluated by the database.
+	 * </p>
+	 * 
+	 * @param expr
+	 *        The expression to prepare.
+	 * @return An expression with the same result that can be evaluated.
+	 */
+	public SearchExpression prepare(SearchExpression expr) {
+		return ConstantFolding.transform(_createSource.transform(DefResolver.resolve(expr)));
 	}
 
 	/**
@@ -187,22 +175,21 @@ public class SearchExpressionCompiler {
 	 *
 	 * @param expr
 	 *        The original expression.
-	 * @param outerDefinitions
-	 *        The {@link Definition}s of the variables the given expression uses without binding
-	 *        them itself, indexed by variable name.
+	 * @param outerVariables
+	 *        The variables the given expression uses without binding them itself, see
+	 *        {@link DefResolver#outerVariables(SearchExpression)}.
 	 * @param transforms
 	 *        List of transformations to apply.
 	 * @return The resulting expression.
 	 */
-	public static SearchExpression applyTransform(SearchExpression expr, Map<Object, Definition> outerDefinitions,
+	public static SearchExpression applyTransform(SearchExpression expr, Map<Object, NamedConstant> outerVariables,
 			Transformation... transforms) {
-		Node transformExpr = expr.visit(TreeBuilder.INSTANCE, null);
+		Node transformExpr = TreeBuilder.toTree(expr);
 		TreeTransformer transformer = new TreeTransformer(transforms);
 		transformExpr = transformer.transform(new DefaultMatch(), transformExpr);
 		TreeMaterializer treeMaterializer = SearchBuilder.getInstance().getTreeMaterializer();
 		SearchExpression result = (SearchExpression) treeMaterializer.materialize(transformExpr);
-		result.visit(new DefResolver(outerDefinitions), null);
-		return result;
+		return DefResolver.resolve(result, outerVariables);
 	}
 
 }

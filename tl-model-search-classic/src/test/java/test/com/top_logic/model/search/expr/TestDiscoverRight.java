@@ -454,7 +454,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	public void testFilterOnRestrictedAttributeCompiledToDatabase() throws Exception {
 		assertTrue(hasDatabaseCondition(NAME_FILTER));
 		KBQuery query = compiledQuery(NAME_FILTER);
-		assertEquals("[]", filters(query.getUnrestricted()));
+		assertEquals("[]", filters(query.unrestricted()));
 
 		// The rights differ from object to object.
 		becomeUser(_pathUser);
@@ -508,7 +508,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		KBQuery query = query(executor);
 		assertTrue("With read checks, the name comparison must stay interpreted: " + query,
 			filters(query).contains("name"));
-		String unrestricted = filters(query.getUnrestricted());
+		String unrestricted = filters(query.unrestricted());
 		assertTrue("Without read checks, the reference navigation must stay interpreted: " + query,
 			unrestricted.contains("bs"));
 		assertFalse("Without read checks, the name comparison must be compiled into the database query: " + query,
@@ -530,7 +530,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		KBQuery query = query(executor);
 		String secured = filters(query);
 		assertTrue("Filters must keep their order: " + query, secured.indexOf("bs") < secured.indexOf("name"));
-		String unrestricted = filters(query.getUnrestricted());
+		String unrestricted = filters(query.unrestricted());
 		assertTrue("Without read checks, the name comparison must be compiled into the database query: " + query,
 			unrestricted.contains("bs") && !unrestricted.contains("name"));
 
@@ -562,7 +562,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)";
 		assertTrue(hasDatabaseCondition(script));
 		KBQuery query = compiledQuery(script);
-		assertEquals("[]", filters(query.getUnrestricted()));
+		assertEquals("[]", filters(query.unrestricted()));
 
 		becomeUser(PersonManager.getManager().getRoot());
 		assertEquals(KBQuery.Execution.DATABASE, executionOf(script));
@@ -575,7 +575,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	private static KBQuery compiledQuery(String script) throws Exception {
 		SearchExpression search = QueryExecutor.compile(search(script)).getSearch();
 		if (search instanceof Filter filter) {
-			search = filter.getBase();
+			search = filter.base();
 		}
 		assertTrue("Expected a database query: " + search, search instanceof KBQuery);
 		return (KBQuery) search;
@@ -588,7 +588,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	}
 
 	private static String filters(KBQuery query) {
-		return query.getFilters().toString();
+		return query.filters().toString();
 	}
 
 	/**

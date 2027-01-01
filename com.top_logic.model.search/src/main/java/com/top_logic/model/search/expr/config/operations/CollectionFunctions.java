@@ -1579,7 +1579,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 	}
 
 	private static boolean isNull(SearchExpression expression) {
-		return expression instanceof Literal literal && literal.getValue() == null;
+		return expression instanceof Literal literal && literal.value() == null;
 	}
 
 	/**

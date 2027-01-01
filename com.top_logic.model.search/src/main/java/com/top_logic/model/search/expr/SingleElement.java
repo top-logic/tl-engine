@@ -6,40 +6,39 @@
 package com.top_logic.model.search.expr;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link UnaryOperation} decomposing a singleton set into its only element.
  * 
+ * @param argument
+ *        The single operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class SingleElement extends UnaryOperation {
-
-	/**
-	 * Creates a {@link SingleElement}.
-	 * 
-	 * @param arg
-	 *        See {@link #getArgument()}.
-	 */
-	SingleElement(SearchExpression arg) {
-		super(arg);
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitSingleElement(this, arg);
-	}
+public record SingleElement(SearchExpression argument)
+		implements UnaryOperation {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		return compute(getArgument().evalWith(definitions, args));
+		return compute(argument().evalWith(definitions, args));
 	}
 
 	/**
 	 * Computes the result based on concrete values.
 	 */
-	public final Object compute(Object value) {
+	public Object compute(Object value) {
 		return asSingleElement(value);
+	}
+
+	@Override
+	public SingleElement withArgument(SearchExpression newArgument) {
+		return new SingleElement(newArgument);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

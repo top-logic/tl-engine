@@ -108,7 +108,7 @@ public class ScriptComponent extends BoundLayout {
 			return error;
 		}
 
-		Set<TLClass> searchedTypes = SearchUtil.getSearchedTypes(expression.getSearch());
+		Set<TLClass> searchedTypes = SearchUtil.getSearchedTypes(expression);
 		if (searchedTypes.isEmpty() && !results.isEmpty()) {
 			// Cannot determine static type of query, use typing by example.
 			searchedTypes = new HashSet<>();

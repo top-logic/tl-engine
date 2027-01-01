@@ -13,7 +13,6 @@ import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.fragments.Fragments;
-import com.top_logic.model.search.expr.visit.Copy;
 
 /**
  * Utilities for conveniently constructing {@link SearchExpression}s.
@@ -97,15 +96,15 @@ public class SearchExpressions extends SearchExpressionFactory {
 	 * to a certain precision for equality.
 	 * 
 	 * @param left
-	 *        See {@link BinaryOperation#getLeft()}.
+	 *        See {@link BinaryOperation#left()}.
 	 * @param right
-	 *        See {@link BinaryOperation#getRight()}.
+	 *        See {@link BinaryOperation#right()}.
 	 * @param precision
 	 *        Number of significant digits after the comma.
 	 */
 	public static SearchExpression isFloatEqual(SearchExpression left, SearchExpression right,
 			SearchExpression precision) {
-		return isEqual(round(left, precision), round(right, Copy.copy(precision)));
+		return isEqual(round(left, precision), round(right, precision));
 	}
 
 	/**
@@ -138,7 +137,7 @@ public class SearchExpressions extends SearchExpressionFactory {
 	 */
 	public static SearchExpression compareFloat(CompareKind kind, SearchExpression left,
 			SearchExpression right, SearchExpression precision) {
-		return compareOp(kind, round(left, precision), round(right, Copy.copy(precision)));
+		return compareOp(kind, round(left, precision), round(right, precision));
 	}
 
 	/**

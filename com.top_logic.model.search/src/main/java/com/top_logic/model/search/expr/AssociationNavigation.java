@@ -8,6 +8,7 @@ package com.top_logic.model.search.expr;
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.util.Utils;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -21,88 +22,48 @@ import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
+import com.top_logic.model.search.WithSecurityCheck;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.security.ModelAccessRights;
 
 /**
  * Navigate a {@link TLAssociation}.
  * 
+ * @param source
+ *        The source object from which to navigate.
+ * @param sourceEnd
+ *        The {@link TLAssociationEnd} pointing to the {@link #source()}.
+ * @param destinationEnd
+ *        The {@link TLAssociationEnd} pointing to the destination of this navigation.
+ * @param usesSecurity
+ *        See {@link #usesSecurity()}.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class AssociationNavigation extends SearchExpressionWithSecurity {
-
-	private SearchExpression _source;
-
-	private final TLAssociationEnd _sourceEnd;
-
-	private final TLAssociationEnd _destinationEnd;
+public record AssociationNavigation(SearchExpression source, TLAssociationEnd sourceEnd,
+		TLAssociationEnd destinationEnd, boolean usesSecurity)
+		implements SearchExpression, WithSecurityCheck {
 
 	/**
 	 * Creates an {@link AssociationNavigation}.
 	 * 
-	 * @param source
-	 *        See {@link #getSource()}.
-	 * @param sourceEnd
-	 *        See {@link #getSourceEnd()}.
-	 * @param destinationEnd
-	 *        See {@link #getDestinationEnd()}.
+	 * @throws IllegalArgumentException
+	 *         If the ends are not from the same association.
 	 */
-	AssociationNavigation(SearchExpression source, TLAssociationEnd sourceEnd, TLAssociationEnd destinationEnd, boolean usesSecurity) {
-		super(usesSecurity);
-		_source = source;
-		_sourceEnd = sourceEnd;
-		_destinationEnd = destinationEnd;
-		checkEndsMatch();
-	}
-
-	/** Check that both ends are from the same association. */
-	private void checkEndsMatch() {
-		TLAssociation sourceAssociation = getSourceEnd().getOwner();
-		TLAssociation destinationAssociation = getDestinationEnd().getOwner();
+	public AssociationNavigation {
+		TLAssociation sourceAssociation = sourceEnd.getOwner();
+		TLAssociation destinationAssociation = destinationEnd.getOwner();
 		if (!Utils.equals(sourceAssociation, destinationAssociation)) {
 			throw new IllegalArgumentException("The source association end and the destination association end "
-				+ "have to be from the same association. Source end: " + Utils.debug(getSourceEnd())
-				+ " Destination end: " + Utils.debug(getDestinationEnd()));
+				+ "have to be from the same association. Source end: " + Utils.debug(sourceEnd)
+				+ " Destination end: " + Utils.debug(destinationEnd));
 		}
-	}
-
-	/**
-	 * The source object from which to navigate.
-	 */
-	public SearchExpression getSource() {
-		return _source;
-	}
-
-	/**
-	 * @see #getSource()
-	 */
-	public void setSource(SearchExpression source) {
-		_source = source;
-	}
-
-	/**
-	 * The {@link TLAssociationEnd} pointing to the {@link #getSource()}.
-	 */
-	public TLAssociationEnd getSourceEnd() {
-		return _sourceEnd;
-	}
-
-	/**
-	 * The {@link TLAssociationEnd} pointing to the destination of this navigation.
-	 */
-	public TLAssociationEnd getDestinationEnd() {
-		return _destinationEnd;
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitAssociationNavigation(this, arg);
 	}
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		TLObject source = asTLObject(getSource().evalWith(definitions, args));
+		TLObject source = asTLObject(source().evalWith(definitions, args));
 		if (source == null) {
 			return null;
 		}
@@ -110,7 +71,7 @@ public class AssociationNavigation extends SearchExpressionWithSecurity {
 		if (withSecurity) {
 			ModelAccessRights accessRights = ModelAccessRights.getInstance();
 			TLObject checked = TLFormObjectBase.editedObject(source);
-			TLReference reference = getSourceEnd().getReference();
+			TLReference reference = sourceEnd().getReference();
 			if (reference != null) {
 				if (!accessRights.isReadAllowed(checked, reference)) {
 					throw ReadDenied.INSTANCE;
@@ -123,7 +84,7 @@ public class AssociationNavigation extends SearchExpressionWithSecurity {
 			}
 		}
 		// Only discoverable objects are delivered (R4 of the Discover specification).
-		return discoverable(evalInternal(source), withSecurity);
+		return SearchExpression.discoverable(evalInternal(source), withSecurity);
 	}
 
 	private List<TLObject> evalInternal(TLObject source) {
@@ -134,14 +95,14 @@ public class AssociationNavigation extends SearchExpressionWithSecurity {
 
 	private RevisionQuery<TLObject> createQuery(TLObject source) {
 		KnowledgeObject sourceObject = (KnowledgeObject) source.tHandle();
-		String sourceEnd = getSourceEnd().getName();
-		String destinationEnd = getDestinationEnd().getName();
+		String sourceEnd = sourceEnd().getName();
+		String destinationEnd = destinationEnd().getName();
 		String associationTable = getAssociationTableName();
 		return createQueryInternal(sourceObject, sourceEnd, destinationEnd, associationTable);
 	}
 
 	private String getAssociationTableName() {
-		TLAssociation association = getSourceEnd().getOwner();
+		TLAssociation association = sourceEnd().getOwner();
 		return ApplicationObjectUtil.tableName(association);
 	}
 
@@ -162,6 +123,24 @@ public class AssociationNavigation extends SearchExpressionWithSecurity {
 					reference(associationTable, sourceEnd),
 					literal(sourceObject))),
 			reference(associationTable, destinationEnd));
+	}
+
+	@Override
+	public AssociationNavigation mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newSource = mapping.apply(source);
+		return newSource == source ? this
+			: new AssociationNavigation(newSource, sourceEnd, destinationEnd, usesSecurity);
+	}
+
+	@Override
+	public AssociationNavigation withSecurity(boolean newUsesSecurity) {
+		return newUsesSecurity == usesSecurity ? this
+			: new AssociationNavigation(source, sourceEnd, destinationEnd, newUsesSecurity);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

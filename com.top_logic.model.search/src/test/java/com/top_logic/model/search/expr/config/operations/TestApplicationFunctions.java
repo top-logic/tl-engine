@@ -158,9 +158,9 @@ public class TestApplicationFunctions extends AbstractSearchExpressionTest {
 
 		Lambda function = (Lambda) search("x -> associationNavigation($x, `" + TLModelUtil.qualifiedName(source)
 			+ "`, `" + TLModelUtil.qualifiedName(destination) + "`)");
-		AssociationNavigation navigation = (AssociationNavigation) function.getBody();
-		assertEquals(source, navigation.getSourceEnd());
-		assertEquals(destination, navigation.getDestinationEnd());
+		AssociationNavigation navigation = (AssociationNavigation) function.body();
+		assertEquals(source, navigation.sourceEnd());
+		assertEquals(destination, navigation.destinationEnd());
 
 		try {
 			search("x -> associationNavigation($x, $x, $x)");

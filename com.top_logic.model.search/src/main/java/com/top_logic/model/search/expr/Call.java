@@ -5,76 +5,47 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.function.UnaryOperator;
+
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * Invocation of a function expression passing an argument.
  * 
+ * @param function
+ *        The function expression that is invoked.
+ * @param argument
+ *        The argument that is passed to the {@link #function()}.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Call extends SearchExpression {
-
-	private SearchExpression _function;
-
-	private SearchExpression _argument;
-
-	/**
-	 * Creates a {@link Call}.
-	 * 
-	 * @param function
-	 *        See {@link #getFunction()}.
-	 * @param argument
-	 *        Seee {@link #getArgument()}.
-	 */
-	Call(SearchExpression function, SearchExpression argument) {
-		_function = function;
-		_argument = argument;
-	}
-
-	/**
-	 * The function expression that is invoked.
-	 */
-	public SearchExpression getFunction() {
-		return _function;
-	}
-
-	/**
-	 * @see #getFunction()
-	 */
-	public void setFunction(SearchExpression function) {
-		_function = function;
-	}
-
-	/**
-	 * The argument that is passed to the {@link #getFunction()}.
-	 */
-	public SearchExpression getArgument() {
-		return _argument;
-	}
-
-	/**
-	 * @see #getArgument()
-	 */
-	public void setArgument(SearchExpression argument) {
-		_argument = argument;
-	}
+public record Call(SearchExpression function, SearchExpression argument)
+		implements SearchExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Object funResult = getFunction().eval(definitions);
+		Object funResult = function().eval(definitions);
 		if (!(funResult instanceof SearchExpression)) {
 			// A plain value is interpreted as "constant function" returning this value.
 			return funResult;
 		}
 		SearchExpression fun = (SearchExpression) funResult;
-		Object argument = getArgument().evalWith(definitions, Args.none());
+		Object argument = argument().evalWith(definitions, Args.none());
 		return fun.evalWith(definitions, Args.cons(argument, args));
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitCall(this, arg);
+	public Call mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newFunction = mapping.apply(function);
+		SearchExpression newArgument = mapping.apply(argument);
+		return newFunction == function && newArgument == argument ? this
+			: new Call(newFunction, newArgument);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

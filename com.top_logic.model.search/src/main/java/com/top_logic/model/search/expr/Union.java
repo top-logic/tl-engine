@@ -10,39 +10,39 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} representing the union of two sets.
  * 
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Union extends BinaryOperation {
-
-	/**
-	 * Creates a {@link Union}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 */
-	Union(SearchExpression left, SearchExpression right) {
-		super(left, right);
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitUnion(this, arg);
-	}
+public record Union(SearchExpression left, SearchExpression right)
+		implements BinaryOperation {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Collection<?> result1 = asCollection(getLeft().evalWith(definitions, args));
-		Collection<?> result2 = asCollection(getRight().evalWith(definitions, args));
+		Collection<?> result1 = SearchExpression.asCollection(left().evalWith(definitions, args));
+		Collection<?> result2 = SearchExpression.asCollection(right().evalWith(definitions, args));
 		// The elements stay in the order of the operands.
 		Set<Object> result = new LinkedHashSet<>(result1);
 		result.addAll(result2);
 		return result;
 	}
+
+	@Override
+	public Union withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new Union(newLeft, newRight);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
+	}
+
 }

@@ -5,54 +5,42 @@
  */
 package com.top_logic.model.search.expr.interpreter;
 
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
-import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.model.ModelKind;
-import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
-import com.top_logic.model.TLReference;
-import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.impl.TLUnionType;
 import com.top_logic.model.search.expr.Access;
 import com.top_logic.model.search.expr.All;
-import com.top_logic.model.search.expr.And;
+import com.top_logic.model.search.expr.AnnotatedSearchExpression;
 import com.top_logic.model.search.expr.ArithmeticExpr;
 import com.top_logic.model.search.expr.AssociationNavigation;
 import com.top_logic.model.search.expr.At;
-import com.top_logic.model.search.expr.Block;
+import com.top_logic.model.search.expr.BooleanExpression;
 import com.top_logic.model.search.expr.Call;
 import com.top_logic.model.search.expr.Compare;
-import com.top_logic.model.search.expr.CompareOp;
-import com.top_logic.model.search.expr.ContainsAll;
-import com.top_logic.model.search.expr.ContainsElement;
-import com.top_logic.model.search.expr.ContainsSome;
 import com.top_logic.model.search.expr.Desc;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
 import com.top_logic.model.search.expr.FunctionCall;
+import com.top_logic.model.search.expr.FunctionValue;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
-import com.top_logic.model.search.expr.InstanceOf;
 import com.top_logic.model.search.expr.Intersection;
-import com.top_logic.model.search.expr.IsEmpty;
-import com.top_logic.model.search.expr.IsEqual;
-import com.top_logic.model.search.expr.IsStringEqual;
-import com.top_logic.model.search.expr.IsStringGreater;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.Lambda;
 import com.top_logic.model.search.expr.Length;
 import com.top_logic.model.search.expr.ListExpr;
 import com.top_logic.model.search.expr.Literal;
-import com.top_logic.model.search.expr.Not;
-import com.top_logic.model.search.expr.Or;
 import com.top_logic.model.search.expr.Recursion;
 import com.top_logic.model.search.expr.Referers;
 import com.top_logic.model.search.expr.Round;
@@ -61,49 +49,126 @@ import com.top_logic.model.search.expr.SingleElement;
 import com.top_logic.model.search.expr.Singleton;
 import com.top_logic.model.search.expr.Size;
 import com.top_logic.model.search.expr.Sort;
-import com.top_logic.model.search.expr.StringContains;
-import com.top_logic.model.search.expr.StringEndsWith;
-import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
 import com.top_logic.model.search.expr.Union;
-import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.Var;
-import com.top_logic.model.search.expr.html.AttributeMacro;
-import com.top_logic.model.search.expr.html.HtmlMacro;
-import com.top_logic.model.search.expr.html.TagMacro;
-import com.top_logic.model.search.expr.visit.DescendingVisitor;
-import com.top_logic.model.search.expr.visit.Visitor;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * {@link Visitor} computing {@link SearchExpression} types.
+ * Computation of {@link SearchExpression} types.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class TypeResolver extends DescendingVisitor<TLType, TLType> {
+public class TypeResolver {
 
-	private static final TypedAnnotatable.Property<TLType> TYPE = TypedAnnotatable.property(TLType.class, "type");
+	private static final String FLOAT_TYPE = "tl.core:Float";
 
-	private TLModel _model;
+	private final TLModel _model;
+
+	private final Map<SearchExpression, TLType> _types = new IdentityHashMap<>();
 
 	private TLType _any;
 
 	/**
-	 * The {@link TLType} of the evaluation result of this {@link SearchExpression}.
+	 * Creates a {@link TypeResolver}.
 	 */
-	public static TLType getType(SearchExpressionPart part) {
-		return part.get(TYPE);
+	public TypeResolver(TLModel model) {
+		_model = model;
 	}
 
 	/**
-	 * @see #getType(SearchExpressionPart)
+	 * Determines the types of the given expression and all of its parts.
+	 * 
+	 * @return The {@link #getType(SearchExpression) type} of the given expression.
 	 */
-	private TLType setType(SearchExpressionPart part, TLType type) {
-		if (type == null) {
-			type = any();
+	public TLType resolve(SearchExpression expr) {
+		// A function gives a missing optional argument the type null.
+		List<SearchExpression> parts = expr instanceof FunctionCall call ? call.arguments() : expr.parts();
+		List<TLType> partTypes = new ArrayList<>(parts.size());
+		for (SearchExpression part : parts) {
+			partTypes.add(part == null ? null : resolve(part));
 		}
-		part.set(TYPE, type);
+		TLType type = compute(expr, partTypes);
+		_types.put(expr, type);
 		return type;
+	}
+
+	/**
+	 * The {@link TLType} of the evaluation result of the given part of a {@link #resolve(SearchExpression)
+	 * resolved} expression, <code>null</code>, if it is not known.
+	 */
+	public TLType getType(SearchExpression part) {
+		return _types.get(part);
+	}
+
+	/**
+	 * @param parts
+	 *        The types of the {@link SearchExpression#parts() parts}.
+	 */
+	private TLType compute(SearchExpression expr, List<TLType> parts) {
+		return switch (expr) {
+			case BooleanExpression node when !(node instanceof Compare) -> orAny(type(TypeSpec.BOOLEAN_TYPE));
+			case Compare node -> orAny(type(TypeSpec.INTEGER_TYPE));
+			case Length node -> orAny(type(TypeSpec.INTEGER_TYPE));
+			case Size node -> orAny(type(TypeSpec.INTEGER_TYPE));
+			case Round node -> orAny(type(FLOAT_TYPE));
+			case GetDay node -> orAny(type(TypeSpec.DATE_TYPE));
+			case Literal(var value) -> switch (value) {
+				case Boolean bool -> orAny(type(TypeSpec.BOOLEAN_TYPE));
+				case String text -> orAny(type(TypeSpec.STRING_TYPE));
+				case Number number -> orAny(type(FLOAT_TYPE));
+				case null, default -> null;
+			};
+
+			case Access node -> isDeleted(node.part()) ? null : orAny(node.part().getType());
+			case AssociationNavigation node -> isDeleted(node.destinationEnd()) ? null
+				: orAny(node.destinationEnd().getType());
+			case Referers node -> isDeleted(node.reference()) ? null : orAny(node.reference().getOwner());
+			case All node -> isDeleted(node.instanceType()) ? null : orAny(node.instanceType());
+			case KBQuery node -> orAny(node.getClassType());
+			case FunctionCall node -> orAny(node.getType(parts));
+
+			// The value of a variable is not followed, see ResultTypes.
+			case Var node -> any();
+			case Union node -> union(parts.get(0), parts.get(1));
+
+			case IfElse node -> orAny(parts.get(1));
+			case Foreach node -> orAny(parts.get(1));
+
+			// The type of the function, the left operand, or the (first) processed value.
+			case Lambda node -> orAny(parts.get(0));
+			case FunctionValue node -> orAny(parts.get(0));
+			case AnnotatedSearchExpression node -> parts.get(0);
+			case Call node -> orAny(parts.get(0));
+			case ArithmeticExpr node -> orAny(parts.get(0));
+			case At node -> orAny(parts.get(0));
+			case Recursion node -> orAny(parts.get(0));
+			case Intersection node -> orAny(parts.get(0));
+			case Filter node -> orAny(parts.get(0));
+			case Flatten node -> orAny(parts.get(0));
+			case Singleton node -> orAny(parts.get(0));
+			case SingleElement node -> orAny(parts.get(0));
+			case Desc node -> orAny(parts.get(0));
+			case Sort node -> orAny(parts.get(0));
+			case Try node -> orAny(parts.get(0));
+			case ListExpr node -> parts.isEmpty() ? null : orAny(parts.get(0));
+
+			default -> null;
+		};
+	}
+
+	private TLType union(TLType left, TLType right) {
+		if (left == null || right == null) {
+			return null;
+		}
+		if (left.getModelKind() == ModelKind.CLASS && right.getModelKind() == ModelKind.CLASS) {
+			return new TLUnionType(_model, (TLClass) left, (TLClass) right);
+		}
+		return null;
+	}
+
+	private TLType orAny(TLType type) {
+		return type == null ? any() : type;
 	}
 
 	private TLType any() {
@@ -116,159 +181,8 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 		return _any;
 	}
 
-	/**
-	 * Creates a {@link TypeResolver}.
-	 */
-	public TypeResolver(TLModel model) {
-		_model = model;
-	}
-
-	@Override
-	protected TLType composeNot(Not expr, TLType arg, TLType argumentResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeArithmetic(ArithmeticExpr expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setType(expr, leftResult);
-	}
-
-	@Override
-	protected TLType composeEquals(IsEqual expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeCompareOp(CompareOp expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeCompare(Compare expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setIntType(expr);
-	}
-
-	@Override
-	protected TLType composeRound(Round expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setFloatType(expr);
-	}
-
-	@Override
-	protected TLType composeGetDay(GetDay expr, TLType arg, TLType argumentResult) {
-		return setDateType(expr);
-	}
-
-	@Override
-	protected TLType composeStringEquals(IsStringEqual expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeStringGreater(IsStringGreater expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeStringContains(StringContains expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeStringStartsWith(StringStartsWith expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeStringEndsWith(StringEndsWith expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeContainsAll(ContainsAll expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeContainsElement(ContainsElement expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeContainsSome(ContainsSome expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeInstanceOf(InstanceOf expr, TLType arg, TLType valueResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeAccess(Access expr, TLType arg, TLType selfResult) {
-		TLStructuredTypePart part = expr.getPart();
-		return isDeleted(part) ? setNoType(expr) : setType(expr, part.getType());
-	}
-
-	@Override
-	protected TLType composeAt(At expr, TLType arg, TLType self, TLType index) {
-		return setType(expr, self);
-	}
-
-	@Override
-	protected TLType composeAssociationNavigation(AssociationNavigation expr, TLType arg, TLType sourceResult) {
-		TLAssociationEnd destination = expr.getDestinationEnd();
-		return isDeleted(destination) ? setNoType(expr) : setType(expr, destination.getType());
-	}
-
-	@Override
-	protected TLType composeLambda(Lambda expr, TLType arg, TLType bodyResult) {
-		return setType(expr, bodyResult);
-	}
-
-	@Override
-	protected TLType composeVar(Var expr, TLType arg) {
-		return setType(expr, TypeResolver.getType(expr.getDef()));
-	}
-
-	@Override
-	protected TLType composeUnion(Union expr, TLType arg, TLType leftResult, TLType rightResult) {
-		if (leftResult == null || rightResult == null) {
-			return setNoType(expr);
-		}
-		if (leftResult.getModelKind() == ModelKind.CLASS && rightResult.getModelKind() == ModelKind.CLASS) {
-			return setType(expr, new TLUnionType(_model, (TLClass) leftResult, (TLClass) rightResult));
-		} else {
-			return setNoType(expr);
-		}
-	}
-
-	private TLType setBooleanType(SearchExpression expr) {
-		return setType(expr, booleanType());
-	}
-
-	private TLType setIntType(SearchExpression expr) {
-		return setType(expr, intType());
-	}
-
-	private TLType setFloatType(SearchExpression expr) {
-		return setType(expr, floatType());
-	}
-
-	private TLType setDateType(SearchExpression expr) {
-		return setType(expr, dateType());
-	}
-
-	private TLType booleanType() {
-		return TLModelUtil.findType(_model, TypeSpec.BOOLEAN_TYPE);
-	}
-
-	private TLType intType() {
-		return TLModelUtil.findType(_model, TypeSpec.INTEGER_TYPE);
-	}
-
-	@Override
-	protected TLType composeUpdate(Update expr, TLType arg, TLType selfResult, TLType valueResult) {
-		return setNoType(expr);
+	private TLType type(String name) {
+		return TLModelUtil.findType(_model, name);
 	}
 
 	/**
@@ -276,176 +190,6 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 	 */
 	private static boolean isDeleted(TLModelPart part) {
 		return !part.tValid();
-	}
-
-	/**
-	 * @param expr
-	 *        The expression for which no type was found.
-	 */
-	private TLType setNoType(SearchExpression expr) {
-		return null;
-	}
-
-	@Override
-	protected TLType composeCall(Call expr, TLType arg, TLType functionResult, TLType argumentResult) {
-		return setType(expr, functionResult);
-	}
-
-	@Override
-	protected TLType composeRecursion(Recursion expr, TLType arg, TLType startResult, TLType functionResult,
-			TLType minDepthResult, TLType maxDepthResult) {
-		return setType(expr, startResult);
-	}
-
-	@Override
-	protected TLType composeIntersection(Intersection expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setType(expr, leftResult);
-	}
-
-	@Override
-	protected TLType composeFilter(Filter expr, TLType arg, TLType baseResult, TLType functionResult) {
-		return setType(expr, baseResult);
-	}
-
-	@Override
-	protected TLType composeFunctionCall(FunctionCall expr, TLType arg, List<TLType> argumentsResult) {
-		return setType(expr, expr.getType(argumentsResult));
-	}
-
-	@Override
-	protected TLType composeAnd(And expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeOr(Or expr, TLType arg, TLType leftResult, TLType rightResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeIfElse(IfElse expr, TLType arg, TLType conditionResult, TLType ifResult,
-			TLType elseResult) {
-		return setType(expr, ifResult);
-	}
-
-	@Override
-	protected TLType composeForeach(Foreach expr, TLType arg, TLType baseResult, TLType functionResult) {
-		return setType(expr, functionResult);
-	}
-
-	@Override
-	protected TLType composeAll(All expr, TLType arg) {
-		TLStructuredType type = expr.getInstanceType();
-		return isDeleted(type) ? setNoType(expr) : setType(expr, type);
-	}
-
-	@Override
-	protected TLType composeSource(KBQuery expr, TLType arg, List<TLType> filtersResult,
-			TLType unrestrictedResult) {
-		return setType(expr, expr.getClassType());
-	}
-
-	@Override
-	protected TLType composeBlock(Block expr, TLType arg, List<TLType> results) {
-		return setNoType(expr);
-	}
-
-	@Override
-	protected TLType composeReferers(Referers expr, TLType arg, TLType targetResult) {
-		TLReference reference = expr.getReference();
-		return isDeleted(reference) ? setNoType(expr) : setType(expr, reference.getOwner());
-	}
-
-	@Override
-	protected TLType composeLiteral(Literal expr, TLType arg) {
-		Object value = expr.getValue();
-		if (value == null) {
-			return setNoType(expr);
-		} else if (value instanceof Boolean) {
-			return setBooleanType(expr);
-		} else if (value instanceof String) {
-			return setType(expr, stringType());
-		} else if (value instanceof Number) {
-			return setType(expr, floatType());
-		}
-		return setNoType(expr);
-	}
-
-	@Override
-	protected TLType composeHtml(HtmlMacro expr, TLType arg, List<TLType> contentsResult) {
-		return setNoType(expr);
-	}
-
-	@Override
-	protected TLType composeTag(TagMacro expr, TLType arg, List<TLType> attributesResult) {
-		return setNoType(expr);
-	}
-
-	@Override
-	protected TLType composeAttr(AttributeMacro expr, TLType arg, TLType valueResult) {
-		return setNoType(expr);
-	}
-
-	private TLType stringType() {
-		return TLModelUtil.findType(_model, TypeSpec.STRING_TYPE);
-	}
-
-	private TLType floatType() {
-		return TLModelUtil.findType(_model, "tl.core:Float");
-	}
-
-	private TLType dateType() {
-		return TLModelUtil.findType(_model, TypeSpec.DATE_TYPE);
-	}
-
-	@Override
-	protected TLType composeIsEmpty(IsEmpty expr, TLType arg, TLType argumentResult) {
-		return setBooleanType(expr);
-	}
-
-	@Override
-	protected TLType composeFlatten(Flatten expr, TLType arg, TLType argumentResult) {
-		return setType(expr, argumentResult);
-	}
-
-	@Override
-	protected TLType composeSingleton(Singleton expr, TLType arg, TLType argumentResult) {
-		return setType(expr, argumentResult);
-	}
-
-	@Override
-	protected TLType composeSingleElement(SingleElement expr, TLType arg, TLType argumentResult) {
-		return setType(expr, argumentResult);
-	}
-
-	@Override
-	protected TLType composeDesc(Desc expr, TLType arg, TLType keyResult) {
-		return setType(expr, keyResult);
-	}
-
-	@Override
-	protected TLType composeLength(Length expr, TLType arg, TLType stringResult) {
-		return setIntType(expr);
-	}
-
-	@Override
-	protected TLType composeSize(Size expr, TLType arg, TLType listResult) {
-		return setIntType(expr);
-	}
-
-	@Override
-	protected TLType composeList(ListExpr expr, TLType arg, List<TLType> elementsResult) {
-		return elementsResult.isEmpty() ? setNoType(expr) : setType(expr, elementsResult.get(0));
-	}
-
-	@Override
-	protected TLType composeSort(Sort expr, TLType arg, TLType listResult, TLType keyFunResult) {
-		return setType(expr, listResult);
-	}
-
-	@Override
-	protected TLType composeTry(Try expr, TLType arg, TLType tryResult, TLType catchResult) {
-		return setType(expr, tryResult);
 	}
 
 }

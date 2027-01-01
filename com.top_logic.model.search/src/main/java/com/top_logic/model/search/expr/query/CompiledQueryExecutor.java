@@ -12,9 +12,7 @@ import com.top_logic.model.cache.TLModelOperations;
 import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
-import com.top_logic.model.search.expr.visit.Copy;
-import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 
 /**
  * {@link QueryExecutor} compiling its expression, and compiling it again after a change of the model.
@@ -34,7 +32,11 @@ final class CompiledQueryExecutor extends QueryExecutor {
 	 * The expression compiled for a state of the model.
 	 */
 	private record Compilation(Object modelState, SearchExpression expr) {
-		// Pure data.
+
+		Compilation withoutSecurity() {
+			return new Compilation(modelState, UpdateSecurity.disableSecurity(expr));
+		}
+
 	}
 
 	private final KnowledgeBase _knowledgeBase;
@@ -54,12 +56,12 @@ final class CompiledQueryExecutor extends QueryExecutor {
 	 * @param tlModel
 	 *        The {@link TLModel} the expression is formulated in.
 	 * @param expr
-	 *        The expression to compile. It is modified by the compilation.
+	 *        The expression to compile.
 	 */
 	CompiledQueryExecutor(KnowledgeBase knowledgeBase, TLModel tlModel, SearchExpression expr) {
 		_knowledgeBase = knowledgeBase;
 		_tlModel = tlModel;
-		_source = Boolean.TRUE.equals(expr.visit(AccessesInstances.INSTANCE, null)) ? Copy.copy(expr) : null;
+		_source = accessesInstances(expr) ? expr : null;
 		_compilation = compile(_source == null ? null : modelState(), expr);
 	}
 
@@ -90,9 +92,9 @@ final class CompiledQueryExecutor extends QueryExecutor {
 		// Determined before compiling: a change in the meantime leads to another compilation.
 		Object modelState = modelState();
 		if (compilation.modelState() != modelState) {
-			compilation = compile(modelState, Copy.copy(_source));
+			compilation = compile(modelState, _source);
 			if (!isSecurityEnabled()) {
-				UpdateSecurityVisitor.disableSecurity(compilation.expr());
+				compilation = compilation.withoutSecurity();
 			}
 			_compilation = compilation;
 		}
@@ -101,7 +103,7 @@ final class CompiledQueryExecutor extends QueryExecutor {
 
 	@Override
 	protected void internalDisableSecurity() {
-		UpdateSecurityVisitor.disableSecurity(_compilation.expr());
+		_compilation = _compilation.withoutSecurity();
 	}
 
 	@Override
@@ -112,25 +114,8 @@ final class CompiledQueryExecutor extends QueryExecutor {
 	/**
 	 * Decides whether an expression {@link All accesses the instances} of a type.
 	 */
-	private static final class AccessesInstances extends DefaultDescendingVisitor<Boolean, Void> {
-
-		static final AccessesInstances INSTANCE = new AccessesInstances();
-
-		@Override
-		protected Boolean composeAll(All expr, Void arg) {
-			return Boolean.TRUE;
-		}
-
-		@Override
-		protected Boolean combine(Boolean result1, Boolean result2) {
-			return Boolean.valueOf(Boolean.TRUE.equals(result1) || Boolean.TRUE.equals(result2));
-		}
-
-		@Override
-		protected Boolean none() {
-			return Boolean.FALSE;
-		}
-
+	private static boolean accessesInstances(SearchExpression expr) {
+		return expr instanceof All || expr.parts().stream().anyMatch(CompiledQueryExecutor::accessesInstances);
 	}
 
 }

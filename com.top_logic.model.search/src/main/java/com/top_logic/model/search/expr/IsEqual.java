@@ -18,48 +18,37 @@ import com.top_logic.basic.util.WithEmptiness;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.util.Utils;
 
 /**
- * {@link BinaryOperation} representing the equality comparison of {@link #getLeft()} and
- * {@link #getRight()}.
+ * {@link BinaryOperation} representing the equality comparison of {@link #left()} and
+ * {@link #right()}.
  * 
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class IsEqual extends BinaryOperation implements BooleanExpression {
-
-	/**
-	 * Creates a {@link IsEqual}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 */
-	IsEqual(SearchExpression left, SearchExpression right) {
-		super(left, right);
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitEquals(this, arg);
-	}
+public record IsEqual(SearchExpression left, SearchExpression right)
+		implements BinaryOperation, BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		OptionalLong count = OptionalLong.empty();
-		if (isEmptyLiteral(getRight())) {
-			count = ResultCount.of(getLeft(), definitions);
-		} else if (isEmptyLiteral(getLeft())) {
-			count = ResultCount.of(getRight(), definitions);
+		if (isEmptyLiteral(right())) {
+			count = ResultCount.of(left(), definitions);
+		} else if (isEmptyLiteral(left())) {
+			count = ResultCount.of(right(), definitions);
 		}
 		if (count.isPresent()) {
 			return Boolean.valueOf(count.getAsLong() == 0);
 		}
 
-		Object leftResult = getLeft().evalWith(definitions, args);
-		Object rightResult = getRight().evalWith(definitions, args);
+		Object leftResult = left().evalWith(definitions, args);
+		Object rightResult = right().evalWith(definitions, args);
 
 		return compute(leftResult, rightResult);
 	}
@@ -68,7 +57,7 @@ public class IsEqual extends BinaryOperation implements BooleanExpression {
 	 * Whether the given expression is a constant that equals exactly the empty ones of all collections.
 	 */
 	private static boolean isEmptyLiteral(SearchExpression expr) {
-		return expr instanceof Literal literal && equals(Collections.emptyList(), literal.getValue());
+		return expr instanceof Literal literal && equals(Collections.emptyList(), literal.value());
 	}
 
 	/**
@@ -123,8 +112,8 @@ public class IsEqual extends BinaryOperation implements BooleanExpression {
 				return leftNumber.doubleValue() == rightNumber.doubleValue();
 			}
 		} else if (isStringLike(left) || isStringLike(right)) {
-			String leftString = asString(left);
-			String rightString = asString(right);
+			String leftString = SearchExpression.asString(left);
+			String rightString = SearchExpression.asString(right);
 			return leftString.equals(rightString);
 		} else if (left instanceof TLClassifier && right instanceof TLClassifier) {
 			// Historic objects refer to historic classifiers, but when comparing classifiers, they
@@ -203,6 +192,16 @@ public class IsEqual extends BinaryOperation implements BooleanExpression {
 
 	private static boolean isList(Object value) {
 		return value instanceof List<?>;
+	}
+
+	@Override
+	public IsEqual withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new IsEqual(newLeft, newRight);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

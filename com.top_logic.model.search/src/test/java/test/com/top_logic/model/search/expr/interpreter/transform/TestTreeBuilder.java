@@ -107,7 +107,7 @@ public class TestTreeBuilder extends TestCase {
 	}
 
 	private void assertRoundTrip(SearchExpression expr) {
-		Node node = expr.visit(TreeBuilder.INSTANCE, null);
+		Node node = TreeBuilder.toTree(expr);
 
 		TreeMaterializer treeMaterializer;
 		try {

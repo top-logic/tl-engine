@@ -81,7 +81,7 @@ public class TestResultTypes extends AbstractSearchExpressionTest {
 	private static void assertTypes(String script, String... expected) throws Exception {
 		Set<String> expectedTypes =
 			Arrays.stream(expected).map(name -> MODULE + name).collect(Collectors.toCollection(TreeSet::new));
-		Set<String> types = ResultTypes.of(QueryExecutor.compile(parse(script)).getSearch()).stream()
+		Set<String> types = ResultTypes.of(model(), QueryExecutor.compile(parse(script)).getSearch()).stream()
 			.map(TestResultTypes::qualifiedName).collect(Collectors.toCollection(TreeSet::new));
 		assertEquals(script, expectedTypes, types);
 	}

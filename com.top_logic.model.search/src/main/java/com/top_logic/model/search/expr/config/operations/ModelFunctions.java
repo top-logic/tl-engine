@@ -543,10 +543,10 @@ public class ModelFunctions extends TLScriptFunctions {
 		if (!(argument instanceof Literal literal)) {
 			throw error(I18NConstants.ERROR_LITERAL_ARGUMENT__EXPR, call);
 		}
-		if (!expectedType.isInstance(literal.getValue())) {
+		if (!expectedType.isInstance(literal.value())) {
 			throw error(problem, call);
 		}
-		return expectedType.cast(literal.getValue());
+		return expectedType.cast(literal.value());
 	}
 
 	/**

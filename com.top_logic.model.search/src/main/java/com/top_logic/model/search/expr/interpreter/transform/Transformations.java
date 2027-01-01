@@ -20,7 +20,6 @@ import com.top_logic.model.search.expr.Lambda;
 import com.top_logic.model.search.expr.Not;
 import com.top_logic.model.search.expr.Or;
 import com.top_logic.model.search.expr.Union;
-import com.top_logic.model.search.expr.interpreter.SubExpressionPullOut;
 
 /**
  * Static factory for {@link Transformation}s used for structurally simplifying search expressions.
@@ -137,7 +136,7 @@ public class Transformations {
 	}
 
 	/**
-	 * {@link Union} of {@link Filter}s with the same {@link Filter#getBase() base} is filter of
+	 * {@link Union} of {@link Filter}s with the same {@link Filter#base() base} is filter of
 	 * that set with {@link Or}ed filter expression.
 	 */
 	private static Transformation joinUnionsOfSameBase() {
@@ -170,7 +169,7 @@ public class Transformations {
 	 * Evaluate {@link Lambda} expressions, where the argument is given.
 	 * 
 	 * <p>
-	 * Note: This transformation reverts {@link SubExpressionPullOut}. Since the variable bound in
+	 * Note: Since the variable bound in
 	 * the lambda expression may be used more than once, this transformation may result in duplicate
 	 * work during interpretation.
 	 * </p>

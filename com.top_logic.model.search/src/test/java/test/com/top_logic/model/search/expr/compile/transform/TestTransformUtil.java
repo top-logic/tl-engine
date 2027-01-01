@@ -82,10 +82,10 @@ public class TestTransformUtil extends AbstractSearchExpressionTest {
 	 */
 	public void testTransformKeepsMapAndForeach() throws ParseException {
 		Foreach map = (Foreach) SearchExpressionCompiler.applyTransform(search("list(1, 2).map(x -> $x)"));
-		assertTrue(map.isSkipReadDenied());
+		assertTrue(map.skipReadDenied());
 
 		Foreach foreach = (Foreach) SearchExpressionCompiler.applyTransform(search("list(1, 2).foreach(x -> $x)"));
-		assertFalse(foreach.isSkipReadDenied());
+		assertFalse(foreach.skipReadDenied());
 	}
 
 	public static Test suite() {

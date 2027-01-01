@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.CloseableIterator;
@@ -33,6 +34,7 @@ import com.top_logic.knowledge.service.db2.ResultGroup;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.WithSecurityCheck;
 import com.top_logic.model.search.expr.compile.eval.CompiledAttributeAccess;
 import com.top_logic.model.search.expr.compile.eval.CompiledCompareOp;
 import com.top_logic.model.search.expr.compile.eval.CompiledContext;
@@ -41,7 +43,7 @@ import com.top_logic.model.search.expr.compile.eval.QueryRights;
 import com.top_logic.model.search.expr.compile.eval.ReadChecks;
 import com.top_logic.model.search.expr.compile.eval.Value;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.security.AccessScope;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.ReferenceContext;
@@ -58,23 +60,69 @@ import com.top_logic.util.TLContext;
  *
  * <p>
  * The parts of filter functions that cannot be evaluated by the database are kept as
- * {@link #getFilters() filters} that are applied to the result of the database query.
+ * {@link #filters() filters} that are applied to the result of the database query.
  * </p>
  *
  * <p>
  * Whether an attribute access can be evaluated by the database may depend on the read checks of
  * the interpreted evaluation. If a read check prevents the compilation of an access, the query
- * carries an {@link #getUnrestricted() unrestricted variant} that is compiled without read checks.
+ * carries an {@link #unrestricted() unrestricted variant} that is compiled without read checks.
  * The variant is executed where no read can be denied: without security, in a context with
  * {@link ThreadContext#isAdmin() administrative rights}, and if the user has the same rights on all
  * hits, see {@link #getExecution(EvalContext)}.
  * </p>
  * 
+ * @param instances
+ *        The instances the {@link #query() query} selects from.
+ * @param query
+ *        The internal query.
+ * @param conditions
+ *        All conditions of the filters the database evaluates. An object must fulfill each of them.
+ *
+ *        <p>
+ *        The conditions are part of the {@link #query() query}, except for the
+ *        {@link #dynamicFilters() dynamic} ones, which are added at evaluation time.
+ *        </p>
+ * @param dynamicFilters
+ *        List of {@link CompiledValue}s that dynamically creates a filter {@link Expression} at
+ *        evaluation time based on the given arguments.
+ * @param filters
+ *        Filter functions that are applied in the given order to the result of the database query.
+ *
+ *        <p>
+ *        These are the parts of the compiled filter functions that cannot be evaluated by the
+ *        database. Each function takes a result object and decides whether it is kept.
+ *        </p>
+ * @param unrestricted
+ *        The variant of this query compiled without read checks, or <code>null</code>, if it would not
+ *        differ from this query.
+ *
+ *        <p>
+ *        The variant is executed instead of this query, if this query does not
+ *        {@link #usesSecurity() use security}, if the current context has
+ *        {@link ThreadContext#isAdmin() administrative rights}, or if the current user has the same rights
+ *        on all hits ({@link Execution#DATABASE}). In these cases, no read can be denied, so that attribute
+ *        accesses can be evaluated by the database without bypassing a read check.
+ *        </p>
+ * @param usesSecurity
+ *        See {@link #usesSecurity()}.
+ *
  * @see SearchExpressionFactory#query(TableInstances, SetExpression, List, List, List, KBQuery, boolean)
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class KBQuery extends SearchExpressionWithSecurity {
+public record KBQuery(TableInstances instances, SetExpression query, List<CompiledValue> conditions,
+		List<CompiledValue> dynamicFilters, List<SearchExpression> filters, KBQuery unrestricted, boolean usesSecurity)
+		implements SearchExpression, WithSecurityCheck {
+
+	/**
+	 * Creates a {@link KBQuery}.
+	 */
+	public KBQuery {
+		conditions = List.copyOf(conditions);
+		dynamicFilters = List.copyOf(dynamicFilters);
+		filters = List.copyOf(filters);
+	}
 
 	/**
 	 * How a {@link KBQuery} is executed for a user.
@@ -120,111 +168,11 @@ public class KBQuery extends SearchExpressionWithSecurity {
 		}
 	}
 
-	private final TableInstances _instances;
-
-	private final SetExpression _query;
-
-	private final List<CompiledValue> _conditions;
-
-	private final List<CompiledValue> _dynamic;
-
-	private List<SearchExpression> _filters;
-
-	private KBQuery _unrestricted;
-
-	KBQuery(TableInstances instances, SetExpression query, List<CompiledValue> conditions,
-			List<CompiledValue> dynamicFilters, List<SearchExpression> filters, KBQuery unrestricted,
-			boolean usesSecurity) {
-		super(usesSecurity);
-		_instances = instances;
-		_query = query;
-		_conditions = conditions;
-		_dynamic = dynamicFilters;
-		_filters = filters;
-		_unrestricted = unrestricted;
-	}
-
 	/**
 	 * The {@link TLClass} type all results are compatible with.
 	 */
 	public TLClass getClassType() {
-		return _instances.classType();
-	}
-
-	/**
-	 * The instances the {@link #getQuery() query} selects from.
-	 */
-	public TableInstances getInstances() {
-		return _instances;
-	}
-
-	/**
-	 * The internal query.
-	 */
-	public SetExpression getQuery() {
-		return _query;
-	}
-
-	/**
-	 * All conditions of the filters the database evaluates. An object must fulfill each of them.
-	 *
-	 * <p>
-	 * The conditions are part of the {@link #getQuery() query}, except for the
-	 * {@link #getDynamicFilters() dynamic} ones, which are added at evaluation time.
-	 * </p>
-	 */
-	public List<CompiledValue> getConditions() {
-		return _conditions;
-	}
-
-	/**
-	 * List of {@link CompiledValue}s that dynamically creates a filter {@link Expression} at
-	 * evaluation time based on the given arguments.
-	 */
-	public List<CompiledValue> getDynamicFilters() {
-		return _dynamic;
-	}
-
-	/**
-	 * Filter functions that are applied in the given order to the result of the database query.
-	 *
-	 * <p>
-	 * These are the parts of the compiled filter functions that cannot be evaluated by the
-	 * database. Each function takes a result object and decides whether it is kept.
-	 * </p>
-	 */
-	public List<SearchExpression> getFilters() {
-		return _filters;
-	}
-
-	/**
-	 * @see #getFilters()
-	 */
-	public void setFilters(List<SearchExpression> filters) {
-		_filters = filters;
-	}
-
-	/**
-	 * The variant of this query compiled without read checks, or <code>null</code>, if it would not
-	 * differ from this query.
-	 *
-	 * <p>
-	 * The variant is executed instead of this query, if this query does not
-	 * {@link #usesSecurity() use security}, if the current context has
-	 * {@link ThreadContext#isAdmin() administrative rights}, or if the current user has the same rights
-	 * on all hits ({@link Execution#DATABASE}). In these cases, no read can be denied, so that attribute
-	 * accesses can be evaluated by the database without bypassing a read check.
-	 * </p>
-	 */
-	public KBQuery getUnrestricted() {
-		return _unrestricted;
-	}
-
-	/**
-	 * @see #getUnrestricted()
-	 */
-	public void setUnrestricted(KBQuery unrestricted) {
-		_unrestricted = unrestricted;
+		return instances().classType();
 	}
 
 	@Override
@@ -315,7 +263,7 @@ public class KBQuery extends SearchExpressionWithSecurity {
 			// The rights on the values are not known.
 			return null;
 		}
-		Value value = new CompiledContext(_instances.table(), plan.types()).processAccess(access, access.getPart(),
+		Value value = new CompiledContext(instances().table(), plan.types()).processAccess(access, access.part(),
 			ReadChecks.withoutReadChecks());
 		if (!(value instanceof CompiledAttributeAccess column)
 			|| plan.rights() != null && !column.isAttributeReadable(plan.rights(), definitions)) {
@@ -439,15 +387,15 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	}
 
 	/**
-	 * This query, or its {@link #getUnrestricted() unrestricted variant}, if no read can be denied.
+	 * This query, or its {@link #unrestricted() unrestricted variant}, if no read can be denied.
 	 */
 	private KBQuery executed() {
-		return _unrestricted != null && (!usesSecurity() || ThreadContext.isAdmin()) ? _unrestricted : this;
+		return unrestricted() != null && (!usesSecurity() || ThreadContext.isAdmin()) ? unrestricted() : this;
 	}
 
 	private List<TLObject> search(EvalContext definitions, SetExpression query, Order order) {
 		List<CompiledValue> deferredFilterParts = new ArrayList<>();
-		for (CompiledValue part : _dynamic) {
+		for (CompiledValue part : dynamicFilters()) {
 			try {
 				query = ExpressionFactory.filter(query, part.buildExpression(definitions));
 			} catch (CompiledValue.IncompatibleTypes ex) {
@@ -509,9 +457,9 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	}
 
 	private Plan plan(EvalContext definitions) {
-		Set<TLClass> allTypes = _instances.types();
+		Set<TLClass> allTypes = instances().types();
 		if (!usesSecurity()) {
-			SetExpression query = _filters.isEmpty() ? completeQuery(definitions, allTypes) : null;
+			SetExpression query = filters().isEmpty() ? completeQuery(definitions, allTypes) : null;
 			return new Plan(query == null ? Execution.MEMORY : Execution.DATABASE, allTypes, query, null);
 		}
 		if (!(definitions.getKnowledgeBase() instanceof DBKnowledgeBase kb)
@@ -524,9 +472,9 @@ public class KBQuery extends SearchExpressionWithSecurity {
 
 		Person user = TLContext.currentUser();
 		ModelAccessRights rights = ModelAccessRights.getInstance();
-		KBQuery variant = _unrestricted == null ? this : _unrestricted;
+		KBQuery variant = unrestricted() == null ? this : unrestricted();
 		ReferenceContext references = ReferenceContext.forEvaluation();
-		for (CompiledValue condition : variant.getConditions()) {
+		for (CompiledValue condition : variant.conditions()) {
 			references = condition.addFixedReferences(references, definitions);
 		}
 
@@ -542,9 +490,9 @@ public class KBQuery extends SearchExpressionWithSecurity {
 		if (visibleTypes.isEmpty()) {
 			return new Plan(Execution.NONE, visibleTypes);
 		}
-		if (allVisible && variant.getFilters().isEmpty()) {
+		if (allVisible && variant.filters().isEmpty()) {
 			QueryRights queryRights = new QueryRights(user, rights, references, visibleTypes);
-			if (variant.getConditions().stream().allMatch(c -> c.isReadable(queryRights, definitions))) {
+			if (variant.conditions().stream().allMatch(c -> c.isReadable(queryRights, definitions))) {
 				SetExpression query = variant.completeQuery(definitions, visibleTypes);
 				if (query != null) {
 					return new Plan(Execution.DATABASE, visibleTypes, query, queryRights);
@@ -560,7 +508,7 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	 */
 	private SetExpression completeQuery(EvalContext definitions, Set<TLClass> types) {
 		SetExpression query = restrict(types);
-		for (CompiledValue part : _dynamic) {
+		for (CompiledValue part : dynamicFilters()) {
 			try {
 				query = ExpressionFactory.filter(query, part.buildExpression(definitions));
 			} catch (CompiledValue.IncompatibleTypes ex) {
@@ -571,21 +519,21 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	}
 
 	/**
-	 * The {@link #getQuery() query} for the instances of the given types only.
+	 * The {@link #query() query} for the instances of the given types only.
 	 */
 	private SetExpression restrict(Set<TLClass> types) {
-		if (types.size() == _instances.types().size()) {
-			return getQuery();
+		if (types.size() == instances().types().size()) {
+			return query();
 		}
-		return ExpressionFactory.filter(getQuery(), AttributeOperations.instancesFilter(_instances.table(), types));
+		return ExpressionFactory.filter(query(), AttributeOperations.instancesFilter(instances().table(), types));
 	}
 
 	private List<TLObject> applyFilters(List<TLObject> objects, EvalContext definitions) {
-		if (_filters.isEmpty()) {
+		if (filters().isEmpty()) {
 			return objects;
 		}
-		List<SearchExpression> functions = new ArrayList<>(_filters.size());
-		for (SearchExpression filter : _filters) {
+		List<SearchExpression> functions = new ArrayList<>(filters().size());
+		for (SearchExpression filter : filters()) {
 			functions.add(filter.evalFunction(definitions));
 		}
 		List<TLObject> result = new ArrayList<>();
@@ -602,8 +550,38 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitKBQuery(this, arg);
+	public KBQuery mapParts(UnaryOperator<SearchExpression> mapping) {
+		List<SearchExpression> newFilters = SearchExpression.mapAll(filters, mapping);
+		KBQuery newUnrestricted = unrestricted == null ? null : (KBQuery) mapping.apply(unrestricted);
+		return newFilters == filters && newUnrestricted == unrestricted ? this
+			: new KBQuery(instances, query, conditions, dynamicFilters, newFilters, newUnrestricted, usesSecurity);
+	}
+
+	/**
+	 * This query with an additional filter applied after all other {@link #filters()}.
+	 */
+	public KBQuery withFilter(SearchExpression filter) {
+		List<SearchExpression> newFilters = new ArrayList<>(filters);
+		newFilters.add(filter);
+		return new KBQuery(instances, query, conditions, dynamicFilters, newFilters, unrestricted, usesSecurity);
+	}
+
+	/**
+	 * This query with the given {@link #unrestricted()} variant.
+	 */
+	public KBQuery withUnrestricted(KBQuery newUnrestricted) {
+		return new KBQuery(instances, query, conditions, dynamicFilters, filters, newUnrestricted, usesSecurity);
+	}
+
+	@Override
+	public KBQuery withSecurity(boolean newUsesSecurity) {
+		return newUsesSecurity == usesSecurity ? this
+			: new KBQuery(instances, query, conditions, dynamicFilters, filters, unrestricted, newUsesSecurity);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

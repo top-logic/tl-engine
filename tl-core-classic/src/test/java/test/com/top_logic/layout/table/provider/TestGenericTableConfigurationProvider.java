@@ -24,6 +24,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.I18NConstants;
 import com.top_logic.layout.form.control.FirstLineRenderer;
 import com.top_logic.layout.form.control.TextPopupControl;
 import com.top_logic.layout.provider.DefaultLabelProvider;
@@ -44,10 +46,13 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.access.IdentityMapping;
 import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.annotate.TLI18NKey;
 import com.top_logic.model.annotate.ui.MultiLine;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -287,6 +292,70 @@ public class TestGenericTableConfigurationProvider extends BasicTestCase {
 			configureTable(new LinkedHashSet<>(order));
 			assertVisibleColumns(columns(MAIN_PROPERTY_1, MAIN_PROPERTY_2));
 		}
+	}
+
+	/** The header of a column for unrelated attributes names all of them, whatever the order of the types is. */
+	public void testHeaderOfUnrelatedProperties() {
+		TLClass type1 = createClass(TL_CLASS_1);
+		TLClass type2 = createClass(TL_CLASS_2);
+		setLabel(createProperty(type1, MAIN_PROPERTY_1), I18NConstants.SUBSESSION_LOAD);
+		setLabel(createProperty(type2, MAIN_PROPERTY_1), I18NConstants.SUBSESSION_CANCEL);
+
+		String bothLabels =
+			label(I18NConstants.SUBSESSION_LOAD) + TLModelI18N.LABEL_SEPARATOR + label(I18NConstants.SUBSESSION_CANCEL);
+		assertHeader(bothLabels, type1, type2);
+		assertHeader(bothLabels, type2, type1);
+		assertHeader(label(I18NConstants.SUBSESSION_LOAD), type1);
+		assertHeader(label(I18NConstants.SUBSESSION_CANCEL), type2);
+	}
+
+	/** The header of a column is the label of the attribute the types have in common. */
+	public void testHeaderOfOverridingProperties() {
+		TLClass base = createClass("base");
+		TLClass type1 = createClass(TL_CLASS_1);
+		TLClass type2 = createClass(TL_CLASS_2);
+		TLClass other = createClass("zOther");
+		type1.getGeneralizations().add(base);
+		type2.getGeneralizations().add(base);
+		setLabel(createProperty(base, MAIN_PROPERTY_1), I18NConstants.SUBSESSION_LOAD);
+		setLabel(createProperty(type1, MAIN_PROPERTY_1), I18NConstants.SUBSESSION_CANCEL);
+
+		assertHeader(label(I18NConstants.SUBSESSION_LOAD), base);
+		assertHeader(label(I18NConstants.SUBSESSION_CANCEL), type1);
+		assertHeader(label(I18NConstants.SUBSESSION_LOAD), type1, type2);
+		assertHeader(label(I18NConstants.SUBSESSION_LOAD), type2, type1);
+		// A type without the attribute does not contribute to the header.
+		assertHeader(label(I18NConstants.SUBSESSION_CANCEL), other, type1);
+	}
+
+	/** An attribute that only specializations of the content type have. */
+	public void testHeaderOfSpecializedProperties() {
+		TLClass base = createClass("base");
+		TLClass type1 = createClass(TL_CLASS_1);
+		TLClass type2 = createClass(TL_CLASS_2);
+		type2.getGeneralizations().add(base);
+		type1.getGeneralizations().add(base);
+		setLabel(createProperty(type1, MAIN_PROPERTY_1), I18NConstants.SUBSESSION_LOAD);
+		setLabel(createProperty(type2, MAIN_PROPERTY_1), I18NConstants.SUBSESSION_CANCEL);
+
+		assertHeader(label(I18NConstants.SUBSESSION_LOAD) + TLModelI18N.LABEL_SEPARATOR
+			+ label(I18NConstants.SUBSESSION_CANCEL), base);
+	}
+
+	private void assertHeader(String expected, TLClass... types) {
+		_tableConfig = newTableConfig();
+		configureTable(new LinkedHashSet<>(Arrays.asList(types)));
+		assertEquals(expected, label(_tableConfig.getDeclaredColumn(MAIN_PROPERTY_1).getColumnLabelKey()));
+	}
+
+	private static String label(ResKey key) {
+		return Resources.getInstance().getString(key);
+	}
+
+	private static void setLabel(TLClassProperty property, ResKey label) {
+		TLI18NKey annotation = TypedConfiguration.newConfigItem(TLI18NKey.class);
+		annotation.setValue(label);
+		property.setAnnotation(annotation);
 	}
 
 	public void testShowVisibleDefaultColumn() throws Exception {

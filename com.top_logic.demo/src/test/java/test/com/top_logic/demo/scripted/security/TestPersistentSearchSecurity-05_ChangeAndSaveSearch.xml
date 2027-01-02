@@ -42,7 +42,7 @@
 							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListValue">
 								<list>
 									<entry config:interface="com.top_logic.layout.scripting.recorder.ref.value.object.LabeledValue"
-										label="Demo A"
+										label="Demo A (Schnittstelle)"
 									/>
 								</list>
 							</value>

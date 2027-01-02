@@ -69,7 +69,7 @@
 				>
 					<selection>
 						<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.TreeLabelPathNaming$TreeLabelPathName"
-							path="Demo > DemoTypes > Demo All > Demo A"
+							path="Demo > DemoTypes > Demo All > Demo A (Schnittstelle)"
 						/>
 						<selection-state boolean="true"/>
 					</selection>
@@ -838,7 +838,7 @@ switch {
 				>
 					<selection>
 						<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.TreeLabelPathNaming$TreeLabelPathName"
-							path="Demo > DemoTypes > Demo All > Demo A"
+							path="Demo > DemoTypes > Demo All > Demo A (Schnittstelle)"
 						/>
 						<selection-state boolean="true"/>
 					</selection>

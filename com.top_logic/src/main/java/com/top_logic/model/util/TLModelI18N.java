@@ -5,10 +5,23 @@
  */
 package com.top_logic.model.util;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.generate.CodeUtil;
 import com.top_logic.basic.util.I18NBundle;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -23,6 +36,9 @@ import com.top_logic.util.Resources;
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class TLModelI18N {
+
+	/** Separator of the labels in {@link #getCommonI18NKey(Collection)}. */
+	public static final String LABEL_SEPARATOR = " / ";
 
 	/**
 	 * Get the internationalized name of the given {@link TLStructuredTypePart} using
@@ -164,6 +180,91 @@ public class TLModelI18N {
 	 */
 	public static ResKey getI18NKey(TLStructuredTypePart aMetaAttribute) {
 		return getI18NKey(aMetaAttribute.getOwner(), aMetaAttribute);
+	}
+
+	/**
+	 * The label for a place that displays the values of several attributes of the same name, e.g. a
+	 * table column for rows of several types.
+	 * 
+	 * <p>
+	 * The label is right for all given attributes and does not prefer one of them:
+	 * </p>
+	 * 
+	 * <ul>
+	 * <li>If all attributes have the same label, it is this label.</li>
+	 * <li>If all attributes override a common attribute, it is the label of the most specific
+	 * attribute they have in common.</li>
+	 * <li>Otherwise, it consists of the different labels in the order of the given attributes,
+	 * separated by {@value #LABEL_SEPARATOR}.</li>
+	 * </ul>
+	 * 
+	 * @param parts
+	 *        The displayed attributes, not empty.
+	 */
+	public static ResKey getCommonI18NKey(Collection<? extends TLStructuredTypePart> parts) {
+		List<TLStructuredTypePart> distinctParts = new ArrayList<>(new LinkedHashSet<>(parts));
+		ResKey firstKey = getI18NKey(distinctParts.get(0));
+		if (distinctParts.size() == 1) {
+			return firstKey;
+		}
+
+		Map<Locale, Set<String>> labels = new LinkedHashMap<>();
+		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
+			Resources resources = Resources.getInstance(locale);
+			Set<String> localizedLabels = new LinkedHashSet<>();
+			for (TLStructuredTypePart part : distinctParts) {
+				localizedLabels.add(getI18NName(resources, part));
+			}
+			labels.put(locale, localizedLabels);
+		}
+		if (labels.values().stream().allMatch(localizedLabels -> localizedLabels.size() == 1)) {
+			return firstKey;
+		}
+
+		TLStructuredTypePart commonPart = commonPart(distinctParts);
+		if (commonPart != null) {
+			return getI18NKey(commonPart);
+		}
+
+		ResKey.Builder result = ResKey.builder();
+		labels.forEach((locale, localizedLabels) -> result.add(locale, String.join(LABEL_SEPARATOR, localizedLabels)));
+		return result.build();
+	}
+
+	/**
+	 * The most specific attribute that each of the given ones either is or overrides,
+	 * <code>null</code> if there is none.
+	 */
+	private static TLStructuredTypePart commonPart(List<TLStructuredTypePart> parts) {
+		Set<TLStructuredTypePart> common = selfAndOverridden(parts.get(0));
+		for (TLStructuredTypePart part : parts.subList(1, parts.size())) {
+			common.retainAll(selfAndOverridden(part));
+		}
+		return common.isEmpty() ? null : common.iterator().next();
+	}
+
+	/**
+	 * The given attribute followed by all attributes it overrides, each of them after those
+	 * overriding it.
+	 */
+	private static Set<TLStructuredTypePart> selfAndOverridden(TLStructuredTypePart part) {
+		List<TLStructuredTypePart> overriddenFirst = new ArrayList<>();
+		addOverriddenFirst(overriddenFirst, new HashSet<>(), part);
+		Collections.reverse(overriddenFirst);
+		return new LinkedHashSet<>(overriddenFirst);
+	}
+
+	private static void addOverriddenFirst(List<TLStructuredTypePart> result, Set<TLStructuredTypePart> seen,
+			TLStructuredTypePart part) {
+		if (!seen.add(part)) {
+			return;
+		}
+		if (part instanceof TLClassPart classPart) {
+			for (TLClassPart overridden : TLModelUtil.getOverriddenParts(classPart)) {
+				addOverriddenFirst(result, seen, overridden);
+			}
+		}
+		result.add(part);
 	}
 
 }

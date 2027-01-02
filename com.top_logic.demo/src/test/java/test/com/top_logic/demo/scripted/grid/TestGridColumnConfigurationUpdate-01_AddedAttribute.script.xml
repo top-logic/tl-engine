@@ -150,7 +150,7 @@
 		>
 			<selection>
 				<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.value.object.CompactLabelPath"
-					label-path="Demo > DemoTypes > Demo All > Demo A"
+					label-path="Demo > DemoTypes > Demo All > Demo A (Schnittstelle)"
 				/>
 				<selection-state boolean="true"/>
 			</selection>
@@ -364,7 +364,7 @@
 		>
 			<selection>
 				<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.value.object.CompactLabelPath"
-					label-path="Demo > DemoTypes > Demo All > Demo A"
+					label-path="Demo > DemoTypes > Demo All > Demo A (Schnittstelle)"
 				/>
 				<selection-state boolean="true"/>
 			</selection>

@@ -6,17 +6,19 @@
 package com.top_logic.model.search.expr;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+
+import com.top_logic.model.search.expr.interpreter.CollectionValues;
 
 /**
  * Finds the database queries an expression combines without evaluating them.
  *
  * <p>
- * Supported are a single {@link KBQuery} and a {@link Union} of queries to different tables, which is
- * the form of a query for a type with several tables. The results of two queries to the same table may
+ * Supported are a single {@link KBQuery} and a {@link Union} of queries to different tables, which is,
+ * {@link CollectionValues#asList(SearchExpression) converted to a list}, the form of a query for a type
+ * with several tables. The results of two queries to the same table may
  * overlap, so that their union must be built.
  * </p>
  */
@@ -49,8 +51,11 @@ final class TableQueries {
 		if (expr instanceof Union union) {
 			return addQueries(union.left()) && addQueries(union.right());
 		}
-		return expr instanceof Literal literal && literal.value() instanceof Collection<?> elements
-			&& elements.isEmpty();
+		if (expr instanceof Filter(var base, var function) && CollectionValues.isAlways(function, true)) {
+			// The elements of the base as list.
+			return CollectionValues.isCollection(base) && addQueries(base);
+		}
+		return CollectionValues.isEmptyCollection(expr);
 	}
 
 }

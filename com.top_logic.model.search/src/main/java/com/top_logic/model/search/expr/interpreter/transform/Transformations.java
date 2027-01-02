@@ -6,10 +6,11 @@
 package com.top_logic.model.search.expr.interpreter.transform;
 
 import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
+import static com.top_logic.model.search.expr.interpreter.CollectionValues.*;
 
 import java.util.Collections;
-import java.util.Set;
 
+import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.And;
 import com.top_logic.model.search.expr.BooleanExpression;
 import com.top_logic.model.search.expr.Compare;
@@ -49,6 +50,12 @@ import com.top_logic.model.search.expr.Union;
  * are known to be <code>true</code> or <code>false</code>.
  * </p>
  * 
+ * <p>
+ * In the same way, a rule only replaces a set by a list, or a collection by <code>null</code> or a
+ * single value, where only the elements are used: in the operands of a union and an intersection, and
+ * in the base of a filter.
+ * </p>
+ * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public final class Transformations {
@@ -75,6 +82,28 @@ public final class Transformations {
 	 */
 	private boolean _replaceIf;
 
+	/**
+	 * What an expression uses of the value of one of its parts. A rule may change everything else.
+	 */
+	private enum Use {
+
+		/** The value itself. */
+		VALUE,
+
+		/** Whether the value is {@link SearchExpression#isTrue(Object) equivalent to true}. */
+		DECISION,
+
+		/**
+		 * The elements of the {@link SearchExpression#asCollection(Object) collection}, but not its kind:
+		 * a list, a set, a single value, or <code>null</code> for no element.
+		 */
+		ELEMENTS,
+
+		/** As {@link #ELEMENTS}, where duplicates are dropped. */
+		DISTINCT_ELEMENTS;
+
+	}
+
 	private Transformations() {
 		// Created by simplify(...).
 	}
@@ -87,7 +116,7 @@ public final class Transformations {
 	 * @return An expression with the same result. The given expression, if no rule matches.
 	 */
 	public static SearchExpression simplify(SearchExpression expr) {
-		return new Transformations().transform(expr, false);
+		return new Transformations().transform(expr, Use.VALUE);
 	}
 
 	/**
@@ -99,14 +128,14 @@ public final class Transformations {
 	 * @return A function with the same decision. The given function, if no rule matches.
 	 */
 	public static Lambda simplifyPredicate(Lambda function) {
-		return function.withBody(new Transformations().transform(function.body(), true));
+		return function.withBody(new Transformations().transform(function.body(), Use.DECISION));
 	}
 
-	private SearchExpression transform(SearchExpression expr, boolean onlyDecision) {
+	private SearchExpression transform(SearchExpression expr, Use use) {
 		SearchExpression result = expr;
 		while (true) {
 			SearchExpression before = result;
-			result = transformOnce(before, false, onlyDecision);
+			result = transformOnce(before, false, use);
 			if (result == before) {
 				return result;
 			}
@@ -119,87 +148,100 @@ public final class Transformations {
 	 * @param inCondition
 	 *        Whether the given expression is an operand of a {@link #isConditionNode(SearchExpression)
 	 *        condition}.
-	 * @param onlyDecision
-	 *        Whether it is only used, whether the value of the given expression is
-	 *        {@link SearchExpression#isTrue(Object) equivalent to true}.
+	 * @param use
+	 *        What is used of the value of the given expression.
 	 * 
 	 * @implNote The parts of a node created by a rule are not visited before the next pass: which of
 	 *           several matching rules is applied first, decides about the form of the result.
 	 */
-	private SearchExpression transformOnce(SearchExpression expr, boolean inCondition, boolean onlyDecision) {
+	private SearchExpression transformOnce(SearchExpression expr, boolean inCondition, Use use) {
 		if (expr instanceof KBQuery) {
 			// A compiled query stays as it is.
 			return expr;
 		}
 		boolean isCondition = isConditionNode(expr);
 		if (!isCondition || inCondition) {
-			return transformNode(expr, isCondition, onlyDecision);
+			return transformNode(expr, isCondition, use);
 		}
 
 		boolean outer = _replaceIf;
 		_replaceIf = sizeWithoutIf(expr) <= MAX_SIMPLIFIED_SIZE;
-		SearchExpression result = transformNode(expr, true, onlyDecision);
+		SearchExpression result = transformNode(expr, true, use);
 		_replaceIf = outer;
 		return result;
 	}
 
-	private SearchExpression transformNode(SearchExpression expr, boolean isCondition, boolean onlyDecision) {
-		SearchExpression result = transformParts(expr, isCondition, onlyDecision);
+	private SearchExpression transformNode(SearchExpression expr, boolean isCondition, Use use) {
+		SearchExpression result = transformParts(expr, isCondition, use);
 		while (true) {
 			SearchExpression before = result;
-			result = applyRule(before, onlyDecision);
+			result = applyRule(before, use);
 			if (result == before) {
 				return result;
 			}
 		}
 	}
 
-	private SearchExpression transformParts(SearchExpression expr, boolean isCondition, boolean onlyDecision) {
+	private SearchExpression transformParts(SearchExpression expr, boolean isCondition, Use use) {
 		switch (expr) {
 			case And and:
-				return and.mapParts(part -> transformOnce(part, isCondition, true));
+				return and.mapParts(part -> transformOnce(part, isCondition, Use.DECISION));
 			case Not not:
-				return not.mapParts(part -> transformOnce(part, isCondition, true));
-			case Or or:
-				return or.mapParts(part -> transformOnce(part, isCondition, onlyDecision));
+				return not.mapParts(part -> transformOnce(part, isCondition, Use.DECISION));
+			case Or or: {
+				// The value of an operand also decides, whether it is the result.
+				Use operandUse = use == Use.DECISION ? use : Use.VALUE;
+				return or.mapParts(part -> transformOnce(part, isCondition, operandUse));
+			}
 			case IfElse(var condition, var s1, var s2): {
-				SearchExpression newCondition = transformOnce(condition, isCondition, true);
-				SearchExpression new1 = transformOnce(s1, isCondition, onlyDecision);
-				SearchExpression new2 = transformOnce(s2, isCondition, onlyDecision);
+				SearchExpression newCondition = transformOnce(condition, isCondition, Use.DECISION);
+				SearchExpression new1 = transformOnce(s1, isCondition, use);
+				SearchExpression new2 = transformOnce(s2, isCondition, use);
 				return newCondition == condition && new1 == s1 && new2 == s2 ? expr : ifElse(newCondition, new1, new2);
 			}
-			case Filter(var base, Lambda function): {
-				SearchExpression newBase = transformOnce(base, false, false);
-				Lambda newFunction = function.withBody(transformOnce(function.body(), false, true));
+			case Filter(var base, var function): {
+				// A duplicate in the base is also one in the result.
+				Use baseUse = use == Use.DECISION || use == Use.DISTINCT_ELEMENTS ? Use.DISTINCT_ELEMENTS : Use.ELEMENTS;
+				SearchExpression newBase = transformOnce(base, false, baseUse);
+				SearchExpression newFunction = function instanceof Lambda lambda
+					? lambda.withBody(transformOnce(lambda.body(), false, Use.DECISION))
+					: transformOnce(function, false, Use.VALUE);
 				return newBase == base && newFunction == function ? expr : filter(newBase, newFunction);
 			}
+			case Union union:
+				return union.mapParts(part -> transformOnce(part, false, Use.DISTINCT_ELEMENTS));
+			case Intersection intersection:
+				return intersection.mapParts(part -> transformOnce(part, false, Use.DISTINCT_ELEMENTS));
 			default:
-				return expr.mapParts(part -> transformOnce(part, isCondition, false));
+				return expr.mapParts(part -> transformOnce(part, isCondition, Use.VALUE));
 		}
 	}
 
 	/**
 	 * Applies the first matching rule to the given node.
 	 * 
-	 * @param onlyDecision
-	 *        See {@link #transformOnce(SearchExpression, boolean, boolean)}.
+	 * @param use
+	 *        See {@link #transformOnce(SearchExpression, boolean, Use)}.
 	 * @return The given node, if no rule matches.
 	 */
-	private SearchExpression applyRule(SearchExpression expr, boolean onlyDecision) {
+	private SearchExpression applyRule(SearchExpression expr, Use use) {
 		return switch (expr) {
-			// The empty set in set operations.
-			case Union(var s, var empty) when isEmptySet(empty) -> s;
-			case Union(var empty, var s) when isEmptySet(empty) -> s;
-			case Intersection(var s, var empty) when isEmptySet(empty) -> empty;
-			case Intersection(var empty, var s) when isEmptySet(empty) -> empty;
+			// The empty collection in set operations.
+			case Union(var s1, var s2) when isEmptyCollection(s1) && isEmptyCollection(s2) -> literal(Collections.emptySet());
+			case Union(var s, var empty) when isEmptyCollection(empty) && isReplaceable(union(s, empty), s, use) -> s;
+			case Union(var empty, var s) when isEmptyCollection(empty) && isReplaceable(union(empty, s), s, use) -> s;
+			case Intersection(var s1, var s2) when isEmptyCollection(s1) || isEmptyCollection(s2) -> literal(Collections.emptySet());
 
 			// Filters with a known result.
-			case Filter(var s, Lambda f) when isLiteral(f.body(), true) -> s;
-			case Filter(var s, Lambda f) when isLiteral(f.body(), false) -> literal(Collections.emptySet());
-			case Filter(var empty, var f) when isEmptySet(empty) -> empty;
+			case Filter(var s, var f) when isAlways(f, true) && isReplaceable(expr, s, use) -> s;
+			case Filter(var s, var f) when isAlways(f, false) || isEmptyCollection(s) -> literal(Collections.emptyList());
 
-			// A filter of a union is the union of the filters.
-			case Filter(Union(var s1, var s2), var f) -> union(filter(s1, f), filter(s2, f));
+			// A filter of a union is the union of the filters. This lets the database evaluate the filters
+			// of the queries in the union.
+			case Filter(Union(var s1, var s2), var f) when !isAlways(f, true) && (hasQuery(s1) || hasQuery(s2)) -> {
+				SearchExpression union = union(filter(s1, f), filter(s2, f));
+				yield use == Use.VALUE ? asList(union) : union;
+			}
 
 			// Conditions with a known result.
 			case IfElse(var condition, var s1, var s2) when isLiteral(condition, true) -> s1;
@@ -208,26 +250,26 @@ public final class Transformations {
 			// A condition with boolean branches. An `or` returns the value of its first operand, if it
 			// counts as true.
 			case IfElse(var condition, var b1, var b2) when _replaceIf
-				&& isCondition(b1, onlyDecision) && isCondition(b2, onlyDecision) ->
-				or(isLiteral(b1, true) ? decision(condition, onlyDecision) : and(condition, b1),
+				&& isCondition(b1, use) && isCondition(b2, use) ->
+				or(isLiteral(b1, true) ? decision(condition, use) : and(condition, b1),
 					and(not(condition), b2));
 
 			case And(var left, var right) when isLiteral(left, false) -> left;
 			case And(var left, var right) when isLiteral(right, false) -> right;
-			case And(var left, var right) when isLiteral(left, true) -> decision(right, onlyDecision);
-			case And(var left, var right) when isLiteral(right, true) -> decision(left, onlyDecision);
+			case And(var left, var right) when isLiteral(left, true) -> decision(right, use);
+			case And(var left, var right) when isLiteral(right, true) -> decision(left, use);
 
 			case Or(var left, var right) when isLiteral(left, false) -> right;
-			case Or(var left, var right) when isLiteral(right, false) && (onlyDecision || hasBooleanValue(left)) ->
+			case Or(var left, var right) when isLiteral(right, false) && (use == Use.DECISION || hasBooleanValue(left)) ->
 				left;
 			case Or(var left, var right) when isLiteral(left, true) -> left;
-			case Or(var left, var right) when isLiteral(right, true) && (onlyDecision || hasBooleanValue(left)) ->
+			case Or(var left, var right) when isLiteral(right, true) && (use == Use.DECISION || hasBooleanValue(left)) ->
 				right;
 
 			case Not(Literal(Boolean value)) -> literal(Boolean.valueOf(!value.booleanValue()));
 
 			// Around another value, two negations convert it to a boolean.
-			case Not(Not(var b)) when isCondition(b, onlyDecision) -> b;
+			case Not(Not(var b)) when isCondition(b, use) -> b;
 
 			// A negation is moved to the operands.
 			case Not(And(var b1, var b2)) -> or(not(b1), not(b2));
@@ -278,8 +320,39 @@ public final class Transformations {
 		return isBoolean(expr) || isConditionNode(expr);
 	}
 
-	private static boolean isEmptySet(SearchExpression expr) {
-		return expr instanceof Literal(var value) && value instanceof Set<?> set && set.isEmpty();
+	/**
+	 * Whether a {@link Union} or {@link Filter} that only changes the kind of collection can be replaced
+	 * by its operand.
+	 * 
+	 * @param expr
+	 *        The union with an empty collection, or the filter that accepts all elements.
+	 * @param operand
+	 *        The operand delivering the elements.
+	 * @param use
+	 *        What is used of the value of the given expression.
+	 */
+	private static boolean isReplaceable(SearchExpression expr, SearchExpression operand, Use use) {
+		boolean toSet = expr instanceof Union;
+		return switch (use) {
+			case VALUE -> toSet ? isSet(operand) : isList(operand);
+			// A single value may count as false, but not the collection containing it.
+			case DECISION -> isCollection(operand);
+			case ELEMENTS -> !toSet || isDistinct(operand);
+			case DISTINCT_ELEMENTS -> true;
+		};
+	}
+
+	/**
+	 * Whether a filter of the given expression can be evaluated by the database at least in parts.
+	 */
+	private static boolean hasQuery(SearchExpression expr) {
+		return switch (expr) {
+			case All all -> true;
+			case KBQuery query -> true;
+			case Filter(var base, var function) -> hasQuery(base);
+			case Union(var s1, var s2) -> hasQuery(s1) || hasQuery(s2);
+			default -> false;
+		};
 	}
 
 	private static boolean isLiteral(SearchExpression expr, boolean expected) {
@@ -289,16 +362,16 @@ public final class Transformations {
 	/**
 	 * Whether the given expression can be replaced by another one with the same decision.
 	 */
-	private static boolean isCondition(SearchExpression expr, boolean onlyDecision) {
-		return onlyDecision ? isBoolean(expr) : hasBooleanValue(expr);
+	private static boolean isCondition(SearchExpression expr, Use use) {
+		return use == Use.DECISION ? isBoolean(expr) : hasBooleanValue(expr);
 	}
 
 	/**
 	 * An expression that is <code>true</code>, if the value of the given expression is equivalent to
 	 * <code>true</code>, and <code>false</code> otherwise. The given expression, if it is a condition.
 	 */
-	private static SearchExpression decision(SearchExpression expr, boolean onlyDecision) {
-		return isCondition(expr, onlyDecision) ? expr : not(not(expr));
+	private static SearchExpression decision(SearchExpression expr, Use use) {
+		return isCondition(expr, use) ? expr : not(not(expr));
 	}
 
 	/**

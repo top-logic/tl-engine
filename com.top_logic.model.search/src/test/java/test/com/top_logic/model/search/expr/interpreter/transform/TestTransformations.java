@@ -8,17 +8,24 @@ package test.com.top_logic.model.search.expr.interpreter.transform;
 import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
 
 import java.util.Collections;
+import java.util.List;
 
 import junit.framework.TestCase;
 
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
+import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.search.expr.CompareKind;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Lambda;
+import com.top_logic.model.search.expr.Literal;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.Singleton;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Var;
 import com.top_logic.model.search.expr.interpreter.DefResolver;
 import com.top_logic.model.search.expr.interpreter.transform.Transformations;
+import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Test case for {@link Transformations}.
@@ -43,34 +50,83 @@ public class TestTransformations extends TestCase {
 
 	private static final SearchExpression C = var("c");
 
+	/** A list that may contain duplicates. */
+	private static final SearchExpression LIST = list(A, B);
+
+	/** A list without duplicates whose filters can be evaluated by the database. */
+	private static final SearchExpression QUERY = all(type());
+
 	/** A boolean expression. */
 	private static final SearchExpression EQ = isEqual(A, B);
 
+	/** A union is a set, also if only one operand has elements. */
 	public void testEmptyUnion() {
-		assertSimplified(A, union(A, EMPTY));
-		assertSimplified(A, union(EMPTY, A));
-		assertUnchanged(union(A, EMPTY_LIST));
-		assertUnchanged(union(EMPTY_LIST, A));
+		SearchExpression set = intersection(A, B);
+		for (SearchExpression empty : List.of(EMPTY, EMPTY_LIST)) {
+			assertSimplified(set, union(set, empty));
+			assertSimplified(set, union(empty, set));
+			assertSimplified(EMPTY, union(empty, EMPTY_LIST));
+			for (SearchExpression other : List.of(A, LIST, QUERY)) {
+				assertUnchanged(union(other, empty));
+				assertUnchanged(union(empty, other));
+			}
+		}
+	}
+
+	/** Operands of a set operation are only used as collection without duplicates. */
+	public void testEmptyUnionInSetOperation() {
+		for (SearchExpression other : List.of(A, LIST, QUERY)) {
+			assertSimplified(union(other, B), union(union(other, EMPTY), B));
+			assertSimplified(union(B, other), union(B, union(EMPTY, other)));
+			assertSimplified(intersection(other, B), intersection(union(other, EMPTY), B));
+			assertSimplified(union(filter(other, C), B), union(filter(union(other, EMPTY), C), B));
+		}
+	}
+
+	/** Duplicates in the base of a filter are kept. */
+	public void testEmptyUnionInFilter() {
+		assertSimplified(filter(QUERY, C), filter(union(QUERY, EMPTY), C));
+		assertSimplified(filter(filter(QUERY, B), C), filter(union(EMPTY, filter(QUERY, B)), C));
+		assertUnchanged(filter(union(A, EMPTY), C));
+		assertUnchanged(filter(union(LIST, EMPTY), C));
+	}
+
+	/** Only a collection counts as true, if it has elements. */
+	public void testEmptyUnionInCondition() {
+		assertSimplified(not(LIST), not(union(LIST, EMPTY)));
+		assertSimplified(and(LIST, B), and(filter(LIST, lambda("x", TRUE)), B));
+		assertUnchanged(not(union(A, EMPTY)));
+		assertUnchanged(not(filter(A, lambda("x", TRUE))));
+		// The value of the operand may be the result.
+		assertUnchanged(or(union(LIST, EMPTY), B));
 	}
 
 	public void testEmptyIntersection() {
-		assertSimplified(EMPTY, intersection(A, EMPTY));
-		assertSimplified(EMPTY, intersection(EMPTY, A));
-		assertUnchanged(intersection(A, EMPTY_LIST));
-		assertUnchanged(intersection(EMPTY_LIST, A));
+		for (SearchExpression empty : List.of(EMPTY, EMPTY_LIST)) {
+			assertSimplified(EMPTY, intersection(A, empty));
+			assertSimplified(EMPTY, intersection(empty, A));
+		}
 	}
 
+	/** The result of a filter is a list. */
 	public void testLiteralFilter() {
-		assertSimplified(A, filter(A, lambda("x", TRUE)));
-		assertSimplified(EMPTY, filter(A, lambda("x", FALSE)));
+		SearchExpression all = lambda("x", TRUE);
+		assertSimplified(LIST, filter(LIST, all));
+		assertSimplified(QUERY, filter(QUERY, all));
+		assertSimplified(filter(A, B), filter(filter(A, all), B));
+		assertSimplified(union(A, B), union(filter(A, all), B));
+		assertUnchanged(filter(A, all));
+		assertUnchanged(filter(union(A, B), all));
+
+		assertSimplified(EMPTY_LIST, filter(A, lambda("x", FALSE)));
 		assertUnchanged(filter(A, lambda("x", literal("true"))));
 		assertUnchanged(filter(A, lambda("x", literal(null))));
 		assertUnchanged(filter(A, B));
 	}
 
 	public void testEmptyFilter() {
-		assertSimplified(EMPTY, filter(EMPTY, A));
-		assertUnchanged(filter(EMPTY_LIST, A));
+		assertSimplified(EMPTY_LIST, filter(EMPTY, A));
+		assertSimplified(EMPTY_LIST, filter(EMPTY_LIST, A));
 	}
 
 	public void testLiteralIfElse() {
@@ -210,39 +266,59 @@ public class TestTransformations extends TestCase {
 		return list(Collections.nCopies(size - 1, A).toArray(SearchExpression[]::new));
 	}
 
+	/** A filter is moved to the operands of a union, if the database can evaluate it there. */
 	public void testPulloutUnionFromFilter() {
 		SearchExpression f = lambda("x", A);
-		assertSimplified(union(filter(A, f), filter(B, f)), filter(union(A, B), f));
-		assertSimplified(union(filter(A, C), filter(B, C)), filter(union(A, B), C));
-		assertUnchanged(filter(intersection(A, B), f));
-		assertUnchanged(union(filter(A, f), B));
+		SearchExpression all = lambda("x", TRUE);
+		assertSimplified(filter(union(filter(A, f), filter(QUERY, f)), all), filter(union(A, QUERY), f));
+		assertSimplified(filter(union(filter(QUERY, C), filter(B, C)), all), filter(union(QUERY, B), C));
+		assertSimplified(filter(union(filter(filter(QUERY, B), C), filter(B, C)), all),
+			filter(union(filter(QUERY, B), B), C));
+		// The kind of collection does not matter.
+		assertSimplified(union(union(filter(A, f), filter(QUERY, f)), B), union(filter(union(A, QUERY), f), B));
+		assertSimplified(not(union(filter(A, f), filter(QUERY, f))), not(filter(union(A, QUERY), f)));
+
+		assertUnchanged(filter(union(A, B), f));
+		assertUnchanged(filter(intersection(A, QUERY), f));
+		assertUnchanged(union(filter(QUERY, f), B));
 	}
 
 	/** The rules are applied in all parts and until none matches. */
 	public void testNested() {
+		SearchExpression all = lambda("y", TRUE);
 		assertSimplified(call(lambda("x", A), union(B, C)),
-			call(lambda("x", ifElse(not(not(TRUE)), union(A, EMPTY), B)), union(union(EMPTY, B), filter(C, lambda("y", TRUE)))));
-		assertSimplified(union(filter(A, B), union(filter(A, C), filter(B, C))),
-			union(filter(A, B), filter(union(A, union(B, EMPTY)), C)));
+			call(lambda("x", ifElse(not(not(TRUE)), A, B)), union(union(EMPTY, B), filter(C, all))));
+		assertSimplified(union(filter(A, B), union(filter(A, C), filter(QUERY, C))),
+			union(filter(A, B), filter(union(A, union(QUERY, EMPTY)), C)));
 	}
 
 	/** Variables stay bound, although a function is used more than once. */
 	public void testVariablesStayBound() {
 		Lambda expr = (Lambda) DefResolver.resolve(
-			lambda("s", filter(union(var("s"), singleton(var("s"))), lambda("x", isEqual(var("x"), var("s"))))));
+			lambda("s", filter(union(QUERY, singleton(var("s"))), lambda("x", isEqual(var("x"), var("s"))))));
 
 		Lambda result = (Lambda) Transformations.simplify(expr);
 
 		assertSame(expr.key(), result.key());
 		assertFalse(DefResolver.usesOuterVariables(result));
-		Union union = (Union) result.body();
-		assertSame(expr.key(), ((Var) ((Filter) union.left()).base()).key());
+		Union union = (Union) ((Filter) result.body()).base();
+		assertSame(expr.key(), ((Var) ((Singleton) ((Filter) union.right()).base()).argument()).key());
 		assertSame(((Filter) union.left()).function(), ((Filter) union.right()).function());
+	}
+
+	private static TLClass type() {
+		TLModule module = TLModelUtil.addModule(new TLModelImpl(), "m");
+		return TLModelUtil.addClass(module, "T");
 	}
 
 	private static void assertSimplified(SearchExpression expected, SearchExpression expr) {
 		String before = expr.toString();
-		assertEquals(expected.toString(), Transformations.simplify(expr).toString());
+		SearchExpression result = Transformations.simplify(expr);
+		assertEquals(expected.toString(), result.toString());
+		if (expected instanceof Literal) {
+			// The text does not tell an empty list from an empty set.
+			assertEquals(expected, result);
+		}
 		assertEquals("The given expression does not change.", before, expr.toString());
 	}
 

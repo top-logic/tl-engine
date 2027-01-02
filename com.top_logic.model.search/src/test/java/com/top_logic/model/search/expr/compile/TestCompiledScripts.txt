@@ -1,11 +1,11 @@
-# Rule emptyUnion1
+# Rule emptyUnion1 does not apply to an operand that may be no set
 l -> union($l, $l.filter(x -> false))
-  => (l -> $l)
+  => (l -> union($l, none()))
   secured: 0 of 0
 
-# Rule emptyUnion2
+# Rule emptyUnion2 does not apply to an operand that may be no set
 l -> union($l.filter(x -> false), $l)
-  => (l -> $l)
+  => (l -> union(none(), $l))
   secured: 0 of 0
 
 # Rule emptyIntersection1
@@ -18,9 +18,9 @@ l -> intersection($l.filter(x -> false), $l)
   => (l -> none())
   secured: 0 of 0
 
-# Rule trueFilter
+# Rule trueFilter does not apply to a base that may be no list
 l -> $l.filter(x -> true)
-  => (l -> $l)
+  => (l -> filter($l, (x -> true)))
   secured: 0 of 0
 
 # Rule falseFilter
@@ -31,6 +31,16 @@ l -> $l.filter(x -> false)
 # Rule emptyFilter
 l -> $l.filter(x -> false).filter(x -> $x == 1)
   => (l -> none())
+  secured: 0 of 0
+
+# A union with an empty collection is replaced by its operand, where the kind of collection does not matter
+l -> union(union($l, $l.filter(x -> false)), [1])
+  => (l -> union($l, [1.0]))
+  secured: 0 of 0
+
+# A filter that accepts everything is dropped, where the kind of collection does not matter
+l -> $l.filter(x -> true).filter(x -> $x == 1)
+  => (l -> filter($l, (x -> isEqual($x, 1.0))))
   secured: 0 of 0
 
 # Rule trueIfElse: the condition becomes constant by other rules
@@ -128,19 +138,19 @@ a -> b -> c -> ($a && $b) || $c
   => (a -> (b -> (c -> or(and($a, $b), $c))))
   secured: 0 of 0
 
-# Rule pulloutUnionFromFilter
+# Rule pulloutUnionFromFilter does not apply to a union without a query
 a -> b -> union($a, $b).filter(x -> $x == 1)
-  => (a -> (b -> union(filter($a, (x -> isEqual($x, 1.0))), filter($b, (x -> isEqual($x, 1.0))))))
+  => (a -> (b -> filter(union($a, $b), (x -> isEqual($x, 1.0)))))
   secured: 0 of 0
 
-# Rule pulloutUnionFromFilter with a function that is no lambda
+# Rule pulloutUnionFromFilter does not apply to a union without a query, with a function that is no lambda
 a -> b -> f -> union($a, $b).filter($f)
-  => (a -> (b -> (f -> union(filter($a, $f), filter($b, $f)))))
+  => (a -> (b -> (f -> filter(union($a, $b), $f))))
   secured: 0 of 0
 
 # Rule pulloutUnionFromFilter with an outer variable of the same name
 x -> union($x, all(`TestTransformUtil:A`)).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')
-  => (x -> union(filter($x, (x -> isEqual($x.name, "foo"))), query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A))))
+  => (x -> filter(union(filter($x, (x -> isEqual($x.name, "foo"))), query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A))), (x -> true)))
   secured: 4 of 4
 
 # Rule booleanIfElse with a constant branch
@@ -302,9 +312,24 @@ all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> all(`TestSearchExpre
   => query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> size(query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (y -> isEqual($y.int, $x.int)), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (y -> isEqual($y.int, $x.int))))) > 1.0), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (x -> size(query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (y -> isEqual($y.int, $x.int)), unrestricted: query(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})) : TestSearchExpression:WithDatabaseColumns, filter: (y -> isEqual($y.int, $x.int))))) > 1.0)))
   secured: 14 of 14
 
+# The instances of a type with several tables as list
+all(`TestAccessScope:Record`)
+  => filter(union(query(filter(all(GenericObject), in(reference(context(), GenericObject.tType:name), {TestAccessScope:PaperRecord})) : TestAccessScope:Record), query(filter(all(TLScopeItem), in(reference(context(), TLScopeItem.tType:name), {TestAccessScope:FileRecord})) : TestAccessScope:Record)), (x -> true))
+  secured: 2 of 2
+
+# Filter of a type with several tables
+all(`TestAccessScope:Record`).filter(x -> $x.get(`TestAccessScope:Record#name`) == 'foo')
+  => filter(union(filter(query(filter(all(GenericObject), in(reference(context(), GenericObject.tType:name), {TestAccessScope:PaperRecord})) : TestAccessScope:Record), (x -> isEqual($x.name, "foo"))), query(filter(filter(all(TLScopeItem), in(reference(context(), TLScopeItem.tType:name), {TestAccessScope:FileRecord})), (attribute(context(), TLScopeItem.name) eqtext 'foo')) : TestAccessScope:Record, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(TLScopeItem), in(reference(context(), TLScopeItem.tType:name), {TestAccessScope:FileRecord})), (attribute(context(), TLScopeItem.name) eqtext 'foo')) : TestAccessScope:Record))), (x -> true))
+  secured: 5 of 5
+
+# Union of a filtered type with an empty collection
+union(none(), all(`TestTransformUtil:A`)).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')
+  => query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A))
+  secured: 3 of 3
+
 # Filter of a union of types
 union(all(`TestTransformUtil:A`), all(`TestTransformUtil:B`)).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')
-  => union(query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A)), query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:B})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:B, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:B})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:B)))
+  => filter(union(query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:A})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:A)), query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:B})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:B, filter: (x -> isEqual($x.name, "foo")), unrestricted: query(filter(filter(all(StructuredElement), in(reference(context(), StructuredElement.tType:name), {TestTransformUtil:B})), (attribute(context(), StructuredElement.name) eqtext 'foo')) : TestTransformUtil:B))), (x -> true))
   secured: 6 of 6
 
 # Filter of an interface
@@ -356,7 +381,7 @@ x -> !(!($x.set(`TestSearchExpression:B#name`, 'foo') || true))
 
 # Change of an attribute: constants are computed
 x -> { $x.set(`TestSearchExpression:B#value`, 1 + 2); union($x, none()) }
-  => (x -> {$x.update(`TestSearchExpression:B#value`, 3.0); $x; })
+  => (x -> {$x.update(`TestSearchExpression:B#value`, 3.0); union($x, none()); })
   secured: 1 of 1
 
 # Change of an attribute: a filter is evaluated in the database

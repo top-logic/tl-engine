@@ -25,11 +25,11 @@ import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.TableInstances;
-import com.top_logic.model.search.expr.SearchExpressions;
+import com.top_logic.model.search.expr.interpreter.CollectionValues;
 
 /**
  * Transformation replacing {@link All} expressions by unions of {@link KBQuery} expressions directly
- * accessing corresponding tables.
+ * accessing corresponding tables. The result is a list, as that of {@link All}.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -72,7 +72,7 @@ public class CreateTableAccess {
 		if (type.getModelKind() == ModelKind.CLASS) {
 			TLClass classType = (TLClass) type;
 			Map<String, Set<TLClass>> typesByTableName = AttributeOperations.typesByTableName(classType);
-			SearchExpression result = SearchExpressions.literalEmptySet();
+			SearchExpression result = null;
 			for (Entry<String, Set<TLClass>> tableEntry : typesByTableName.entrySet()) {
 				String tableName = tableEntry.getKey();
 				Set<TLClass> types = tableEntry.getValue();
@@ -80,14 +80,15 @@ public class CreateTableAccess {
 				try {
 					MOClass tableType = (MOClass) _typeContext.getType(tableName);
 					TableInstances instances = new TableInstances(classType, tableType, types);
-					result = union(result,
+					SearchExpression query =
 						SearchExpressionFactory.query(instances, instances.query(), Collections.emptyList(),
-							Collections.emptyList(), Collections.emptyList(), null, expr.usesSecurity()));
+							Collections.emptyList(), Collections.emptyList(), null, expr.usesSecurity());
+					result = result == null ? query : union(result, query);
 				} catch (UnknownTypeException ex) {
 					throw new IllegalArgumentException("Reference to undefined table type '" + tableName + "'.", ex);
 				}
 			}
-			return result;
+			return result == null ? literal(Collections.emptyList()) : CollectionValues.asList(result);
 		} else {
 			return expr;
 		}

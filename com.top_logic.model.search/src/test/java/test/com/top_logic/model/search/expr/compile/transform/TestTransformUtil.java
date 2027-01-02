@@ -30,7 +30,7 @@ public class TestTransformUtil extends AbstractSearchExpressionTest {
 		SearchExpression transformed = Transformations.simplify(expr);
 
 		SearchExpression expected = search(
-			"union(all(`TestTransformUtil:A`).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo'), all(`TestTransformUtil:B`).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo'))");
+			"union(all(`TestTransformUtil:A`).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo'), all(`TestTransformUtil:B`).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')).filter(x -> true)");
 
 		assertEquals(expected.toString(), transformed.toString());
 	}

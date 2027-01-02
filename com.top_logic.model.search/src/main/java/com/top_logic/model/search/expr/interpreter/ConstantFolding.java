@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +47,7 @@ import com.top_logic.model.search.expr.Singleton;
 import com.top_logic.model.search.expr.Size;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Var;
+import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
@@ -254,6 +255,8 @@ public class ConstantFolding {
 				boolean literalRight = literalBoolean(rightResult);
 				if (literalRight) {
 					return toBoolean(leftResult);
+				} else if (HasSideEffects.test(leftResult)) {
+					return expr;
 				} else {
 					return literal(Boolean.valueOf(literalRight));
 				}
@@ -286,16 +289,27 @@ public class ConstantFolding {
 			SearchExpression functionResult = expr.function();
 			if (isLiteral(functionResult)) {
 				if (literalBoolean(functionResult)) {
-					// Drop filter.
-					return baseResult;
-				} else {
+					// The result is a list, also if the base is none.
+					return isLiteral(baseResult)
+						? literal(Collections.unmodifiableList(new ArrayList<>(literalCollection(baseResult))))
+						: CollectionValues.isList(baseResult) ? baseResult : expr;
+				} else if (!HasSideEffects.test(baseResult)) {
 					// Drop base.
-					return literal(Collections.emptySet());
+					return literal(Collections.emptyList());
 				}
 			} else if (isLiteral(baseResult)) {
-				if (isEmptyCollection(baseResult)) {
+				if (isEmptyCollection(baseResult) && !HasSideEffects.test(functionResult)) {
 					// Drop filter.
-					return baseResult;
+					return literal(Collections.emptyList());
+				}
+			} else if (baseResult instanceof Union(var left, var right)) {
+				// The kind of collection and its duplicates do not matter here, so that an access to the
+				// instances of a type is filtered directly.
+				if (CollectionValues.isEmptyCollection(left) && CollectionValues.isDistinct(right)) {
+					return filter(right, functionResult);
+				}
+				if (CollectionValues.isEmptyCollection(right) && CollectionValues.isDistinct(left)) {
+					return filter(left, functionResult);
 				}
 			}
 
@@ -305,19 +319,18 @@ public class ConstantFolding {
 		private static SearchExpression foldUnion(Union expr) {
 			SearchExpression leftResult = expr.left();
 			SearchExpression rightResult = expr.right();
-			if (isLiteral(leftResult)) {
-				if (isEmptyCollection(leftResult)) {
-					return rightResult;
-				} else if (isLiteral(rightResult)) {
-					Set<Object> union = new HashSet<>();
-					union.addAll(literalCollection(leftResult));
-					union.addAll(literalCollection(rightResult));
-					return literal(union);
-				}
-			} else if (isLiteral(rightResult)) {
-				if (isEmptyCollection(rightResult)) {
-					return leftResult;
-				}
+			if (isLiteral(leftResult) && isLiteral(rightResult)) {
+				// The elements stay in the order of the operands.
+				Set<Object> union = new LinkedHashSet<>(literalCollection(leftResult));
+				union.addAll(literalCollection(rightResult));
+				return literal(union);
+			}
+			// The union is a set, also if the only operand with elements is none.
+			if (isLiteral(leftResult) && isEmptyCollection(leftResult) && CollectionValues.isSet(rightResult)) {
+				return rightResult;
+			}
+			if (isLiteral(rightResult) && isEmptyCollection(rightResult) && CollectionValues.isSet(leftResult)) {
+				return leftResult;
 			}
 
 			return expr;
@@ -336,7 +349,7 @@ public class ConstantFolding {
 			if (isLiteral(listResult)) {
 				return literal(expr.compute(literalValue(listResult)));
 			}
-			if (listResult instanceof ListExpr) {
+			if (listResult instanceof ListExpr && !HasSideEffects.test(listResult)) {
 				return literal(SearchExpression.toNumber(((ListExpr) listResult).elements().size()));
 			}
 			return expr;

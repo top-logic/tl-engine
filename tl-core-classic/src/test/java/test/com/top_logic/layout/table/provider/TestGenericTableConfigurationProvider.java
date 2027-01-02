@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -250,6 +251,42 @@ public class TestGenericTableConfigurationProvider extends BasicTestCase {
 
 		configureTable(types(type2, type1));
 		assertVisibleColumns(columns(MAIN_PROPERTY_1));
+	}
+
+	/** Objects of each type are displayed with their own columns. */
+	public void testTwoClassesWithoutCommonMainProperty() {
+		TLClass type1 = createClass(TL_CLASS_1);
+		createProperty(type1, MAIN_PROPERTY_1);
+		createProperty(type1, MAIN_PROPERTY_2);
+		setMainProperties(type1, MAIN_PROPERTY_1, MAIN_PROPERTY_2);
+
+		TLClass type2 = createClass(TL_CLASS_2);
+		createProperty(type2, MAIN_PROPERTY_3);
+		createProperty(type2, NON_MAIN_PROPERTY_1);
+		setMainProperties(type2, MAIN_PROPERTY_3);
+
+		configureTable(types(type1, type2));
+		assertVisibleColumns(columns(MAIN_PROPERTY_1, MAIN_PROPERTY_2, MAIN_PROPERTY_3));
+	}
+
+	/** Only types with common main properties are restricted to them, whatever the order of the types is. */
+	public void testSeveralClassesWithPartlyCommonMainProperties() {
+		TLClass type1 = createClass(TL_CLASS_1);
+		TLClass type2 = createClass(TL_CLASS_2);
+		TLClass type3 = createClass("tlClass3");
+		TLClass empty = createClass("tlClass4");
+		createProperty(type1, MAIN_PROPERTY_1);
+		createProperty(type1, NON_MAIN_PROPERTY_1);
+		createProperty(type2, MAIN_PROPERTY_2);
+		createProperty(type3, MAIN_PROPERTY_1);
+		createProperty(type3, NON_MAIN_PROPERTY_3);
+
+		for (List<TLClass> order : List.of(List.of(type1, type2, type3, empty), List.of(empty, type3, type2, type1),
+			List.of(type2, type1, empty, type3))) {
+			_tableConfig = newTableConfig();
+			configureTable(new LinkedHashSet<>(order));
+			assertVisibleColumns(columns(MAIN_PROPERTY_1, MAIN_PROPERTY_2));
+		}
 	}
 
 	public void testShowVisibleDefaultColumn() throws Exception {

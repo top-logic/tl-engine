@@ -13,6 +13,7 @@ import static java.util.stream.Collectors.*;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -262,35 +263,79 @@ public class TableConfigModelInfoImpl extends ColumnInfoFactory implements Table
 		/**
 		 * Calculate the "common main columns".
 		 * 
+		 * <p>
+		 * These are the main columns all types have in common. Types that have none in common are split into
+		 * groups of types with common main columns, and the result contains those of each group. Therefore,
+		 * an object of each of the types has at least one visible column, as long as its type has
+		 * properties.
+		 * </p>
+		 * 
 		 * @return Never null. The order is the order in which they should be displayed, initially.
 		 */
 		public LinkedHashSet<String> calcMainColumns() {
 			Map<TLClass, List<String>> mainColumnsByType = calcMainColumnsByType();
 
-			LinkedHashSet<String> result = linkedSet();
-			for (TLClass tlClass : _contentTypes) {
-				if (result.isEmpty()) {
-					result.addAll(mainColumnsByType.get(tlClass));
-				} else {
-					result.retainAll(mainColumnsByType.get(tlClass));
+			List<ColumnGroup> groups = list();
+			for (TLClass type : contentTypesOrdered()) {
+				List<String> mainColumns = mainColumnsByType.get(type);
+				if (!mainColumns.isEmpty()) {
+					addToGroup(groups, type, mainColumns);
 				}
 			}
-			checkStableMainColumnsOrder(mainColumnsByType, result);
 
+			LinkedHashSet<String> result = linkedSet();
+			for (ColumnGroup group : groups) {
+				checkStableMainColumnsOrder(mainColumnsByType, group.commonColumns(), group.types());
+				result.addAll(group.commonColumns());
+			}
+			return result;
+		}
+
+		/**
+		 * Types with common main columns.
+		 */
+		private record ColumnGroup(List<TLClass> types, LinkedHashSet<String> commonColumns) {
+			// Pure data.
+		}
+
+		/**
+		 * Adds the given type to the first group that has main columns in common with it.
+		 */
+		private static void addToGroup(List<ColumnGroup> groups, TLClass type, List<String> mainColumns) {
+			for (ColumnGroup group : groups) {
+				if (!disjoint(group.commonColumns(), mainColumns)) {
+					group.types().add(type);
+					group.commonColumns().retainAll(mainColumns);
+					return;
+				}
+			}
+			groups.add(new ColumnGroup(list(type), new LinkedHashSet<>(mainColumns)));
+		}
+
+		/**
+		 * The content types in a stable order: by module and name, those without a module (e.g. a type
+		 * created for the values in a search result) last.
+		 */
+		private List<TLClass> contentTypesOrdered() {
+			List<TLClass> result = new ArrayList<>(_contentTypes);
+			result.sort(Comparator
+				.comparing((TLClass type) -> type.getModule() == null ? null : type.getModule().getName(),
+					Comparator.nullsLast(Comparator.naturalOrder()))
+				.thenComparing(TLClass::getName));
 			return result;
 		}
 
 		private void checkStableMainColumnsOrder(Map<TLClass, List<String>> mainColumnsByType,
-				LinkedHashSet<String> commonMainColumns) {
+				LinkedHashSet<String> commonMainColumns, List<TLClass> types) {
 			if (commonMainColumns.size() < 2) {
 				return;
 			}
-			if (_contentTypes.size() < 2) {
+			if (types.size() < 2) {
 				return;
 			}
-			for (TLClass tlClass : _contentTypes) {
+			for (TLClass tlClass : types) {
 				if (!CollectionUtil.haveCommonElementsSameOrder(commonMainColumns, mainColumnsByType.get(tlClass))) {
-					errorInconsistentMainColumnOrder(commonMainColumns, _contentTypes);
+					errorInconsistentMainColumnOrder(commonMainColumns, types);
 				}
 			}
 		}
@@ -299,8 +344,7 @@ public class TableConfigModelInfoImpl extends ColumnInfoFactory implements Table
 				Collection<? extends TLClass> contentTypes) {
 			String message = "The common main properties of the following types have inconsistent orders."
 				+ " Types: " + qualifiedNames(contentTypes) + ". Common main properties: " + commonMainColumns
-				+ ". Which of these orders is picked is pure luck."
-				+ " That means, each user might see another column order in those tables.";
+				+ ". The order of the first type is used.";
 			logError(message, new RuntimeException(message));
 		}
 	}

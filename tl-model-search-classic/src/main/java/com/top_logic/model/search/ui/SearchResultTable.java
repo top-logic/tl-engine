@@ -20,6 +20,8 @@ import com.top_logic.layout.table.control.TableControl;
 import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.model.ObjectTableModel;
 import com.top_logic.layout.table.model.TableConfiguration;
+import com.top_logic.layout.table.model.TableConfigurationFactory;
+import com.top_logic.layout.table.provider.GenericTableConfigurationProvider;
 import com.top_logic.mig.html.ListModelBuilder;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLClass;
@@ -91,20 +93,36 @@ public class SearchResultTable extends TableComponent {
 	 * or arbitrary values.
 	 * 
 	 * <p>
+	 * Results of several types, e.g. objects and plain values, may be identified by different columns.
+	 * </p>
+	 * 
+	 * <p>
 	 * A width configured for the column, e.g. by an annotation in the model, is kept.
 	 * </p>
 	 */
 	@Override
 	protected void adaptTableConfiguration(TableConfiguration table) {
 		super.adaptTableConfiguration(table);
-		widenMainColumn(table);
+		widenMainColumns(table, getClasses());
 	}
 
-	static void widenMainColumn(TableConfiguration table) {
+	static void widenMainColumns(TableConfiguration table, Set<TLClass> types) {
 		String mainColumn = mainColumn(table);
-		if (mainColumn == null) {
+		if (mainColumn != null) {
+			widen(table, mainColumn);
 			return;
 		}
+		for (TLClass type : types) {
+			String typeColumn = mainColumn(TableConfigurationFactory.build(
+				GenericTableConfigurationProvider.getTableConfigurationProvider(type),
+				GenericTableConfigurationProvider.showDefaultColumns()));
+			if (typeColumn != null) {
+				widen(table, typeColumn);
+			}
+		}
+	}
+
+	private static void widen(TableConfiguration table, String mainColumn) {
 		ColumnConfiguration column = table.getDeclaredColumn(mainColumn);
 		if (column != null && StringServices.isEmpty(column.getDefaultColumnWidth())) {
 			column.setDefaultColumnWidth(MAIN_COLUMN_WIDTH);

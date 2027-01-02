@@ -5,8 +5,10 @@
  */
 package com.top_logic.model.search.ui;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -17,6 +19,8 @@ import test.com.top_logic.model.search.providers.TableFieldRows;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.layout.meta.search.AttributedSearchResultSet;
+import com.top_logic.layout.table.control.TableControl;
+import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableConfigurationFactory;
 import com.top_logic.layout.table.provider.GenericTableConfigurationProvider;
@@ -111,11 +115,52 @@ public class TestSearchUtil extends AbstractSearchExpressionTest {
 		assertColumnWidth("3", "result", null);
 	}
 
-	private void assertColumnWidth(String script, String mainColumn, String otherColumn) throws Exception {
-		TableConfiguration table = TableConfigurationFactory.build(
-			new GenericTableConfigurationProvider(resultOf(script).getTypes()),
+	/** Objects and plain values in the same result are both visible. */
+	public void testObjectsAndValues() throws Exception {
+		assertMixed(columnsOf("list(" + ALL_OTHER + ".firstElement())"), "result",
+			"list(1, 'a', " + ALL_OTHER + ".firstElement())");
+		assertMixed(columnsOf("list(" + ALL_OTHER + ".firstElement())"), "result",
+			"list(" + ALL_OTHER + ".firstElement(), 1)");
+		assertMixed(columnsOf("list(" + ALL_A + ".firstElement(), " + ALL_OTHER + ".firstElement())"), "result",
+			"list(" + ALL_A + ".firstElement(), 1, " + ALL_OTHER + ".firstElement())");
+		assertMixed(columnsOf("list(" + ALL_OTHER + ".firstElement())"), "results",
+			"list(" + ALL_OTHER + ".firstElement(), list(1, 2))");
+	}
+
+	private void assertMixed(List<String> objectColumns, String valueColumn, String script) throws Exception {
+		assertTrue(objectColumns.contains("name"));
+		List<String> expected = new ArrayList<>(objectColumns);
+		expected.add(valueColumn);
+		assertEquals(script, expected, columnsOf(script));
+
+		TableConfiguration table = table(script);
+		assertEquals("width:250px;", table.getDeclaredColumn("name").getDefaultColumnWidth());
+		assertEquals("width:250px;", table.getDeclaredColumn(valueColumn).getDefaultColumnWidth());
+	}
+
+	/** The columns that are visible by default, without the one for the selection. */
+	private List<String> columnsOf(String script) throws Exception {
+		return table(script).getElementaryColumns().stream()
+			.filter(ColumnConfiguration::isVisible)
+			.map(ColumnConfiguration::getName)
+			.filter(column -> !TableControl.SELECT_COLUMN_NAME.equals(column))
+			.toList();
+	}
+
+	private TableConfiguration table(String script) throws Exception {
+		Set<TLClass> types = resultTypes(script);
+		TableConfiguration table = TableConfigurationFactory.build(new GenericTableConfigurationProvider(types),
 			GenericTableConfigurationProvider.showDefaultColumns());
-		SearchResultTable.widenMainColumn(table);
+		SearchResultTable.widenMainColumns(table, types);
+		return table;
+	}
+
+	private Set<TLClass> resultTypes(String script) throws Exception {
+		return new HashSet<>(resultOf(script).getTypes());
+	}
+
+	private void assertColumnWidth(String script, String mainColumn, String otherColumn) throws Exception {
+		TableConfiguration table = table(script);
 
 		assertEquals("width:250px;", table.getDeclaredColumn(mainColumn).getDefaultColumnWidth());
 		if (otherColumn != null) {
@@ -123,7 +168,7 @@ public class TestSearchUtil extends AbstractSearchExpressionTest {
 		}
 
 		table.getDeclaredColumn(mainColumn).setDefaultColumnWidth("80px");
-		SearchResultTable.widenMainColumn(table);
+		SearchResultTable.widenMainColumns(table, resultTypes(script));
 		assertEquals("A configured width is kept.", "width:80px;",
 			table.getDeclaredColumn(mainColumn).getDefaultColumnWidth());
 	}

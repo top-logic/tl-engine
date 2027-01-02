@@ -111,18 +111,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.GeneratorFactory">
-			<instance>
-				<generators>
-					<generator name="Siblings">
-						<options-by-expression
-							function="x -> $x.get(`tl.element:StructuredElement#parent`).get(`tl.element:StructuredElementContainer#children`).filter(s -> $s != $x)"
-						/>
-					</generator>
-				</generators>				
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.base.services.InitialGroupManager">
 			<instance>
 				<groups>

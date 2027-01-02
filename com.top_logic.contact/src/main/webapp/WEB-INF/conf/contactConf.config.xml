@@ -75,31 +75,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.GeneratorFactory">
-			<instance>
-				<dependencies>
-					<!-- Instantiation of com.top_logic.contact.filter.CachedPersonContactGenerator needs KnowledgeBase -->
-					<dependency
-						key="com.top_logic.knowledge.service.PersistencyLayer$Module"
-						value="true" />
-				</dependencies>
-				<generators>
-					<generator 
-						name="Supplier" 
-						impl="com.top_logic.contact.filter.CachedSupplierGenerator" />
-					<generator 
-						name="Client" 
-						impl="com.top_logic.contact.filter.CachedClientGenerator" />
-					<generator 
-						name="PersonContact" 
-						impl="com.top_logic.contact.filter.CachedPersonContactGenerator" />
-					<generator 
-						name="AnyPersonContact" 
-						impl="com.top_logic.contact.filter.CachedPersonContactGenerator" />
-				</generators>				
-			</instance>
-		</config>
-		
 	
 
 		<config service-class="com.top_logic.util.model.ModelService">

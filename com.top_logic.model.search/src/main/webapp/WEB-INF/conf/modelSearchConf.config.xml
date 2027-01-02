@@ -14,21 +14,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.GeneratorFactory">
-			<instance>
-				<dependencies>
-					<!-- OptionsByExpression can contain references to TLModelParts. -->
-					<!-- The correct dependency would be the ModelService. But it already depends on the GeneratorFactory, -->
-					<!-- which would be a cyclic dependency. As a workaround, the PersistencyLayer is used instead. -->
-					<!-- This should be good enough: It rarely happens that the ModelService is restarted, -->
-					<!-- but the PersistencyLayer is not. And when that happens, it is in tests. -->
-					<!-- And the only bad thing that happens is that an unnecessary KnowledgeBase is kept -->
-					<!-- in memory until the PersistencyLayer is shut down the next time. -->
-					<dependency key="com.top_logic.knowledge.service.PersistencyLayer" value="true" />
-				</dependencies>
-			</instance>
-		</config>
-
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
 			<instance>
 				<modules>

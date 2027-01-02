@@ -198,24 +198,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.GeneratorFactory">
-			<instance class="com.top_logic.element.meta.kbbased.filtergen.GeneratorFactory">
-				<generator-spis>
-					<generator-spi 
-						name="classification" 
-						impl="com.top_logic.element.meta.kbbased.filtergen.ClassificationGeneratorSpi" />
-				</generator-spis>				
-				<generators>
-					<generator 
-						name="empty" 
-						impl="com.top_logic.element.meta.kbbased.filtergen.EmptyGenerator" />
-					<generator 
-						name="supportedLocales" 
-						impl="com.top_logic.element.meta.kbbased.filtergen.SupportedLocalesGenerator" />
-				</generators>				
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.element.meta.MetaElementFactory">
 			<instance class="com.top_logic.element.meta.kbbased.KBBasedSEMetaElementFactory">
 			</instance>

@@ -241,7 +241,7 @@ x -> {
 						>
 							<annotations>
 								<options>
-									<options-by-expression function="x -> all(`DemoPlain:DemoPlain.All`).filter(o -> $o.get(`DemoTypes:DemoTypes.C.All#isAssignable`))"/>
+									<options-by-expression function="x -> all(`DemoPlain:DemoPlain.A`).filter(o -> $o.get(`DemoPlain:DemoPlain.A#boolean`))"/>
 								</options>
 							</annotations>
 						</reference>

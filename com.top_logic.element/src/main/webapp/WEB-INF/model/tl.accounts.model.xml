@@ -527,7 +527,7 @@
 							<provider class="com.top_logic.model.provider.DefaultLocaleDefault"/>
 						</default-value>
 						<options>
-							<config-reference name="supportedLocales"/>
+							<generator class="com.top_logic.element.meta.kbbased.filtergen.SupportedLocalesGenerator"/>
 						</options>
 					</annotations>
 				</property>

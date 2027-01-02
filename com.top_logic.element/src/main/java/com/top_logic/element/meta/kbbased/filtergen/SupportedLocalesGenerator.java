@@ -6,18 +6,21 @@
 package com.top_logic.element.meta.kbbased.filtergen;
 
 import java.util.List;
-import java.util.Locale;
 
+import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.meta.form.EditContext;
 
 /**
- * {@link ListGeneratorAdaptor} delivering the supported {@link Locale}s of the application.
+ * {@link Generator} offering the languages that the application supports.
  * 
  * @see ResourcesModule#getSupportedLocales()
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
+@InApp
+@Label("Supported languages")
 public class SupportedLocalesGenerator extends ListGeneratorAdaptor {
 
 	@Override

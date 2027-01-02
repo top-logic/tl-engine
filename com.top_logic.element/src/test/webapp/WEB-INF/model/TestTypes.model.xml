@@ -119,7 +119,7 @@
 						>
 							<annotations>
 								<options>
-									<config-reference name="empty"/>
+									<generator class="com.top_logic.element.meta.kbbased.filtergen.EmptyGenerator"/>
 								</options>
 							</annotations>
 						</reference>
@@ -232,7 +232,7 @@
 						>
 							<annotations>
 								<options>
-									<config-reference name="empty"/>
+									<generator class="com.top_logic.element.meta.kbbased.filtergen.EmptyGenerator"/>
 								</options>
 							</annotations>
 						</reference>

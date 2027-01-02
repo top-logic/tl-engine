@@ -8,6 +8,11 @@
 	removed class com.top_logic.element.comment.wrap.Comment and regular processors read the
 	baseline with typed configuration.
 
+	A database of an old version gets the module only from a processor of this update
+	(tl-element:Ticket_25881_Removed_legacy_types), which runs after all pre-processors. Therefore,
+	the processors delete the module, too. Otherwise, the model upgrade would start with a class
+	whose table does not exist.
+
 	Attributes of other modules whose type is tl.comments:Comment are not removed here. An
 	application declaring such an attribute removes it from its model and deletes it with a
 	migration of its own (delete-reference / delete-property) that depends on this version.
@@ -37,4 +42,7 @@
 		<!-- Removes tl.comments:Comment with its attribute content and the model baseline entry. -->
 		<delete-module name="tl.comments"/>
 	</pre-processors>
+	<processors>
+		<delete-module name="tl.comments"/>
+	</processors>
 </migration>

@@ -81,34 +81,6 @@
             </instance>
         </config>
 
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory">
-			<instance class="com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory">
-				<locators>
-					<locator key="parent" value="com.top_logic.element.meta.expr.internal.Parent" />
-					<locator key="children" value="com.top_logic.element.meta.expr.internal.Children" />
-					<locator key="root" value="com.top_logic.element.meta.expr.internal.Root" />
-					<locator key="context" value="com.top_logic.element.meta.expr.internal.StructureContext" />
-					<locator key="self" value="com.top_logic.element.meta.expr.internal.Self" />
-					<locator key="asData" value="com.top_logic.element.meta.expr.internal.AsData" />
-					<locator key="asObject" value="com.top_logic.element.meta.expr.internal.AsObject" />
-					<locator key="asCollection" value="com.top_logic.element.meta.expr.internal.AsCollection" />
-					<locator key="singleton" value="com.top_logic.element.meta.expr.internal.Singleton" />
-					<locator key="null" value="com.top_logic.element.meta.expr.internal.Null" />
-					<locator key="empty" value="com.top_logic.element.meta.expr.internal.Empty" />
-					
-					<!-- Deprecated legacy locators -->
-					<!-- ========================== -->
-					<locator key="Path" value="com.top_logic.element.meta.kbbased.filtergen.PathAttributeValueLocator" />
-					<locator key="PathInverted" value="com.top_logic.element.meta.kbbased.filtergen.PathAttributeValueLocatorInvertable" />
-					<locator key="DOPath" value="com.top_logic.element.meta.kbbased.filtergen.DOPathAttributeValueLocator" />
-					<locator key="MetaAttribute" value="com.top_logic.element.meta.kbbased.filtergen.MetaAttributeValueLocator" />
-					<locator key="SingleValueReverseMetaAttribute" value="com.top_logic.element.meta.kbbased.filtergen.SingleValueReverseMetaAttributeLocator" />
-					<locator key="ReverseMetaAttribute" value="com.top_logic.element.meta.kbbased.filtergen.ReverseMetaAttributeLocator" />
-					<locator key="StructuredElement" value="com.top_logic.element.meta.kbbased.filtergen.StructuredElementLocator" />
-				</locators>
-			</instance>
-		</config>	
-	
 		<config service-class="com.top_logic.base.locking.LockService">
 			<instance>
 				<model type="tl.element:StructuredElement">
@@ -147,9 +119,6 @@
 	
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
 			<instance>
-				<dependencies>
-					<dependency key="com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory" value="true" />
-				</dependencies>
 				<modules>
 					<module name="tl-element" />
 				</modules>

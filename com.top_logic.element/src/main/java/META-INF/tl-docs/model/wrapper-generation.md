@@ -176,7 +176,7 @@ follows:
 | Method | Result |
 |--------|--------|
 | `tHandle()` | The handle of the persistent counterpart (the edited object, or the object created from an `ObjectCreation`); an `UnsupportedOperationException` for an object without one, as for every transient `TLObject`. |
-| `tCreator()`, `tCreationDate()`, `tLastModifier()`, `tLastModificationDate()`, `tLastModificationTime()` | The creation and last modification of the persistent counterpart; `null` (`0` for a time stamp) for a new object, which has not been stored yet. A derived attribute computed from them (e.g. `<method-call method="com.top_logic.model.TLObject#tCreator()"/>`) is empty in a create form. |
+| `tCreator()`, `tCreationDate()`, `tLastModifier()`, `tLastModificationDate()`, `tLastModificationTime()` | The creation and last modification of the persistent counterpart; `null` (`0` for a time stamp) for a new object, which has not been stored yet. A derived attribute computed from them (e.g. `` <query expr="x -> $x.createRevision().get(`tl.core:Revision#author`)"/> ``) is empty in a create form. |
 | `getName()` | Read the buffered name. |
 
 A transient object answers the single-valued backwards reference `parent` with the object that

@@ -86,11 +86,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.bpe.execution.model.impl.ProcessExecutionImpl#calculateUserRelevantTokens()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.bpe.execution.model.storage.ProcessExecutionUserRelevantTokensStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>
@@ -101,11 +97,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.bpe.execution.model.impl.ProcessExecutionImpl#calculateDurationInMinutes()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.bpe.execution.model.storage.ProcessExecutionDurationStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -118,11 +110,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.bpe.execution.model.impl.ProcessExecutionImpl#calculateCreatedBy()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.bpe.execution.model.storage.ProcessExecutionCreatedByStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>
@@ -135,11 +123,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.bpe.execution.model.impl.ProcessExecutionImpl#calculateCreatedByContact()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.bpe.execution.model.storage.ProcessExecutionCreatedByContactStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>
@@ -264,11 +248,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.bpe.execution.model.impl.TokenImpl#tCreationDate()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.element.meta.kbbased.storage.CreationDateStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -279,11 +259,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.bpe.execution.model.impl.TokenImpl#calculateUserRelevant()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.bpe.execution.model.storage.TokenUserRelevantStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -294,11 +270,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.bpe.execution.model.impl.TokenImpl#calculateActive()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.bpe.execution.model.storage.TokenActiveStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -309,11 +281,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.bpe.execution.model.impl.TokenImpl#calculateDurationInMinutes()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.bpe.execution.model.storage.TokenDurationStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</property>

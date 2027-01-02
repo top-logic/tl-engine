@@ -23,7 +23,6 @@ import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.form.overlay.ObservableOverlays;
 import com.top_logic.element.meta.form.overlay.ObservableOverlays.Handle;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
-import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocator;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
@@ -38,7 +37,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * {@link AttributeValueLocator} that can be configured using search expressions.
+ * Storage of a computed attribute whose value is calculated with a TL-Script.
  * 
  * @see Config#getExpr()
  *
@@ -80,8 +79,7 @@ public class AttributeByExpression<C extends AttributeByExpression.Config<?>> ex
 		// the value is controlled by the read grant on the computed attribute itself. Applied to the
 		// executor of the value expression, which would otherwise withhold the inputs and the result
 		// the reader must not discover, and to the tracing analyzer that evaluates the same
-		// computation. (The locator variant does the same in AttributeValueLocatorByExpression; a
-		// macro keeps security.)
+		// computation. (A macro keeps security.)
 		getExecutor().disableSecurity();
 
 		_analyzer = ScriptTracer.compile(attribute.getModel(), getConfig().getExpr());

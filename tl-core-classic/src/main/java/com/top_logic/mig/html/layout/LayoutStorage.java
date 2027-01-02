@@ -53,6 +53,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 import com.top_logic.basic.util.Computation;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.util.StopWatch;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
@@ -90,6 +91,8 @@ import com.top_logic.util.error.TopLogicException;
 	CommandGroupRegistry.Module.class,
 	DynamicComponentService.Module.class,
 	FileSystemCache.Module.class,
+	// Literal texts in the arguments of a layout template are written in all supported languages.
+	ResourcesModule.Module.class,
 })
 @Label("Layout storage")
 @ServiceCategory.Of(UICategory.class)
@@ -244,6 +247,21 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 		 * </p>
 		 */
 		default void beforeStep() {
+			// Nothing to do.
+		}
+
+		/**
+		 * Called by a background run before it loads the layout with the given name. A stop of the
+		 * service waits until this layout is loaded.
+		 * 
+		 * <p>
+		 * May block to halt the run.
+		 * </p>
+		 * 
+		 * @param layoutName
+		 *        The name of the layout that is loaded next.
+		 */
+		default void beforeLayout(String layoutName) {
 			// Nothing to do.
 		}
 
@@ -429,7 +447,7 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 				return;
 			}
 			try {
-				fetchAvailableLayouts(log, layoutNames, theme, run);
+				fetchAvailableLayouts(log, layoutNames, theme, run, hook);
 			} finally {
 				unlock();
 			}
@@ -510,13 +528,13 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 			// was already processed or is not choosable.
 			return;
 		}
-		fetchAvailableLayouts(log, layoutNames, currentTheme, null);
+		fetchAvailableLayouts(log, layoutNames, currentTheme, null, LoadingHook.NONE);
 	}
 
 	private void loadLayoutsForAllThemes(Collection<String> layoutNames, Collection<Theme> themes) {
 		Protocol log = newLog();
 		StopWatch timer = StopWatch.createStartedWatch();
-		themes.forEach(theme -> fetchAvailableLayouts(log, layoutNames, theme, null));
+		themes.forEach(theme -> fetchAvailableLayouts(log, layoutNames, theme, null, LoadingHook.NONE));
 		log.info("Loading layouts for all themes needed " + timer + ".");
 	}
 
@@ -669,9 +687,11 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 	 * @param run
 	 *        The background run this load belongs to. Loading stops, when it is no longer the
 	 *        current one. <code>null</code>, when loading is not done in the background.
+	 * @param hook
+	 *        The {@link LoadingHook} observing the loading.
 	 */
 	private void fetchAvailableLayouts(Protocol log, Collection<String> layoutNames, Theme theme,
-			LoadRun run) {
+			LoadRun run, LoadingHook hook) {
 		BufferingProtocol bufferProtocol = new BufferingProtocol();
 		LayoutResolver resolver = LayoutResolver.newRuntimeResolver(bufferProtocol, theme);
 		ThemeFactory.getInstance().withTheme(theme, new Computation<Void>() {
@@ -684,6 +704,7 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 					if (run != null && !isCurrent(run)) {
 						return null;
 					}
+					hook.beforeLayout(layoutName);
 					try {
 						installLayout(resolver, layoutName);
 						bufferProtocolTmp.checkErrors();

@@ -630,8 +630,8 @@ public class TestConfigControlService extends TestCase {
 	 * to write any value back, and therefore accepts none.
 	 *
 	 * <p>
-	 * The shape of {@code ExpressionEvaluationAlgorithm.Config.LocatorFormat}, which parses a locator
-	 * expression into a configuration whose structure a single expression cannot be recovered from.
+	 * The shape of a format parsing an expression into a configuration, from whose structure a single
+	 * expression cannot be recovered.
 	 * </p>
 	 */
 	public static class ParseOnlyFormat

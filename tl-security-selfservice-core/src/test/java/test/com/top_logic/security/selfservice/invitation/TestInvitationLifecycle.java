@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.security.selfservice.invitation;
 
+import static com.top_logic.element.model.storage.ComputedAttributeChecks.*;
+
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HexFormat;
@@ -107,6 +109,9 @@ public class TestInvitationLifecycle extends BasicTestCase {
 		assertEquals(InvitationState.OPEN_CLASSIFIER, invitation.getState().getName());
 		assertTrue(InvitationModule.isOpen(invitation));
 		assertNotNull(invitation.getCreatedAt());
+		assertComputed(invitation.calculateCreatedAt(), invitation, Invitation.CREATED_AT_ATTR);
+		assertComputed(invitation.calculateCreatedBy(), invitation, Invitation.CREATED_BY_ATTR);
+		assertEquals(2, checkEmptyForOtherImplementation("tl.security.selfservice"));
 		assertNull(invitation.getAccepted());
 		assertNull(invitation.getAccount());
 		assertEquals(MfaRequirement.OPTIONAL, invitation.getMfaRequirement());

@@ -102,11 +102,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.security.selfservice.model.impl.InvitationImpl#calculateCreatedAt()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.security.selfservice.model.storage.InvitationCreatedAtStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -119,11 +115,7 @@
 						<search-range value="false"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.security.selfservice.model.impl.InvitationImpl#calculateCreatedBy()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.security.selfservice.model.storage.InvitationCreatedByStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>

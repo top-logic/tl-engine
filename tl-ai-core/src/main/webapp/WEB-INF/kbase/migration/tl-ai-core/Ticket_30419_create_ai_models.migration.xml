@@ -5,9 +5,12 @@
 	tl.ai.monitor, tl.ai.screenshots) and tl.accounts:Person#aiPreferences (Ticket #30419). Up to now
 	they reached existing databases only through the automatic model upgrade, which an application
 	may prevent; the earlier migrations of this module only change an existing model.
-
+	
 	A database that already has these model elements keeps them: the processors skip what already
 	exists.
+	
+	The computed attributes of ResearchRun and ResearchSource have no value: both classes are deleted
+	by the migration Ticket_30783_remove_research_runs.
 -->
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
@@ -527,11 +530,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.ai.core.execution.model.impl.ResearchRunImpl#computeDocument()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<query expr="x -> null"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -543,11 +542,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.ai.core.execution.model.impl.ResearchRunImpl#computeTokens()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<query expr="x -> null"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -866,11 +861,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.ai.core.execution.model.impl.ResearchSourceImpl#computeDisplayName()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<query expr="x -> null"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>

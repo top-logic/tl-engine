@@ -32,14 +32,7 @@
 								<custom-date pattern="d. MMMMM y"/>
 							</format>
 							<storage-algorithm>
-								<derived-storage>
-									<expression-evaluation>
-										<chain>
-											<config-reference name="parent"/>
-											<get-value attribute="date2"/>
-										</chain>
-									</expression-evaluation>
-								</derived-storage>
+								<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#date2`)"/>
 							</storage-algorithm>
 						</annotations>
 					</annotations>

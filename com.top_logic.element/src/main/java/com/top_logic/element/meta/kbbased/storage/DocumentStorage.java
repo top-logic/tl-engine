@@ -42,22 +42,7 @@ public final class DocumentStorage<C extends DocumentStorage.Config> extends Sin
 	 */
 	@TagName("document-storage")
 	public interface Config extends SingletonLinkStorage.Config<DocumentStorage<?>> {
-
-		/** @see #getFolderLocator() */
-		String FOLDER_PATH_PROPERTY = "folder-path";
-
-		/**
-		 * Algorithm to find the {@link WebFolder} for document storage.
-		 * 
-		 * @deprecated Use {@link TLFolderLocation} annotation instead of customizing the storage
-		 *             implementation.
-		 */
-		@Name(FOLDER_PATH_PROPERTY)
-		// Note: There is a format for AttributeValueLocator. Therefore, it cannot be replaced with
-		// a configuration.
-		@Deprecated
-		AttributeValueLocator getFolderLocator();
-
+		// Pure marker interface.
 	}
 
 	/**
@@ -109,7 +94,7 @@ public final class DocumentStorage<C extends DocumentStorage.Config> extends Sin
 		if (annotation != null) {
 			locator = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(annotation.getValue());
 		} else {
-			locator = ((Config) getConfig()).getFolderLocator();
+			locator = null;
 		}
 
 		_folderLocator = nonNull(locator);
@@ -170,7 +155,9 @@ public final class DocumentStorage<C extends DocumentStorage.Config> extends Sin
 	}
 
 	/**
-	 * @see Config#getFolderLocator()
+	 * The {@link AttributeValueLocator} resolving the folder to upload documents to.
+	 *
+	 * @see TLFolderLocation
 	 */
 	public AttributeValueLocator getFolderLocator() {
 		return _folderLocator;

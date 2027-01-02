@@ -5,19 +5,15 @@
  */
 package com.top_logic.element.meta.kbbased.filtergen;
 
-import com.top_logic.basic.config.annotation.Format;
-import com.top_logic.element.config.annotation.LocatorNameFormat;
-
 /**
- * Generic algorithm for finding derived values based on some start object.
+ * Algorithm locating a value for an object, e.g. the folder for its documents or the template for its
+ * display.
  * 
- * <p>
- * <b>Note:</b> Custom implementations must use {@link CustomAttributeValueLocator} as base class.
- * </p>
+ * @see com.top_logic.element.meta.kbbased.storage.DocumentStorage.TLFolderLocation
+ * @see com.top_logic.element.config.annotation.Template
  * 
  * @author    <a href=mailto:kbu@top-logic.com>kbu</a>
  */
-@Format(LocatorNameFormat.class)
 public interface AttributeValueLocator {
 
 	/**

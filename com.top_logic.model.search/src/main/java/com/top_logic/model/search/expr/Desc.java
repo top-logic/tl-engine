@@ -8,26 +8,23 @@ package com.top_logic.model.search.expr;
 import java.util.Comparator;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} creating a search key that compares in the opposite order than its
  * wrapped value.
  *
+ * @param argument
+ *        The single operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Desc extends UnaryOperation {
-
-	/**
-	 * Creates a {@link Desc}.
-	 */
-	public Desc(SearchExpression key) {
-		super(key);
-	}
+public record Desc(SearchExpression argument)
+		implements UnaryOperation {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Object key = getArgument().evalWith(definitions, args);
+		Object key = argument().evalWith(definitions, args);
 		if (key instanceof SearchExpression comparator) {
 			// A comparator function that is not yet applied to its arguments, the result is the
 			// function with the inverse order.
@@ -35,11 +32,6 @@ public class Desc extends UnaryOperation {
 		}
 		Descending result = new Descending(key);
 		return result;
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitDesc(this, arg);
 	}
 
 	static class Descending extends Number implements Comparable<Descending> {
@@ -112,6 +104,16 @@ public class Desc extends UnaryOperation {
 				return 1;
 			}
 		}
+	}
+
+	@Override
+	public Desc withArgument(SearchExpression newArgument) {
+		return new Desc(newArgument);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

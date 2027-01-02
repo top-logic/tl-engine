@@ -82,7 +82,7 @@
 					/>
 				</context-model>
 				<node config:interface="com.top_logic.layout.scripting.recorder.ref.TreeLabelPathNaming$TreeLabelPathName"
-					path="Demo > DemoTypes > Demo All > Demo A"
+					path="Demo > DemoTypes > Demo All > Demo A (Schnittstelle)"
 				/>
 			</model-name>
 		</action>
@@ -92,7 +92,7 @@
 		>
 			<selection>
 				<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.TreeLabelPathNaming$TreeLabelPathName"
-					path="Demo > DemoTypes > Demo All > Demo A > Demo A"
+					path="Demo > DemoTypes > Demo All > Demo A (Schnittstelle) > Demo A"
 				/>
 				<selection-state boolean="true"/>
 			</selection>

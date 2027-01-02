@@ -33,7 +33,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SecurityFilterReport;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -206,8 +206,7 @@ public class TestSecurityFilterReport extends AbstractSearchExpressionTest {
 
 		// The source is unsecured, so that the executor's final filter removes (and records) the
 		// undiscoverable instances.
-		SearchExpression expr = search(ALL_EMPLOYEES);
-		UpdateSecurityVisitor.disableSecurity(expr);
+		SearchExpression expr = UpdateSecurity.disableSecurity(search(ALL_EMPLOYEES));
 		QueryExecutor query = QueryExecutor.compile(kb(), model(), expr);
 		SecurityFilterReport report = new SecurityFilterReport();
 		EvalContext context = query.context();

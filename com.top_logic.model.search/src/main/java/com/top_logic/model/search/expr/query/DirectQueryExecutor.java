@@ -9,7 +9,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 
 /**
  * The default {@link QueryExecutor} implementation that contains a pre-compiled query.
@@ -22,7 +22,7 @@ public final class DirectQueryExecutor extends QueryExecutor {
 
 	private final TLModel _tlModel;
 
-	private final SearchExpression _search;
+	private volatile SearchExpression _search;
 
 	/**
 	 * Creates a {@link DirectQueryExecutor}.
@@ -57,7 +57,7 @@ public final class DirectQueryExecutor extends QueryExecutor {
 
 	@Override
 	protected void internalDisableSecurity() {
-		UpdateSecurityVisitor.disableSecurity(_search);
+		_search = UpdateSecurity.disableSecurity(_search);
 	}
 
 	@Override

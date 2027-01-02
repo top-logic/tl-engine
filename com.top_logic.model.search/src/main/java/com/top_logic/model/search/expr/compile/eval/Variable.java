@@ -72,7 +72,7 @@ public class Variable extends CompiledValue {
 				// collation, which may differ from the in-memory comparison. Keep it interpreted.
 				return new InterpretedExpression(orig);
 			}
-			return new CompiledCompareOp(this, otherCompiled, orig.getKind());
+			return new CompiledCompareOp(this, otherCompiled, orig.kind());
 		}
 		return new InterpretedExpression(orig);
 	}
@@ -102,7 +102,7 @@ public class Variable extends CompiledValue {
 			}
 			return new CompiledOr(this, otherCompiled);
 		}
-		return new InterpretedExpression(orig);
+		return CombinedAndValue.or(orig, this, other);
 	}
 
 	@Override
@@ -150,6 +150,12 @@ public class Variable extends CompiledValue {
 	 * in a condition. In any other position, the comparison with a <code>null</code> variable must
 	 * be resolved with {@link #buildIsNull(EvalContext)}; otherwise it is evaluated in memory.
 	 * </p>
+	 *
+	 * <p>
+	 * A number of another type than the column is converted to the type of the column like a constant,
+	 * see {@link CompiledLiteral#notifyExpectedCompiledType(MetaObject)}. If this is not possible without
+	 * loss, e.g. for a fraction compared with an integer column, the comparison is evaluated in memory.
+	 * </p>
 	 */
 	@Override
 	public Expression buildExpression(EvalContext context) throws CompiledValue.IncompatibleTypes {
@@ -160,12 +166,16 @@ public class Variable extends CompiledValue {
 			}
 			throw new CompiledValue.IncompatibleTypes();
 		}
-		if (CompiledValue.isUnstored(argument)) {
+		if (CompiledValue.isUnstored(argument) || CompiledLiteral.isSpecialNumber(argument)) {
 			throw new CompiledValue.IncompatibleTypes();
 		}
 		MetaObject argumentType = PolymorphicTypeComputation.getLiteralType(argument);
 		if (!KBUtils.typeSystem(context.getKnowledgeBase()).hasCommonInstances(compiledType(), argumentType)) {
-			throw new CompiledValue.IncompatibleTypes();
+			Object adapted = CompiledLiteral.adaptNumber(argument, compiledType());
+			if (adapted == null) {
+				throw new CompiledValue.IncompatibleTypes();
+			}
+			argument = adapted;
 		}
 		return ExpressionFactory.literal(argument);
 	}

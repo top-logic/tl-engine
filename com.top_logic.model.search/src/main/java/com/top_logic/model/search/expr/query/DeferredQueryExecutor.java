@@ -8,6 +8,7 @@ package com.top_logic.model.search.expr.query;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -69,6 +70,11 @@ public final class DeferredQueryExecutor extends QueryExecutor {
 	@Override
 	public SearchExpression getSearch() {
 		return executor().getSearch();
+	}
+
+	@Override
+	public TLType getResultType() {
+		return executor().getResultType();
 	}
 
 	/**

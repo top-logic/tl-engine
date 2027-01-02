@@ -8,58 +8,32 @@ package com.top_logic.model.search.expr;
 import com.top_logic.model.search.expr.query.Args;
 
 /**
- * {@link SearchExpression} representing the equality comparison of {@link #getLeft()} and
- * {@link #getRight()}.
+ * {@link SearchExpression} representing a comparison of the texts {@link #left()} and {@link #right()}.
+ * 
  * <p>
- * Normalizes null to the empty {@link String}.
+ * The result is <code>null</code>, if one of the values is no {@link String}.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public abstract class StringOperation extends BinaryOperation implements BooleanExpression {
-
-	private boolean _caseSensitive;
-
-	/**
-	 * Creates a {@link StringOperation}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 * @param caseSensitive
-	 *        See {@link #isCaseSensitive()}
-	 */
-	StringOperation(SearchExpression left, SearchExpression right, boolean caseSensitive) {
-		super(left, right);
-		_caseSensitive = caseSensitive;
-	}
+public interface StringOperation extends BinaryOperation, BooleanExpression {
 
 	/**
 	 * Whether the comparison is case sensitive.
 	 */
-	public boolean isCaseSensitive() {
-		return _caseSensitive;
-	}
-
-	/**
-	 * @see #isCaseSensitive()
-	 */
-	public void setCaseSensitive(boolean caseSensitive) {
-		_caseSensitive = caseSensitive;
-	}
+	boolean caseSensitive();
 
 	@Override
-	public Boolean internalEval(EvalContext definitions, Args args) {
-		Object left = getLeft().evalWith(definitions, args);
+	default Boolean internalEval(EvalContext definitions, Args args) {
+		Object left = left().evalWith(definitions, args);
 		if (!(left instanceof String)) {
 			return null;
 		}
-		Object right = getRight().evalWith(definitions, args);
+		Object right = right().evalWith(definitions, args);
 		if (!(right instanceof String)) {
 			return null;
 		}
-		return evalInternal((String) left, (String) right, isCaseSensitive());
+		return evalInternal((String) left, (String) right, caseSensitive());
 	}
 
 	/**
@@ -70,6 +44,6 @@ public abstract class StringOperation extends BinaryOperation implements Boolean
 	 * @param right
 	 *        Never null.
 	 */
-	protected abstract Boolean evalInternal(String left, String right, boolean caseSensitive);
+	Boolean evalInternal(String left, String right, boolean caseSensitive);
 
 }

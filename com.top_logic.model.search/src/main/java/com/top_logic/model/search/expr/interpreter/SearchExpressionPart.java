@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.expr.interpreter;
 
-import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.model.search.expr.SearchExpression;
 
 /**
@@ -13,6 +12,6 @@ import com.top_logic.model.search.expr.SearchExpression;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public interface SearchExpressionPart extends TypedAnnotatable {
+public interface SearchExpressionPart {
 	// Pure marker interface.
 }

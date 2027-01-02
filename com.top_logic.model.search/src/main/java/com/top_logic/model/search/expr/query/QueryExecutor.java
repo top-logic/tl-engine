@@ -13,6 +13,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -260,7 +261,14 @@ public abstract class QueryExecutor {
 	 * </p>
 	 */
 	public static SearchExpression compileExpr(KnowledgeBase kb, TLModel model, SearchExpression expr) {
-		return QueryExecutor.resolve(model, compiler(kb).compile(expr));
+		return compileBound(kb, resolve(expr));
+	}
+
+	/**
+	 * Optimizes the given expression with {@link #resolve(SearchExpression) bound variables}.
+	 */
+	static SearchExpression compileBound(KnowledgeBase kb, SearchExpression expr) {
+		return compiler(kb).compile(expr);
 	}
 
 	private static SearchExpressionCompiler compiler(KnowledgeBase kb) {
@@ -284,16 +292,16 @@ public abstract class QueryExecutor {
 	 * @see #compile(KnowledgeBase, TLModel, SearchExpression)
 	 */
 	public static QueryExecutor interpret(KnowledgeBase knowledgeBase, TLModel model, SearchExpression expr) {
-		return executor(knowledgeBase, model, resolve(model, expr));
+		return executor(knowledgeBase, model, resolve(expr));
 	}
 
 	/**
-	 * Resolves symbols and attaches type information to the given expression.
+	 * Binds the variables of the given expression.
+	 * 
+	 * @return The expression to evaluate.
 	 */
-	public static SearchExpression resolve(TLModel model, SearchExpression expr) {
-		expr.visit(new DefResolver(), null);
-		expr.visit(new TypeResolver(model), null);
-		return expr;
+	public static SearchExpression resolve(SearchExpression expr) {
+		return DefResolver.resolve(expr);
 	}
 
 	/**
@@ -382,6 +390,20 @@ public abstract class QueryExecutor {
 	 * The {@link SearchExpression} being executed.
 	 */
 	public abstract SearchExpression getSearch();
+
+	/**
+	 * The type of the result of the executed expression.
+	 *
+	 * <p>
+	 * It is the type of the expression as written, and does not depend on its
+	 * {@link #getSearch() optimization}.
+	 * </p>
+	 *
+	 * @return <code>null</code>, if the type is not known.
+	 */
+	public TLType getResultType() {
+		return new TypeResolver(getTLModel()).resolve(getSearch());
+	}
 
 	/**
 	 * Executes the expression with the given single argument.

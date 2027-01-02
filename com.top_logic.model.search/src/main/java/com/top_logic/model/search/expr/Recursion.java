@@ -10,101 +10,38 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} that creates a result set by recursively applying a function to a start
  * collection.
  *
+ * @param start
+ *        Expression producing the start value(s) of the recursion.
+ * @param function
+ *        Function that is applied recursively.
+ * @param minDepth
+ *        Minimum application of the {@link #function()}.
+ * @param maxDepth
+ *        Maximum applications of the {@link #function()}.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Recursion extends SearchExpression {
-
-	private SearchExpression _start;
-
-	private SearchExpression _fun;
-
-	private SearchExpression _minDepth;
-
-	private SearchExpression _maxDepth;
-
-	/**
-	 * @see SearchExpressions#recursion(SearchExpression, SearchExpression, SearchExpression,
-	 *      SearchExpression)
-	 */
-	Recursion(SearchExpression start, SearchExpression fun, SearchExpression minDepth, SearchExpression maxDepth) {
-		_start = start;
-		_fun = fun;
-		_minDepth = minDepth;
-		_maxDepth = maxDepth;
-	}
-
-	/**
-	 * Expression producing the start value(s) of the recursion.
-	 */
-	public SearchExpression getStart() {
-		return _start;
-	}
-
-	/**
-	 * @see #getStart()
-	 */
-	public void setStart(SearchExpression start) {
-		_start = start;
-	}
-
-	/**
-	 * Function that is applied recursively.
-	 */
-	public SearchExpression getFunction() {
-		return _fun;
-	}
-
-	/**
-	 * @see #getFunction()
-	 */
-	public void setFunction(SearchExpression fun) {
-		_fun = fun;
-	}
-
-	/**
-	 * Minimum application of the {@link #getFunction()}.
-	 */
-	public SearchExpression getMinDepth() {
-		return _minDepth;
-	}
-
-	/**
-	 * @see #getMinDepth()
-	 */
-	public void setMinDepth(SearchExpression minDepth) {
-		_minDepth = minDepth;
-	}
-
-	/**
-	 * Maximum applications of the {@link #getFunction()}.
-	 */
-	public SearchExpression getMaxDepth() {
-		return _maxDepth;
-	}
-
-	/**
-	 * @see #getMaxDepth()
-	 */
-	public void setMaxDepth(SearchExpression maxDepth) {
-		_maxDepth = maxDepth;
-	}
+public record Recursion(SearchExpression start, SearchExpression function, SearchExpression minDepth,
+		SearchExpression maxDepth)
+		implements SearchExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		int minDepth = toNumber(_minDepth.evalWith(definitions, args)).intValue();
-		int maxDepth = toNumber(_maxDepth.evalWith(definitions, args)).intValue();
-		Collection<?> startCollection = toCollection(_start.evalWith(definitions, args));
+		int minDepth = toNumber(minDepth().evalWith(definitions, args)).intValue();
+		int maxDepth = toNumber(maxDepth().evalWith(definitions, args)).intValue();
+		Collection<?> startCollection = toCollection(start().evalWith(definitions, args));
 
-		SearchExpression function = _fun.evalFunction(definitions);
+		SearchExpression function = function().evalFunction(definitions);
 
 		List<Object> result = new ArrayList<>();
 		Set<Object> all = new HashSet<>();
@@ -149,8 +86,18 @@ public class Recursion extends SearchExpression {
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitRecursion(this, arg);
+	public Recursion mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newStart = mapping.apply(start);
+		SearchExpression newFunction = mapping.apply(function);
+		SearchExpression newMinDepth = mapping.apply(minDepth);
+		SearchExpression newMaxDepth = mapping.apply(maxDepth);
+		return newStart == start && newFunction == function && newMinDepth == minDepth && newMaxDepth == maxDepth ? this
+			: new Recursion(newStart, newFunction, newMinDepth, newMaxDepth);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

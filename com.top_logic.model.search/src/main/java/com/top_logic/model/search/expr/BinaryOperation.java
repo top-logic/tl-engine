@@ -5,55 +5,35 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.function.UnaryOperator;
+
 /**
- * Base class for {@link SearchExpression} models representing an operation with two operands.
+ * {@link SearchExpression} representing an operation with two operands.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public abstract class BinaryOperation extends SearchExpression {
-	private SearchExpression _left;
-
-	private SearchExpression _right;
-
-	/**
-	 * Creates a {@link BinaryOperation}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 */
-	BinaryOperation(SearchExpression left, SearchExpression right) {
-		_left = left;
-		_right = right;
-	}
+public interface BinaryOperation extends SearchExpression {
 
 	/**
 	 * The left operand of this {@link BinaryOperation}.
 	 */
-	public SearchExpression getLeft() {
-		return _left;
-	}
-
-	/**
-	 * @see #getLeft()
-	 */
-	public void setLeft(SearchExpression left) {
-		_left = left;
-	}
+	SearchExpression left();
 
 	/**
 	 * The right operand of this {@link BinaryOperation}.
 	 */
-	public SearchExpression getRight() {
-		return _right;
-	}
+	SearchExpression right();
 
 	/**
-	 * @see #getRight()
+	 * An operation of the same kind with the given operands.
 	 */
-	public void setRight(SearchExpression right) {
-		_right = right;
+	BinaryOperation withOperands(SearchExpression newLeft, SearchExpression newRight);
+
+	@Override
+	default BinaryOperation mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newLeft = mapping.apply(left());
+		SearchExpression newRight = mapping.apply(right());
+		return newLeft == left() && newRight == right() ? this : withOperands(newLeft, newRight);
 	}
 
 }

@@ -6,6 +6,7 @@
 package com.top_logic.model.search.expr.html;
 
 import java.io.IOException;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
@@ -13,80 +14,38 @@ import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link RenderExpression} creating an attribute of a {@link TagMacro}.
  * 
  * <p>
  * If the value reads a value the user must not read ({@link ReadDenied}), the attribute value is
- * the placeholder (nothing for a {@link #isCssAttribute() CSS attribute}).
+ * the placeholder (nothing for a {@link #cssAttribute() CSS attribute}).
  * </p>
  * 
- * @see TagMacro#getAttributes()
+ * @param cssAttribute
+ *        Whether separate values are separated by spaces automatically.
+ * @param name
+ *        The attribute name.
+ * @param value
+ *        The expression producing the attribute value.
+ *
+ * @see TagMacro#attributes()
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class AttributeMacro extends RenderExpression {
-
-	private String _name;
-
-	private SearchExpression _value;
-
-	private boolean _cssAttribute;
-
-	/**
-	 * Creates a {@link AttributeMacro}.
-	 */
-	public AttributeMacro(boolean cssAttribute, String name, SearchExpression value) {
-		_cssAttribute = cssAttribute;
-		_name = name;
-		_value = value;
-	}
-
-	/**
-	 * Whether separate values are separated by spaces automatically.
-	 */
-	public boolean isCssAttribute() {
-		return _cssAttribute;
-	}
-
-	/**
-	 * The attribute name.
-	 */
-	public String getName() {
-		return _name;
-	}
-
-	/**
-	 * @see #getName()
-	 */
-	public void setName(String name) {
-		_name = name;
-	}
-
-	/**
-	 * The expression producing the attribute value.
-	 */
-	public SearchExpression getValue() {
-		return _value;
-	}
-
-	/**
-	 * @see #getValue()
-	 */
-	public void setValue(SearchExpression value) {
-		_value = value;
-	}
+public record AttributeMacro(boolean cssAttribute, String name, SearchExpression value)
+		implements RenderExpression {
 
 	@Override
-	protected void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions) throws IOException {
-		if (_cssAttribute) {
-			out.beginCssClasses(_name);
+	public void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions) throws IOException {
+		if (cssAttribute()) {
+			out.beginCssClasses(name());
 			writeAttribute(context, definitions, out);
 			out.endCssClasses();
 		} else {
-			out.beginAttribute(_name);
+			out.beginAttribute(name());
 			writeAttribute(context, definitions, out);
 			out.endAttribute();
 		}
@@ -96,17 +55,24 @@ public class AttributeMacro extends RenderExpression {
 			throws IOException {
 		Object value;
 		try {
-			value = _value.eval(definitions);
+			value = value().eval(definitions);
 		} catch (ReadDenied ex) {
-			writeReadDenied(out);
+			RenderExpression.writeReadDenied(out);
 			return;
 		}
-		writeValue(context, out, value);
+		RenderExpression.writeValue(context, out, value);
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitAttr(this, arg);
+	public AttributeMacro mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newValue = mapping.apply(value);
+		return newValue == value ? this
+			: new AttributeMacro(cssAttribute, name, newValue);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

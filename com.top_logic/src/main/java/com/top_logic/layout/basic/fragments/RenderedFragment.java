@@ -42,10 +42,22 @@ public class RenderedFragment implements HTMLFragment {
 		_renderedContent = renderedContent;
 	}
 
+	/**
+	 * The XML content being written.
+	 */
+	public String getRenderedContent() {
+		return _renderedContent;
+	}
+
 	@SuppressWarnings("deprecation")
 	@Override
 	public void write(DisplayContext context, TagWriter out) throws IOException {
 		out.writeContent(_renderedContent);
+	}
+
+	@Override
+	public String toString() {
+		return _renderedContent;
 	}
 
 }

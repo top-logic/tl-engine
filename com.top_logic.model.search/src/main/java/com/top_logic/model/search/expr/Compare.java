@@ -17,38 +17,32 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.util.TLCollator;
 
 /**
- * {@link SearchExpression} representing a comparison operation between {@link #getLeft()} and
- * {@link #getRight()}.
+ * {@link SearchExpression} representing a comparison operation between {@link #left()} and
+ * {@link #right()}.
  * 
  * <p>
  * The result of the operation is smaller than zero, zero, or greater than zero, if the left value
  * is smaller, equal, or greater that the right value.
  * </p>
  * 
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Compare extends BinaryOperation implements BooleanExpression {
-
-	/**
-	 * Creates a {@link Compare}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 */
-	Compare(SearchExpression left, SearchExpression right) {
-		super(left, right);
-	}
+public record Compare(SearchExpression left, SearchExpression right)
+		implements BinaryOperation, BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Object left = getLeft().evalWith(definitions, args);
-		Object right = getRight().evalWith(definitions, args);
+		Object left = left().evalWith(definitions, args);
+		Object right = right().evalWith(definitions, args);
 		
 		return compute(left, right);
 	}
@@ -56,8 +50,8 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 	/**
 	 * Actually computes the comparison based on the given concret values.
 	 */
-	public final Number compute(Object left, Object right) {
-		return toNumber(Cmp.NULL_LARGEST.compare(left, right));
+	public Number compute(Object left, Object right) {
+		return SearchExpression.toNumber(Cmp.NULL_LARGEST.compare(left, right));
 	}
 
 	/**
@@ -88,11 +82,6 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 			return isLanguageDependent(descending.getKey(), textOrder);
 		}
 		return !(value == null || value instanceof Number || value instanceof Boolean || value instanceof Date);
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitCompare(this, arg);
 	}
 
 	/**
@@ -189,13 +178,13 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 		protected int compareValues(Object o1, Object o2) {
 			if (o1 instanceof List<?>) {
 				if (o2 instanceof List<?>) {
-					return compareList(asList(o1), asList(o2));
+					return compareList(SearchExpression.asList(o1), SearchExpression.asList(o2));
 				} else {
-					return compareDirect(first(asList(o1)), o2);
+					return compareDirect(first(SearchExpression.asList(o1)), o2);
 				}
 			} else {
 				if (o2 instanceof List<?>) {
-					return compareDirect(o1, first(asList(o2)));
+					return compareDirect(o1, first(SearchExpression.asList(o2)));
 				} else {
 					return compareDirect(o1, o2);
 				}
@@ -245,6 +234,16 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 			}
 			return length1 < lenght2 ? -1 : length1 > lenght2 ? 1 : 0;
 		}
+	}
+
+	@Override
+	public Compare withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new Compare(newLeft, newRight);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

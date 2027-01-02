@@ -6,6 +6,7 @@
 
 package test.com.top_logic.model.search.rules;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -30,9 +31,13 @@ import test.com.top_logic.model.search.model.testScriptPathElement.ZAreaInstance
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.tools.CollectingLogListener;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.boundsec.manager.ElementSecurityUpdateManager;
 import com.top_logic.element.boundsec.manager.StorageAccessManager;
@@ -1328,6 +1333,134 @@ public class TestScriptPathElement extends BasicTestCase {
 
 			tx.commit();
 		}
+	}
+
+	/**
+	 * Tests the expression evaluated for a path: the filters are compiled only in an expression with
+	 * side effects, and the root of the expression is not replaced.
+	 */
+	public void testEvaluatedExpression() throws IOException {
+		String samePlant = "all(`TestScriptPathElement:Assignment`)"
+			+ ".filter(a -> $a.get(`TestScriptPathElement:Assignment#plant`)"
+			+ " == $base.get(`TestScriptPathElement:Assembly#plant`))";
+		String other = "all(`TestScriptPathElement:Assignment`).filter(a -> $a != $base and $a.size() == 1)";
+
+		assertEvaluated("(base -> filter(query(TABLE), (a -> isEqual($a.plant, $base.plant))))",
+			"base -> " + samePlant);
+		assertEvaluated("(base -> {log(\"info\", \"info\", \"used\"); "
+			+ "query(TABLE, filter: (a -> isEqual($a.plant, $base.plant)), "
+			+ "unrestricted: query(TABLE, filter: (a -> isEqual($a.plant, $base.plant)))); })",
+			"base -> { log('info', 'used'); " + samePlant + " }");
+
+		assertEvaluated("(base -> filter(query(TABLE), (a -> and(not(isEqual($a, $base)), isEqual(size($a), 1.0)))))",
+			"base -> " + other);
+		assertEvaluated("(base -> {log(\"info\", \"info\", \"used\"); "
+			+ "filter(query(TABLE), (a -> isEqual(size($a), 1.0))); })",
+			"base -> { log('info', 'used'); " + other + " }");
+
+		assertEvaluated("all(TestScriptPathElement:Assignment)", "all(`TestScriptPathElement:Assignment`)");
+		assertEvaluated("union(query(TABLE), query(TABLE))",
+			"union(all(`TestScriptPathElement:Assignment`), all(`TestScriptPathElement:Assignment`))");
+	}
+
+	private void assertEvaluated(String expected, String script) throws IOException {
+		StringBuilder tooltip = new StringBuilder();
+		newPathByExpression(script).appendForTooltip(tooltip);
+		String table = "filter(all(GenericObject), in(reference(context(), GenericObject.tType:name), {ID(#)}))"
+			+ " : TestScriptPathElement:Assignment";
+		assertEquals(TagUtil.encodeXML("expr: " + expected),
+			tooltip.toString().replaceAll("ID\\(\\d+\\)", "ID(#)").replace(TagUtil.encodeXML(table), "TABLE"));
+	}
+
+	/**
+	 * Tests that a side effect in the filter of a path happens once per object.
+	 */
+	public void testSideEffectInFilter() {
+		try (Transaction tx = beginTX()) {
+			Plant plant = createPlant("plant");
+			ZArea area = createZArea("z1");
+			createAssignment("assign1", plant, area);
+			createAssignment("assign2", plant, area);
+			tx.commit();
+		}
+		assertLoggedOncePerObject("$a.get(`TestScriptPathElement:Assignment#plant`) != null");
+		assertLoggedOncePerObject("$a.size() == 1");
+	}
+
+	private void assertLoggedOncePerObject(String condition) {
+		String marker = "visited: ";
+		PathByExpression path = newPathByExpression("all(`TestScriptPathElement:Assignment`).filter(a -> {"
+			+ "log('" + marker + "' + $a.get(`TestScriptPathElement:Assignment#name`)); " + condition + " })");
+
+		CollectingLogListener log = new CollectingLogListener(Set.of(Level.INFO), true);
+		try {
+			assertEquals(2, path.getValues(null).size());
+		} finally {
+			log.deactivate();
+		}
+		List<String> visited = log.getLogEntries().stream()
+			.map(LogEntry::getMessage)
+			.filter(message -> message.contains(marker))
+			.map(message -> message.substring(message.indexOf(marker) + marker.length()))
+			.sorted()
+			.toList();
+		assertEquals(List.of("assign1", "assign2"), visited);
+	}
+
+	/**
+	 * Tests that the filters of a path see the uncommitted attribute values of the objects in an open
+	 * transaction.
+	 */
+	public void testValuesOfUncommittedChange() {
+		PathByExpression samePlant = newPathByExpression(
+			"base -> all(`TestScriptPathElement:Assignment`)"
+				+ ".filter(a -> $a.get(`TestScriptPathElement:Assignment#plant`)"
+				+ " == $base.get(`TestScriptPathElement:Assembly#plant`))");
+		PathByExpression sameName = newPathByExpression(
+			"all(`TestScriptPathElement:Assignment`)"
+				+ ".filter(a -> $a.get(`TestScriptPathElement:Assignment#name`) == 'moved')");
+		PathByExpression allAssignments = newPathByExpression("all(`TestScriptPathElement:Assignment`)");
+
+		Plant plant1;
+		Plant plant2;
+		ZArea area;
+		Assignment assign1;
+		Assignment assign2;
+		Assembly assembly;
+		try (Transaction tx = beginTX()) {
+			plant1 = createPlant("plant1");
+			plant2 = createPlant("plant2");
+			area = createZArea("z1");
+			assign1 = createAssignment("assign1", plant1, area);
+			assign2 = createAssignment("assign2", plant2, area);
+			assembly = createAssembly("assembly", createZAreaInstance(area), plant2);
+			tx.commit();
+		}
+		assertValues(set(assign2), samePlant, assembly);
+		assertValues(set(), sameName, assembly);
+		assertValues(set(assign1, assign2), allAssignments, assembly);
+
+		try (Transaction tx = beginTX()) {
+			assign1.setPlant(plant2);
+			assign1.setName("moved");
+			assign2.setPlant(plant1);
+			// The database does not know the created object yet.
+			createAssignment("moved", plant2, area);
+
+			assertValues(set(assign1), samePlant, assembly);
+			assertValues(set(assign1), sameName, assembly);
+			assertValues(set(assign1, assign2), allAssignments, assembly);
+
+			assembly.setPlant(plant1);
+			assertValues(set(assign2), samePlant, assembly);
+
+			tx.commit();
+		}
+		assertValues(set(assign2), samePlant, assembly);
+	}
+
+	private static void assertValues(Set<? extends TLObject> expected, PathByExpression path, TLObject base) {
+		assertEquals(expected, toSet(path.getValues(base)));
 	}
 
 	/**

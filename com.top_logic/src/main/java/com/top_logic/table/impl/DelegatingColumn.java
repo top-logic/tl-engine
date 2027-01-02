@@ -210,6 +210,49 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	}
 
 	/**
+	 * The given column showing nothing for a row it has no cell for: no content, no search text, no
+	 * class, no color role and no exported value.
+	 *
+	 * @param column
+	 *        The column to display.
+	 * @param exists
+	 *        Whether the column has a cell for a row, see {@link Column#existence()}.
+	 */
+	public static <R, V> Column<R, V> withCellExistence(Column<R, V> column, CellExistence<R> exists) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public CellContent renderCell(R row) {
+				return exists.cellExists(row) ? super.renderCell(row) : CellContent.empty();
+			}
+
+			@Override
+			public String searchText(R row) {
+				return exists.cellExists(row) ? super.searchText(row) : "";
+			}
+
+			@Override
+			public String cssClass(R row) {
+				return exists.cellExists(row) ? super.cssClass(row) : null;
+			}
+
+			@Override
+			public ValueColor color(R row) {
+				return exists.cellExists(row) ? super.color(row) : null;
+			}
+
+			@Override
+			public Object exportValue(R row) {
+				return exists.cellExists(row) ? super.exportValue(row) : null;
+			}
+
+			@Override
+			public Optional<CellExistence<R>> existence() {
+				return Optional.of(exists);
+			}
+		};
+	}
+
+	/**
 	 * The given column with another {@link Column#defaultWidth() default width}.
 	 *
 	 * @param column

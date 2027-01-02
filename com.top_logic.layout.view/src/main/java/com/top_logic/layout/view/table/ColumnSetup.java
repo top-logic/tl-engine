@@ -724,7 +724,7 @@ public record ColumnSetup(
 			result = DelegatingColumn.notExportable(result);
 		}
 		if (cellExists != null) {
-			result = withCellExistence(result, cellExists);
+			result = DelegatingColumn.withCellExistence(result, cellExists);
 		}
 		if (emptyGroupLabel != null) {
 			result = DelegatingColumn.withEmptyGroupLabel(result, emptyGroupLabel);
@@ -775,44 +775,6 @@ public record ColumnSetup(
 			@Override
 			public Object exportValue(Object row) {
 				return ColumnProviderService.maskedValue(super.exportValue(row));
-			}
-		};
-	}
-
-	/**
-	 * The given column showing nothing for a row it has no cell for: no content, no search text, no
-	 * class, no color role and no exported value.
-	 */
-	private static <V> Column<Object, V> withCellExistence(Column<Object, V> column, CellExistence<Object> exists) {
-		return new DelegatingColumn<>(column) {
-			@Override
-			public CellContent renderCell(Object row) {
-				return exists.cellExists(row) ? super.renderCell(row) : CellContent.empty();
-			}
-
-			@Override
-			public String searchText(Object row) {
-				return exists.cellExists(row) ? super.searchText(row) : "";
-			}
-
-			@Override
-			public String cssClass(Object row) {
-				return exists.cellExists(row) ? super.cssClass(row) : null;
-			}
-
-			@Override
-			public ValueColor color(Object row) {
-				return exists.cellExists(row) ? super.color(row) : null;
-			}
-
-			@Override
-			public Object exportValue(Object row) {
-				return exists.cellExists(row) ? super.exportValue(row) : null;
-			}
-
-			@Override
-			public Optional<CellExistence<Object>> existence() {
-				return Optional.of(exists);
 			}
 		};
 	}

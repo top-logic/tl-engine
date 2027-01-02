@@ -405,7 +405,7 @@ public class TLScriptMethod extends ScriptFunction {
 			return null;
 		}
 		try {
-			return properties.compute(call.getArguments(), definitions);
+			return properties.compute(call.argumentArray(), definitions);
 		} catch (TopLogicException ex) {
 			throw CallReference.resolve(ex, call);
 		}

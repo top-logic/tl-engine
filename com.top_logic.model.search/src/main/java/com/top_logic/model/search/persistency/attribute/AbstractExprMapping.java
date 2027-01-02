@@ -149,7 +149,7 @@ public abstract class AbstractExprMapping extends AbstractConfigurationValueProv
 	 */
 	protected final SearchExpression compile(String source, Expr parseTree) {
 		TLModel model = ModelService.getApplicationModel();
-		SearchExpression code = QueryExecutor.resolve(model, SearchBuilder.toSearchExpression(model, parseTree));
+		SearchExpression code = QueryExecutor.resolve(SearchBuilder.toSearchExpression(model, parseTree));
 		return new AnnotatedSearchExpression(source, code);
 	}
 

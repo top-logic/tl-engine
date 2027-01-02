@@ -5,603 +5,399 @@
  */
 package com.top_logic.model.search.expr.interpreter.transform;
 
-import static com.top_logic.basic.treexf.TransformFactory.*;
-import static com.top_logic.model.search.expr.interpreter.transform.GenericSearchExprFactory.*;
+import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
+import static com.top_logic.model.search.expr.interpreter.CollectionValues.*;
 
-import com.top_logic.basic.treexf.Node;
-import com.top_logic.basic.treexf.Transformation;
-import com.top_logic.basic.treexf.Value;
-import com.top_logic.basic.treexf.ValueCapture;
+import java.util.Collections;
+
+import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.And;
-import com.top_logic.model.search.expr.ContainsElement;
+import com.top_logic.model.search.expr.BooleanExpression;
+import com.top_logic.model.search.expr.Compare;
+import com.top_logic.model.search.expr.CompareOp;
 import com.top_logic.model.search.expr.Filter;
-import com.top_logic.model.search.expr.IsEqual;
+import com.top_logic.model.search.expr.IfElse;
+import com.top_logic.model.search.expr.Intersection;
+import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.Lambda;
+import com.top_logic.model.search.expr.Literal;
 import com.top_logic.model.search.expr.Not;
 import com.top_logic.model.search.expr.Or;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.Union;
-import com.top_logic.model.search.expr.interpreter.SubExpressionPullOut;
 
 /**
- * Static factory for {@link Transformation}s used for structurally simplifying search expressions.
+ * Structural simplifications of a side effect free expression.
+ * 
+ * <p>
+ * The rules are applied to all nodes from the leaves to the root, over and over again, until none
+ * of them matches.
+ * </p>
+ * 
+ * <p>
+ * Each rule of {@link #simplify(SearchExpression)} keeps the evaluation order of <code>and</code>
+ * and <code>or</code>: it evaluates no operand the original expression would not evaluate. An
+ * expression that applies the access rights of the current user may throw the
+ * {@link com.top_logic.model.search.expr.ReadDenied} signal on any read, so evaluating an
+ * additional operand could change its result.
+ * </p>
+ * 
+ * <p>
+ * Some rules only keep, whether the value of an expression is
+ * {@link SearchExpression#isTrue(Object) equivalent to true}. They are applied, where nothing else of
+ * the value is used: in the operands of <code>and</code> and <code>not</code>, the condition of an
+ * <code>if</code>, and the function of a filter. Anywhere else, they are only applied, if the values
+ * are known to be <code>true</code> or <code>false</code>.
+ * </p>
+ * 
+ * <p>
+ * In the same way, a rule only replaces a set by a list, or a collection by <code>null</code> or a
+ * single value, where only the elements are used: in the operands of a union and an intersection, and
+ * in the base of a filter.
+ * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Transformations {
+public final class Transformations {
 
 	/**
-	 * The set of transformations.
-	 */
-	public static Transformation[] TRANSFORMATIONS = {
-		joinUnionsOfSameBase(),
-		splitAndFilter(),
-		inlineCalls(),
-		filterWithContainsElement(),
-
-		filterWithIsEqual1(),
-		filterWithIsEqual2(),
-
-		distributeContainsElement(),
-		allContainsElement(),
-		intersectionWithAll1(),
-		intersectionWithAll2(),
-		emptySetContains(),
-		singletonContains(),
-		singletonLiteralContains(),
-		singleElementFromEmptySet(),
-		singleElementFromSingleton(),
-
-		emptyUnion1(),
-		emptyUnion2(),
-		emptyIntersection1(),
-		emptyIntersection2(),
-		trueFilter(),
-		falseFilter(),
-
-		trueIfElse(),
-		falseIfElse(),
-		booleanIfElse(),
-		andFalse1(),
-		andFalse2(),
-		andTrue1(),
-		andTrue2(),
-		orFalse1(),
-		orFalse2(),
-		orTrue1(),
-		orTrue2(),
-
-		literalNot(),
-		duplicateNot(),
-
-		distributeNotAnd(),
-		distributeNotOr(),
-		distributeOrAnd1(),
-		distributeOrAnd2(),
-
-		pulloutUnionFromFilter(),
-		distributeIntersection1(),
-		distributeIntersection2(),
-	};
-
-	/**
-	 * Filter of union is union of filters (pull up union).
-	 */
-	public static Transformation pulloutUnionFromFilter() {
-		Node s1 = exprCapture("s1");
-		Node s2 = exprCapture("s2");
-		Node f = exprCapture("f");
-
-		return transformation(
-			filter(union(s1, s2), f),
-			union(filter(s1, f), filter(s2, f)));
-	}
-
-//	private static TreePattern pulloutFilterFromIntersectionWithSameFunction() {
-//		Tree s1 = expr("s1");
-//		Tree s2 = expr("s2");
-//		ValueVar x = valueVar("x");
-//		Tree b1 = expr("b1");
-//		
-//		ValueVar y = valueVar("y");
-//		Tree b2 = exprReplace(b1, pattern(var(x), var(y)));
-//
-//		return pattern(
-//			intersection(filter(s1, lambda(x, b1)), filter(s2, lambda(y, b2))),
-//			filter(intersection(s1, s2), lambda(x, b1)));
-//	}
-
-	/**
-	 * Intersection of union is union of intersection (pull up union).
-	 */
-	private static Transformation distributeIntersection1() {
-		Node s1 = exprCapture("s1");
-		Node s2 = exprCapture("s2");
-		Node s3 = exprCapture("s3");
-
-		return transformation(
-			intersection(union(s1, s2), s3),
-			union(intersection(s1, s3), intersection(s2, s3)));
-	}
-
-	/**
-	 * Symmetric version of {@link #distributeIntersection1()}
-	 */
-	private static Transformation distributeIntersection2() {
-		Node s1 = exprCapture("s1");
-		Node s2 = exprCapture("s2");
-		Node s3 = exprCapture("s3");
-
-		return transformation(
-			intersection(s3, union(s1, s2)),
-			union(intersection(s3, s1), intersection(s3, s2)));
-	}
-
-	/**
-	 * {@link Union} of {@link Filter}s with the same {@link Filter#getBase() base} is filter of
-	 * that set with {@link Or}ed filter expression.
-	 */
-	private static Transformation joinUnionsOfSameBase() {
-		Node s1 = exprCapture("s1");
-		Node f1 = exprCapture("f1");
-		Node f2 = exprCapture("f2");
-
-		return transformation(
-			union(filter(s1, f1), filter(s1, f2)),
-			filter(s1, or(f1, f2)));
-	}
-
-	/**
-	 * {@link Filter} with an {@link And} condition is equivalent to to two nested {@link Filter}
-	 * expressions.
-	 */
-	public static Transformation splitAndFilter() {
-		Node s = exprCapture("s");
-		Value x = valueCapture("x");
-		Value y = newIdReplacement("y");
-		Node b1 = exprCapture("b1");
-		Node b2 = exprPattern("b2", transformation(var(x), var(y)));
-
-		return transformation(
-			filter(s, lambda(x, and(b1, b2))),
-			filter(filter(s, lambda(x, b1)), lambda(y, b2)));
-	}
-
-	/**
-	 * Evaluate {@link Lambda} expressions, where the argument is given.
+	 * Maximum number of nodes of a condition after replacing each <code>if</code> with boolean branches.
 	 * 
 	 * <p>
-	 * Note: This transformation reverts {@link SubExpressionPullOut}. Since the variable bound in
-	 * the lambda expression may be used more than once, this transformation may result in duplicate
-	 * work during interpretation.
+	 * The replacement of an <code>if</code> uses its condition twice. With an <code>if</code> in the
+	 * condition of another one, each additional level doubles the size. In a condition that would become
+	 * larger, no <code>if</code> is replaced. Its value is the same, but the database cannot evaluate
+	 * the <code>if</code>.
+	 * </p>
+	 * 
+	 * <p>
+	 * A comparison has about five nodes, and one or two parameters in the SQL statement. A database
+	 * accepts a limited number of them, e.g. 2100.
 	 * </p>
 	 */
-	public static Transformation inlineCalls() {
-		ValueCapture x = valueCapture("x");
-		Node argument = exprCapture("argument");
+	public static final int MAX_SIMPLIFIED_SIZE = 5_000;
 
-		Node body = exprPattern("body", transformation(var(x), argument));
+	/**
+	 * Whether an <code>if</code> is replaced in the condition being transformed.
+	 */
+	private boolean _replaceIf;
 
-		return transformation(
-			call(lambda(x, body), argument),
-			body);
+	/**
+	 * What an expression uses of the value of one of its parts. A rule may change everything else.
+	 */
+	private enum Use {
+
+		/** The value itself. */
+		VALUE,
+
+		/** Whether the value is {@link SearchExpression#isTrue(Object) equivalent to true}. */
+		DECISION,
+
+		/**
+		 * The elements of the {@link SearchExpression#asCollection(Object) collection}, but not its kind:
+		 * a list, a set, a single value, or <code>null</code> for no element.
+		 */
+		ELEMENTS,
+
+		/** As {@link #ELEMENTS}, where duplicates are dropped. */
+		DISTINCT_ELEMENTS;
+
 	}
 
-	private static Transformation filterWithContainsElement() {
-		Node s1 = exprCapture("s1");
-		Node s2 = exprCapture("s2");
-		ValueCapture x = valueCapture("x");
-
-		return transformation(
-			filter(s1, lambda(x, containsElement(s2, var(x)))),
-			intersection(s1, s2));
+	private Transformations() {
+		// Created by simplify(...).
 	}
 
 	/**
-	 * Transforms a {@link Filter} with a constant {@link IsEqual} filter expression into a
-	 * {@link ContainsElement} test.
+	 * Simplifies the given expression.
+	 * 
+	 * @param expr
+	 *        An expression without side effects.
+	 * @return An expression with the same result. The given expression, if no rule matches.
 	 */
-	public static Transformation filterWithIsEqual1() {
-		Node s = exprCapture("s1");
-		ValueCapture x = valueCapture("x");
-		Node y = excludeExpr("y", var(x));
-
-		return transformation(
-			filter(s, lambda(x, isEqual(var(x), y))),
-			ifElse(containsElement(s, y), singleton(y), literalEmptySet()));
-	}
-
-	private static Transformation filterWithIsEqual2() {
-		Node s = exprCapture("s1");
-		ValueCapture x = valueCapture("x");
-		Node y = excludeExpr("y", var(x));
-
-		return transformation(
-			filter(s, lambda(x, isEqual(y, var(x)))),
-			ifElse(containsElement(s, y), singleton(y), literalEmptySet()));
-	}
-
-	private static Transformation distributeContainsElement() {
-		Node c = exprCapture("c");
-		Node s1 = exprCapture("s1");
-		Node s2 = exprCapture("s2");
-		Node x = exprCapture("x");
-
-		return transformation(
-			containsElement(ifElse(c, s1, s2), x),
-			ifElse(c, containsElement(s1, x), containsElement(s2, x)));
-	}
-
-	private static Transformation allContainsElement() {
-		Value t = valueCapture("T");
-		Node x = exprCapture("x");
-
-		return transformation(
-			containsElement(all(t), x),
-			instanceOf(t, x));
-	}
-
-	private static Transformation intersectionWithAll1() {
-		Value t = valueCapture("T");
-		Node s = exprCapture("s");
-		Value x = newIdReplacement("x");
-
-		return transformation(
-			intersection(s, all(t)),
-			filter(s, lambda(x, instanceOf(t, var(x)))));
-	}
-
-	private static Transformation intersectionWithAll2() {
-		Value t = valueCapture("T");
-		Node s = exprCapture("s");
-		Value x = newIdReplacement("x");
-
-		return transformation(
-			intersection(all(t), s),
-			filter(s, lambda(x, instanceOf(t, var(x)))));
+	public static SearchExpression simplify(SearchExpression expr) {
+		return new Transformations().transform(expr, Use.VALUE);
 	}
 
 	/**
-	 * {@link Or} of {@link And} is {@link And} of {@link Or} (and pullout).
+	 * Simplifies the function of a filter.
+	 * 
+	 * @param function
+	 *        A function without side effects, whose result is only used to decide, whether it is
+	 *        {@link SearchExpression#isTrue(Object) equivalent to true}.
+	 * @return A function with the same decision. The given function, if no rule matches.
 	 */
-	public static Transformation distributeOrAnd1() {
-		Node b1 = exprCapture("b1");
-		Node b2 = exprCapture("b2");
-		Node b3 = exprCapture("b3");
+	public static Lambda simplifyPredicate(Lambda function) {
+		return function.withBody(new Transformations().transform(function.body(), Use.DECISION));
+	}
 
-		return transformation(
-			or(and(b1, b2), b3),
-			and(or(b1, b3), or(b2, b3)));
+	private SearchExpression transform(SearchExpression expr, Use use) {
+		SearchExpression result = expr;
+		while (true) {
+			SearchExpression before = result;
+			result = transformOnce(before, false, use);
+			if (result == before) {
+				return result;
+			}
+		}
 	}
 
 	/**
-	 * Symmetric case to {@link #distributeOrAnd1()} (and pullout).
+	 * Visits each node of the given expression once.
+	 * 
+	 * @param inCondition
+	 *        Whether the given expression is an operand of a {@link #isConditionNode(SearchExpression)
+	 *        condition}.
+	 * @param use
+	 *        What is used of the value of the given expression.
+	 * 
+	 * @implNote The parts of a node created by a rule are not visited before the next pass: which of
+	 *           several matching rules is applied first, decides about the form of the result.
 	 */
-	public static Transformation distributeOrAnd2() {
-		Node b1 = exprCapture("b1");
-		Node b2 = exprCapture("b2");
-		Node b3 = exprCapture("b3");
+	private SearchExpression transformOnce(SearchExpression expr, boolean inCondition, Use use) {
+		if (expr instanceof KBQuery) {
+			// A compiled query stays as it is.
+			return expr;
+		}
+		boolean isCondition = isConditionNode(expr);
+		if (!isCondition || inCondition) {
+			return transformNode(expr, isCondition, use);
+		}
 
-		return transformation(
-			or(b1, and(b2, b3)),
-			and(or(b1, b2), or(b1, b3)));
+		boolean outer = _replaceIf;
+		_replaceIf = sizeWithoutIf(expr) <= MAX_SIMPLIFIED_SIZE;
+		SearchExpression result = transformNode(expr, true, use);
+		_replaceIf = outer;
+		return result;
+	}
+
+	private SearchExpression transformNode(SearchExpression expr, boolean isCondition, Use use) {
+		SearchExpression result = transformParts(expr, isCondition, use);
+		while (true) {
+			SearchExpression before = result;
+			result = applyRule(before, use);
+			if (result == before) {
+				return result;
+			}
+		}
+	}
+
+	private SearchExpression transformParts(SearchExpression expr, boolean isCondition, Use use) {
+		switch (expr) {
+			case And and:
+				return and.mapParts(part -> transformOnce(part, isCondition, Use.DECISION));
+			case Not not:
+				return not.mapParts(part -> transformOnce(part, isCondition, Use.DECISION));
+			case Or or: {
+				// The value of an operand also decides, whether it is the result.
+				Use operandUse = use == Use.DECISION ? use : Use.VALUE;
+				return or.mapParts(part -> transformOnce(part, isCondition, operandUse));
+			}
+			case IfElse(var condition, var s1, var s2): {
+				SearchExpression newCondition = transformOnce(condition, isCondition, Use.DECISION);
+				SearchExpression new1 = transformOnce(s1, isCondition, use);
+				SearchExpression new2 = transformOnce(s2, isCondition, use);
+				return newCondition == condition && new1 == s1 && new2 == s2 ? expr : ifElse(newCondition, new1, new2);
+			}
+			case Filter(var base, var function): {
+				// A duplicate in the base is also one in the result.
+				Use baseUse = use == Use.DECISION || use == Use.DISTINCT_ELEMENTS ? Use.DISTINCT_ELEMENTS : Use.ELEMENTS;
+				SearchExpression newBase = transformOnce(base, false, baseUse);
+				SearchExpression newFunction = function instanceof Lambda lambda
+					? lambda.withBody(transformOnce(lambda.body(), false, Use.DECISION))
+					: transformOnce(function, false, Use.VALUE);
+				return newBase == base && newFunction == function ? expr : filter(newBase, newFunction);
+			}
+			case Union union:
+				return union.mapParts(part -> transformOnce(part, false, Use.DISTINCT_ELEMENTS));
+			case Intersection intersection:
+				return intersection.mapParts(part -> transformOnce(part, false, Use.DISTINCT_ELEMENTS));
+			default:
+				return expr.mapParts(part -> transformOnce(part, isCondition, Use.VALUE));
+		}
 	}
 
 	/**
-	 * {@link Not} of {@link Or} is {@link And} of {@link Not} (and pullout).
+	 * Applies the first matching rule to the given node.
+	 * 
+	 * @param use
+	 *        See {@link #transformOnce(SearchExpression, boolean, Use)}.
+	 * @return The given node, if no rule matches.
 	 */
-	public static Transformation distributeNotOr() {
-		Node b1 = exprCapture("b1");
-		Node b2 = exprCapture("b2");
+	private SearchExpression applyRule(SearchExpression expr, Use use) {
+		return switch (expr) {
+			// The empty collection in set operations.
+			case Union(var s1, var s2) when isEmptyCollection(s1) && isEmptyCollection(s2) -> literal(Collections.emptySet());
+			case Union(var s, var empty) when isEmptyCollection(empty) && isReplaceable(union(s, empty), s, use) -> s;
+			case Union(var empty, var s) when isEmptyCollection(empty) && isReplaceable(union(empty, s), s, use) -> s;
+			case Intersection(var s1, var s2) when isEmptyCollection(s1) || isEmptyCollection(s2) -> literal(Collections.emptySet());
 
-		return transformation(
-			not(or(b1, b2)),
-			and(not(b1), not(b2)));
+			// Filters with a known result.
+			case Filter(var s, var f) when isAlways(f, true) && isReplaceable(expr, s, use) -> s;
+			case Filter(var s, var f) when isAlways(f, false) || isEmptyCollection(s) -> literal(Collections.emptyList());
+
+			// A filter of a union is the union of the filters. This lets the database evaluate the filters
+			// of the queries in the union.
+			case Filter(Union(var s1, var s2), var f) when !isAlways(f, true) && (hasQuery(s1) || hasQuery(s2)) -> {
+				SearchExpression union = union(filter(s1, f), filter(s2, f));
+				yield use == Use.VALUE ? asList(union) : union;
+			}
+
+			// Conditions with a known result.
+			case IfElse(var condition, var s1, var s2) when isLiteral(condition, true) -> s1;
+			case IfElse(var condition, var s1, var s2) when isLiteral(condition, false) -> s2;
+
+			// A condition with boolean branches. An `or` returns the value of its first operand, if it
+			// counts as true.
+			case IfElse(var condition, var b1, var b2) when _replaceIf
+				&& isCondition(b1, use) && isCondition(b2, use) ->
+				or(isLiteral(b1, true) ? decision(condition, use) : and(condition, b1),
+					and(not(condition), b2));
+
+			case And(var left, var right) when isLiteral(left, false) -> left;
+			case And(var left, var right) when isLiteral(right, false) -> right;
+			case And(var left, var right) when isLiteral(left, true) -> decision(right, use);
+			case And(var left, var right) when isLiteral(right, true) -> decision(left, use);
+
+			case Or(var left, var right) when isLiteral(left, false) -> right;
+			case Or(var left, var right) when isLiteral(right, false) && (use == Use.DECISION || hasBooleanValue(left)) ->
+				left;
+			case Or(var left, var right) when isLiteral(left, true) -> left;
+			case Or(var left, var right) when isLiteral(right, true) && (use == Use.DECISION || hasBooleanValue(left)) ->
+				right;
+
+			case Not(Literal(Boolean value)) -> literal(Boolean.valueOf(!value.booleanValue()));
+
+			// Around another value, two negations convert it to a boolean.
+			case Not(Not(var b)) when isCondition(b, use) -> b;
+
+			// A negation is moved to the operands.
+			case Not(And(var b1, var b2)) -> or(not(b1), not(b2));
+			case Not(Or(var b1, var b2)) -> and(not(b1), not(b2));
+
+			default -> expr;
+		};
 	}
 
 	/**
-	 * {@link Not} of {@link And} is {@link Or} of {@link Not} (not pushdown).
+	 * The approximate number of nodes of the given expression after replacing each <code>if</code> with
+	 * boolean branches.
 	 */
-	public static Transformation distributeNotAnd() {
-		Node b1 = exprCapture("b1");
-		Node b2 = exprCapture("b2");
+	private static long sizeWithoutIf(SearchExpression expr) {
+		if (expr instanceof IfElse(var condition, var b1, var b2) && isConditionNode(expr)) {
+			return limited(4 + 2 * sizeWithoutIf(condition) + sizeWithoutIf(b1) + sizeWithoutIf(b2));
+		}
+		long result = 1;
+		for (SearchExpression part : expr.parts()) {
+			result = limited(result + sizeWithoutIf(part));
+		}
+		return result;
+	}
 
-		return transformation(
-			not(and(b1, b2)),
-			or(not(b1), not(b2)));
+	/** Prevents an overflow. */
+	private static long limited(long size) {
+		return Math.min(size, MAX_SIMPLIFIED_SIZE + 1);
 	}
 
 	/**
-	 * Contains in empty set is <code>false</code>.
+	 * Whether the given expression combines conditions. Together with the directly nested ones, it is the
+	 * condition whose size is limited.
+	 * 
+	 * @implNote An <code>if</code> is recognized before its branches are rewritten. Otherwise, each level
+	 *           of nested <code>if</code>s would be tested on its own.
 	 */
-	private static Transformation emptySetContains() {
-		Node x = exprCapture("x");
+	private static boolean isConditionNode(SearchExpression expr) {
+		return switch (expr) {
+			case And and -> true;
+			case Or or -> true;
+			case Not not -> true;
+			case IfElse(var condition, var b1, var b2) -> isCondition(b1) && isCondition(b2);
+			default -> false;
+		};
+	}
 
-		return transformation(
-			containsElement(literalEmptySet(), x),
-			literal(false));
+	private static boolean isCondition(SearchExpression expr) {
+		return isBoolean(expr) || isConditionNode(expr);
 	}
 
 	/**
-	 * Contains in singleton set is equals.
+	 * Whether a {@link Union} or {@link Filter} that only changes the kind of collection can be replaced
+	 * by its operand.
+	 * 
+	 * @param expr
+	 *        The union with an empty collection, or the filter that accepts all elements.
+	 * @param operand
+	 *        The operand delivering the elements.
+	 * @param use
+	 *        What is used of the value of the given expression.
 	 */
-	private static Transformation singletonContains() {
-		Node x = exprCapture("x");
-		Node y = exprCapture("y");
-
-		return transformation(
-			containsElement(singleton(y), x),
-			isEqual(x, y));
-	}
-
-	private static Transformation singletonLiteralContains() {
-		Node x = exprCapture("x");
-		Node singleton, element;
-		singleton = element = elementFromSingletonCapture("y");
-
-		return transformation(
-			containsElement(literal(singleton), x),
-			isEqual(x, literal(element)));
-	}
-
-	private static Transformation singleElementFromEmptySet() {
-		return transformation(
-			singleElement(literalEmptySet()),
-			literal(null));
-	}
-
-	private static Transformation singleElementFromSingleton() {
-		Node x = exprCapture("x");
-
-		return transformation(
-			singleElement(singleton(x)),
-			x);
+	private static boolean isReplaceable(SearchExpression expr, SearchExpression operand, Use use) {
+		boolean toSet = expr instanceof Union;
+		return switch (use) {
+			case VALUE -> toSet ? isSet(operand) : isList(operand);
+			// A single value may count as false, but not the collection containing it.
+			case DECISION -> isCollection(operand);
+			case ELEMENTS -> !toSet || isDistinct(operand);
+			case DISTINCT_ELEMENTS -> true;
+		};
 	}
 
 	/**
-	 * Eliminates if-else with boolean branches.
+	 * Whether a filter of the given expression can be evaluated by the database at least in parts.
 	 */
-	public static Transformation booleanIfElse() {
-		Node c = exprCapture("c");
-		Node b1 = booleanExprCapture("b1");
-		Node b2 = booleanExprCapture("b2");
+	private static boolean hasQuery(SearchExpression expr) {
+		return switch (expr) {
+			case All all -> true;
+			case KBQuery query -> true;
+			case Filter(var base, var function) -> hasQuery(base);
+			case Union(var s1, var s2) -> hasQuery(s1) || hasQuery(s2);
+			default -> false;
+		};
+	}
 
-		return transformation(
-			ifElse(c, b1, b2),
-			or(and(c, b1), and(not(c), b2)));
+	private static boolean isLiteral(SearchExpression expr, boolean expected) {
+		return expr instanceof Literal(var value) && Boolean.valueOf(expected).equals(value);
 	}
 
 	/**
-	 * Remove empty sets from unions.
+	 * Whether the given expression can be replaced by another one with the same decision.
 	 */
-	public static Transformation emptyUnion1() {
-		Node s = exprCapture("s");
-		Node empty = literalEmptySet();
-
-		return transformation(
-			union(s, empty),
-			s);
+	private static boolean isCondition(SearchExpression expr, Use use) {
+		return use == Use.DECISION ? isBoolean(expr) : hasBooleanValue(expr);
 	}
 
 	/**
-	 * Symmetric case to {@link #emptyUnion1()}.
+	 * An expression that is <code>true</code>, if the value of the given expression is equivalent to
+	 * <code>true</code>, and <code>false</code> otherwise. The given expression, if it is a condition.
 	 */
-	public static Transformation emptyUnion2() {
-		Node s = exprCapture("s");
-		Node empty = literalEmptySet();
-
-		return transformation(
-			union(empty, s),
-			s);
+	private static SearchExpression decision(SearchExpression expr, Use use) {
+		return isCondition(expr, use) ? expr : not(not(expr));
 	}
 
 	/**
-	 * Intersection with empty set is empty.
+	 * Whether the value of the given expression is <code>true</code> or <code>false</code>.
+	 * 
+	 * @implNote The value of an <code>or</code> is the value of one of its operands, that of a
+	 *           {@link Compare} is a number, and that of a {@link CompareOp} is <code>null</code>, if
+	 *           one of the compared values is <code>null</code>.
 	 */
-	public static Transformation emptyIntersection1() {
-		Node s = exprCapture("s");
-		Node empty = literalEmptySet();
-
-		return transformation(
-			intersection(s, empty),
-			empty);
+	private static boolean hasBooleanValue(SearchExpression expr) {
+		return switch (expr) {
+			case Or(var left, var right) -> hasBooleanValue(left) && hasBooleanValue(right);
+			case Compare comparison -> false;
+			case CompareOp comparison -> false;
+			default -> isBoolean(expr);
+		};
 	}
 
 	/**
-	 * Symmetric case to {@link #emptyIntersection1()}.
+	 * Whether the given expression is a condition.
 	 */
-	public static Transformation emptyIntersection2() {
-		Node s = exprCapture("s");
-		Node empty = literalEmptySet();
-
-		return transformation(
-			intersection(empty, s),
-			empty);
-	}
-
-	/**
-	 * Filter with <code>true</code> condition can be dropped.
-	 */
-	public static Transformation trueFilter() {
-		Node s = exprCapture("s");
-		Value x = valueCapture("x");
-
-		return transformation(
-			filter(s, lambda(x, literal(true))),
-			s);
-	}
-
-	/**
-	 * Filter with <code>false</code> condition is empty set.
-	 */
-	public static Transformation falseFilter() {
-		Node s = exprCapture("s");
-		Value x = valueCapture("x");
-
-		return transformation(
-			filter(s, lambda(x, literal(false))),
-			literalEmptySet());
-	}
-
-	/**
-	 * Filter of the empty set is the empty set.
-	 */
-	public static Transformation emptyFilter() {
-		Node f = exprCapture("f");
-
-		return transformation(
-			filter(literalEmptySet(), f),
-			literalEmptySet());
-	}
-
-	/**
-	 * If-else with <code>true</code> condition is the first branch.
-	 */
-	public static Transformation trueIfElse() {
-		Node s1 = exprCapture("s1");
-		Node s2 = exprCapture("s2");
-
-		return transformation(
-			ifElse(literal(true), s1, s2),
-			s1);
-	}
-
-	/**
-	 * If-else with <code>false</code> condition is the second branch.
-	 */
-	public static Transformation falseIfElse() {
-		Node s1 = exprCapture("s1");
-		Node s2 = exprCapture("s2");
-
-		return transformation(
-			ifElse(literal(false), s1, s2),
-			s2);
-	}
-
-	/**
-	 * And of <code>false</code> is <code>false</code>.
-	 */
-	public static Transformation andFalse1() {
-		Node b = exprCapture("b");
-
-		return transformation(
-			and(
-				literal(false),
-				b),
-			literal(false));
-	}
-
-	/**
-	 * Symmetric case of {@link #andFalse1()}.
-	 */
-	public static Transformation andFalse2() {
-		Node b = exprCapture("b");
-
-		return transformation(
-			and(
-				b,
-				literal(false)),
-			literal(false));
-	}
-
-	/**
-	 * {@link And} of <code>true</code> and some condition is the condition.
-	 */
-	public static Transformation andTrue1() {
-		Node b = exprCapture("b");
-
-		return transformation(
-			and(
-				literal(true),
-				b),
-			b);
-	}
-
-	/**
-	 * Symmetric case of {@link #andTrue1()}.
-	 */
-	public static Transformation andTrue2() {
-		Node b = exprCapture("b");
-
-		return transformation(
-			and(
-				b,
-				literal(true)),
-			b);
-	}
-
-	/**
-	 * {@link Or} of <code>false</code> and some condition is the condition.
-	 */
-	public static Transformation orFalse1() {
-		Node b = exprCapture("b");
-
-		return transformation(
-			or(
-				literal(false),
-				b),
-			b);
-	}
-
-	/**
-	 * Symmetric case of {@link #orFalse1()}.
-	 */
-	public static Transformation orFalse2() {
-		Node b = exprCapture("b");
-
-		return transformation(
-			or(
-				b,
-				literal(false)),
-			b);
-	}
-
-	/**
-	 * {@link Or} with <code>true</code> is <code>true</code>.
-	 */
-	public static Transformation orTrue1() {
-		Node b = exprCapture("b");
-
-		return transformation(
-			or(
-				literal(true),
-				b),
-			literal(true));
-	}
-
-	/**
-	 * Symmetric case of {@link #orTrue1()}.
-	 */
-	public static Transformation orTrue2() {
-		Node b = exprCapture("b");
-
-		return transformation(
-			or(
-				b,
-				literal(true)),
-			literal(true));
-	}
-
-	/**
-	 * Evaluates {@link Not} on a literal boolean.
-	 */
-	public static Transformation literalNot() {
-		Node b, notB;
-		b = notB = invertedBooleanCapture("b");
-
-		return transformation(
-			not(b),
-			notB);
-	}
-
-	/**
-	 * Removes duplicate {@link Not}s around a boolean. Around another value, they convert it to a boolean.
-	 */
-	public static Transformation duplicateNot() {
-		Node b = booleanExprCapture("b");
-
-		return transformation(
-			not(not(b)),
-			b);
+	private static boolean isBoolean(SearchExpression expr) {
+		return switch (expr) {
+			case Literal(var value) -> value instanceof Boolean;
+			default -> expr instanceof BooleanExpression;
+		};
 	}
 
 }

@@ -77,6 +77,13 @@ public class TestCommandErrors extends TestCase {
 		private final List<Shown> _shown = new ArrayList<>();
 
 		@Override
+		public Runnable showRetractableError(HTMLFragment content) {
+			Shown shown = new Shown(Kind.ERROR, content);
+			_shown.add(shown);
+			return () -> _shown.remove(shown);
+		}
+
+		@Override
 		public void showError(HTMLFragment content) {
 			_shown.add(new Shown(Kind.ERROR, content));
 		}
@@ -245,6 +252,30 @@ public class TestCommandErrors extends TestCase {
 		String html = render(shown.content());
 		assertContainsOnce(html, text(I18NConstants.ERROR_COMMAND_FAILED));
 		assertContainsOnce(html, "Broken invariant.");
+	}
+
+	/**
+	 * Tests that a failure reported for an input reads like the failure itself, and disappears with
+	 * the correction of the input.
+	 */
+	public void testCorrectableFailure() throws IOException {
+		TopLogicException detailed = new TopLogicException(ResKey.text(OPERATION));
+		detailed.initDetails(ResKey.text(REASON));
+		for (RuntimeException failure : List.of(detailed, new TopLogicException(ResKey.text(OPERATION), detailed),
+			new IllegalStateException(REASON))) {
+			RecordingSink plain = new RecordingSink();
+			CommandErrors.show(plain, failure);
+
+			List<Runnable> corrections = new ArrayList<>();
+			RecordingSink sink = new RecordingSink();
+			CommandErrors.show(sink, CommandErrors.correctable(failure, corrections::add));
+
+			assertEquals(render(plain.single().content()), render(sink.single().content()));
+			assertEquals(plain.single().kind(), sink.single().kind());
+
+			corrections.forEach(Runnable::run);
+			assertEquals(List.of(), sink._shown);
+		}
 	}
 
 	/**

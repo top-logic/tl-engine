@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.UnaryOperator;
 
 import junit.framework.Test;
 
@@ -55,7 +56,6 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
 import com.top_logic.model.security.DiscoverRight;
 
 /**
@@ -357,12 +357,12 @@ public class TestScriptMechanisms extends AbstractSearchExpressionTest {
 	 * A function passed to a script that reports whether it is called on behalf of the current
 	 * user, i.e. whether the calling script is evaluated with access checks.
 	 */
-	private static final class SecurityProbe extends SearchExpression {
+	private static final class SecurityProbe implements SearchExpression {
 
 		final List<Boolean> _calls = new ArrayList<>();
 
 		@Override
-		protected Object internalEval(EvalContext definitions, Args args) {
+		public Object internalEval(EvalContext definitions, Args args) {
 			if (!args.hasValue()) {
 				return this;
 			}
@@ -372,8 +372,8 @@ public class TestScriptMechanisms extends AbstractSearchExpressionTest {
 		}
 
 		@Override
-		public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-			throw new UnsupportedOperationException();
+		public SearchExpression mapParts(UnaryOperator<SearchExpression> mapping) {
+			return this;
 		}
 	}
 

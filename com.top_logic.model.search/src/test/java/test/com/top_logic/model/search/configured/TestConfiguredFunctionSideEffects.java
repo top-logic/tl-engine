@@ -148,10 +148,10 @@ public class TestConfiguredFunctionSideEffects extends AbstractSearchExpressionT
 		SearchExpression call = search(READING + "(null)");
 		assertTrue(call instanceof FunctionCall);
 		assertFalse(((FunctionCall) call).isSideEffectFree());
-		assertTrue(call.visit(HasSideEffects.INSTANCE, null).booleanValue());
+		assertTrue(HasSideEffects.test(call));
 
 		SearchExpression expr = search("list(" + READING + "(null)).size()");
-		assertTrue(expr.visit(HasSideEffects.INSTANCE, null).booleanValue());
+		assertTrue(HasSideEffects.test(expr));
 	}
 
 	private static void assertFree(String function, boolean expected) {

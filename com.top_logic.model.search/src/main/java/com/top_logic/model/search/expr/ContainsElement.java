@@ -8,43 +8,42 @@ package com.top_logic.model.search.expr;
 import java.util.Collection;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
- * {@link BinaryOperation} testing, whether {@link #getRight()} is an element of the collection
- * {@link #getLeft()}.
+ * {@link BinaryOperation} testing, whether {@link #right()} is an element of the collection
+ * {@link #left()}.
  * 
  * <p>
- * The operand {@link #getLeft()} is expected to be of collection type. The operand
- * {@link #getRight()} is of the collection contents type. The result is {@link Boolean}.
+ * The operand {@link #left()} is expected to be of collection type. The operand
+ * {@link #right()} is of the collection contents type. The result is {@link Boolean}.
  * </p>
  * 
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class ContainsElement extends BinaryOperation implements BooleanExpression {
-
-	/**
-	 * Creates a {@link ContainsElement}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 */
-	ContainsElement(SearchExpression left, SearchExpression right) {
-		super(left, right);
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitContainsElement(this, arg);
-	}
+public record ContainsElement(SearchExpression left, SearchExpression right)
+		implements BinaryOperation, BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Collection<?> set = asCollection(getLeft().evalWith(definitions, args));
-		Object element = getRight().evalWith(definitions, args);
+		Collection<?> set = SearchExpression.asCollection(left().evalWith(definitions, args));
+		Object element = right().evalWith(definitions, args);
 		return set.contains(element);
+	}
+
+	@Override
+	public ContainsElement withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new ContainsElement(newLeft, newRight);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

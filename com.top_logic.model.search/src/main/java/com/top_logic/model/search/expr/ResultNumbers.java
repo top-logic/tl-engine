@@ -80,11 +80,11 @@ public final class ResultNumbers {
 		SearchExpression objects;
 		Access attribute;
 		if (arguments[0] instanceof Access access) {
-			objects = access.getSelf();
+			objects = access.self();
 			attribute = access;
 		} else if (arguments[0] instanceof Foreach foreach) {
-			objects = foreach.getBase();
-			attribute = BoundExpression.accessOf(foreach.getFunction());
+			objects = foreach.base();
+			attribute = BoundExpression.accessOf(foreach.function());
 		} else {
 			return Optional.empty();
 		}

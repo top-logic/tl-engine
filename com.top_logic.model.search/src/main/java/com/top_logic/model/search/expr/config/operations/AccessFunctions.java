@@ -10,7 +10,6 @@ import static com.top_logic.model.search.expr.SearchExpression.*;
 import static com.top_logic.model.search.expr.config.operations.security.I18NConstants.ERROR_NOT_A_ROLE__VAL_EXPR;
 import static com.top_logic.model.search.expr.config.operations.security.I18NConstants.ERROR_NO_SUCH_ACCOUNT__VAL_EXPR;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Set;
@@ -433,7 +432,7 @@ public class AccessFunctions extends TLScriptFunctions {
 	public static final class CallCheck implements CallProperties {
 		@Override
 		public void check(Expr call, SearchExpression[] arguments) throws ConfigurationException {
-			if (!(arguments[0] instanceof FunctionCall checked && checked.getFunction() instanceof ConfiguredScript)) {
+			if (!(arguments[0] instanceof FunctionCall checked && checked.function() instanceof ConfiguredScript)) {
 				throw error(ERROR_CAN_CALL_NO_CALL__EXPR, call);
 			}
 		}
@@ -447,7 +446,7 @@ public class AccessFunctions extends TLScriptFunctions {
 		@Override
 		public Computed compute(SearchExpression[] arguments, EvalContext definitions) {
 			FunctionCall call = (FunctionCall) arguments[0];
-			Object[] values = Arrays.stream(call.getArguments())
+			Object[] values = call.arguments().stream()
 				.map(argument -> argument == null ? null : argument.eval(definitions))
 				.toArray();
 			return new Computed(Boolean.valueOf(ConfiguredTLScriptFunctions.Module.INSTANCE.getImplementationInstance()

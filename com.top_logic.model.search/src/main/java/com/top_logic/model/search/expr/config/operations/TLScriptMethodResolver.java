@@ -7,22 +7,15 @@
 package com.top_logic.model.search.expr.config.operations;
 
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Map.Entry;
-import java.util.TreeMap;
 
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
-import com.top_logic.basic.treexf.TreeMaterializer.Factory;
-import com.top_logic.model.search.expr.FunctionCall;
-import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.MethodResolver;
-import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
  * {@link MethodResolver} that offers methods in all extensions of {@link TLScriptFunctions} as
@@ -43,8 +36,6 @@ public class TLScriptMethodResolver extends AbstractConfiguredInstance<TLScriptM
 	}
 
 	private Map<String, TLScriptMethod> _functions;
-
-	private Map<Object, Factory> _factories;
 
 	/**
 	 * Create a {@link TLScriptMethodResolver}.
@@ -87,30 +78,6 @@ public class TLScriptMethodResolver extends AbstractConfiguredInstance<TLScriptM
 			}
 		}
 		_functions = functions;
-		_factories = createFactories(context, functions);
-	}
-
-	private static Map<Object, Factory> createFactories(InstantiationContext context,
-			Map<String, TLScriptMethod> functions) {
-		Map<Object, Factory> factories = new HashMap<>();
-		Map<Object, String> nameById = new HashMap<>();
-		for (Entry<String, TLScriptMethod> entry : new TreeMap<>(functions).entrySet()) {
-			TLScriptMethod function = entry.getValue();
-			Class<?> id = function.getExpressionType();
-			if (id == FunctionCall.class || Modifier.isAbstract(id.getModifiers())) {
-				// The function does not re-create expressions of a certain type.
-				continue;
-			}
-			String clash = nameById.putIfAbsent(id, entry.getKey());
-			if (clash != null) {
-				context.error("The functions '" + clash + "' and '" + entry.getKey() + "' both declare the result type '"
-					+ id.getName() + "'. Only the function that re-creates such an expression from its parts may declare it,"
-					+ " all others must declare '" + SearchExpression.class.getSimpleName() + "'.");
-				continue;
-			}
-			factories.put(id, new SearchBuilder.FunctionFactory(function));
-		}
-		return factories;
 	}
 
 	private String prefixLocalName(String scriptPrefix, String localScriptName) {
@@ -154,11 +121,6 @@ public class TLScriptMethodResolver extends AbstractConfiguredInstance<TLScriptM
 
 	private static void toLowerCase(char[] value, int index) {
 		value[index] = Character.toLowerCase(value[index]);
-	}
-
-	@Override
-	public Factory getFactory(Object type) {
-		return _factories.get(type);
 	}
 
 	@Override

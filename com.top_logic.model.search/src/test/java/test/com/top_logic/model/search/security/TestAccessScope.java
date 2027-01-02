@@ -88,7 +88,7 @@ import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.Sort;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.providers.AttributeByExpression;
@@ -1072,7 +1072,7 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 	public void testQueryMixedTypes() throws Exception {
 		// RevokedItem and AssignedItem are specializations nobody of the staff can see.
 		KBQuery query = query(ALL.formatted("GroupItem"));
-		assertEquals(3, query.getInstances().types().size());
+		assertEquals(3, query.instances().types().size());
 		assertExecution(DATABASE, 4, _staff, ALL.formatted("GroupItem"));
 		assertExecution(DATABASE, 2, _staff, filter("GroupItem", "$x.get(#amount) >= 2"));
 		// The user has a directly assigned role on one object of each type.
@@ -1433,9 +1433,8 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 	public void testSortSecuredAccess() throws Exception {
 		SearchExpression script = QueryExecutor.compileExpr(kb(), model(),
 			search(sorted("DiscoverItem", "Item", SORTED_IN_DATABASE.get(0)) + "firstElement()"));
-		Sort sort = (Sort) ((FunctionCall) script).getArguments()[0];
-		UpdateSecurityVisitor.disableSecurity(sort.getList());
-		QueryExecutor query = QueryExecutor.interpret(kb(), model(), script);
+		Sort sort = (Sort) ((FunctionCall) script).arguments().get(0);
+		QueryExecutor query = QueryExecutor.interpret(kb(), model(), withoutSecurity(script, sort.list()));
 		becomeUser(_root);
 		assertEquals("a", ((TLObject) query.execute()).tValueByName("name"));
 		becomeUser(_staff);
@@ -1768,11 +1767,17 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		}
 
 		SearchExpression sum = QueryExecutor.compileExpr(kb(), model(), search(numbers + ".sum()"));
-		UpdateSecurityVisitor.disableSecurity(((Access) ((FunctionCall) sum).getArguments()[0]).getSelf());
-		assertSecuredAccess(sum, Double.valueOf(7), Double.valueOf(0));
+		SearchExpression summedObjects = ((Access) ((FunctionCall) sum).arguments().get(0)).self();
+		assertSecuredAccess(withoutSecurity(sum, summedObjects), Double.valueOf(7), Double.valueOf(0));
 		SearchExpression groups = QueryExecutor.compileExpr(kb(), model(), search(sizes));
-		UpdateSecurityVisitor.disableSecurity(((FunctionCall) groups).getArguments()[0]);
-		assertSecuredAccess(groups, 4, 0);
+		SearchExpression groupedObjects = ((FunctionCall) groups).arguments().get(0);
+		assertSecuredAccess(withoutSecurity(groups, groupedObjects), 4, 0);
+	}
+
+	/** The given expression, in which the given part does not use security. */
+	private static SearchExpression withoutSecurity(SearchExpression expr, SearchExpression part) {
+		return expr == part ? UpdateSecurity.disableSecurity(part)
+			: expr.mapParts(child -> withoutSecurity(child, part));
 	}
 
 	private void assertSecuredAccess(SearchExpression script, Object allowed, Object denied) throws Exception {

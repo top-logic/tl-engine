@@ -84,7 +84,7 @@
 				>
 					<selection>
 						<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.ui.table.LabeledTableRowNaming$Name"
-							name="Demo A"
+							name="Demo A (Schnittstelle)"
 						/>
 						<selection-state boolean="true"/>
 					</selection>
@@ -857,7 +857,7 @@
 				>
 					<selection>
 						<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.ui.table.LabeledTableRowNaming$Name"
-							name="Demo A"
+							name="Demo A (Schnittstelle)"
 						/>
 						<selection-state boolean="true"/>
 					</selection>

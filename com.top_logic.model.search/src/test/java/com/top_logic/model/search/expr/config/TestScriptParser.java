@@ -46,6 +46,26 @@ public class TestScriptParser extends AbstractSearchExpressionTest {
 		assertNotNull(ScriptParser.parseTextFunction("Value: {$m}.", "m"));
 	}
 
+	/** The text of HTML is a script with the same meaning. */
+	public void testHtmlText() throws ScriptSyntaxException {
+		assertText("{{{}}}", "{{{}}}");
+		assertText("{{{Text}}}", "{{{Text}}}");
+		assertText("{{{<br/>}}}", "{{{<br/>}}}");
+		assertText("{{{<p>A &amp; \\{b\\} \\< \\\\</p>}}}", "{{{<p>A &amp; \\{b\\} \\< \\\\</p>}}}");
+		assertText("{{{<p class=\"a {$x}\" id=\"b\" title=\"{$y}\">{$x} {$y}</p>}}}",
+			"{{{<p class=\"a {$x}\" id=\"b\" title=\"{$y}\">{$x} {$y}</p>}}}");
+		assertText("{{{<p title=\"\\\"a\\\" \\{b\\} \\\\\"></p>}}}", "{{{<p title=\"\\\"a\\\" \\{b\\} \\\\\"></p>}}}");
+		assertText("{{{<script type=\"text/javascript\">a \\< \\{\\}</script>}}}",
+			"{{{<script type=\"text/javascript\">a \\< \\{\\}</script>}}}");
+		assertText("{{{<b>{{{{<i>{$x}</i>}}}}</b>}}}", "{{{<b>{ {{{<i>{$x}</i>}}} }</b>}}}");
+	}
+
+	private static void assertText(String expected, String script) throws ScriptSyntaxException {
+		String text = SearchBuilder.toSearchExpression(model(), ScriptParser.parseExpression(script)).toString();
+		assertEquals(expected, text);
+		assertEquals(expected, SearchBuilder.toSearchExpression(model(), ScriptParser.parseExpression(text)).toString());
+	}
+
 	public void testContentAfterTheEndIsAnError() {
 		ScriptSyntaxException ex = error(ScriptParser::parseExpression, "x ->\n  $x.size())");
 		assertError(ex, Kind.SYNTAX, 2, 12, JOIN);

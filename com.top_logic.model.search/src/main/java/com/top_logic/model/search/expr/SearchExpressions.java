@@ -5,15 +5,12 @@
  */
 package com.top_logic.model.search.expr;
 
-import java.io.IOException;
 import java.util.Collections;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.NamedConstant;
-import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.fragments.Fragments;
-import com.top_logic.model.search.expr.visit.Copy;
+import com.top_logic.model.search.expr.html.EndTagFragment;
 
 /**
  * Utilities for conveniently constructing {@link SearchExpression}s.
@@ -97,15 +94,15 @@ public class SearchExpressions extends SearchExpressionFactory {
 	 * to a certain precision for equality.
 	 * 
 	 * @param left
-	 *        See {@link BinaryOperation#getLeft()}.
+	 *        See {@link BinaryOperation#left()}.
 	 * @param right
-	 *        See {@link BinaryOperation#getRight()}.
+	 *        See {@link BinaryOperation#right()}.
 	 * @param precision
 	 *        Number of significant digits after the comma.
 	 */
 	public static SearchExpression isFloatEqual(SearchExpression left, SearchExpression right,
 			SearchExpression precision) {
-		return isEqual(round(left, precision), round(right, Copy.copy(precision)));
+		return isEqual(round(left, precision), round(right, precision));
 	}
 
 	/**
@@ -138,7 +135,7 @@ public class SearchExpressions extends SearchExpressionFactory {
 	 */
 	public static SearchExpression compareFloat(CompareKind kind, SearchExpression left,
 			SearchExpression right, SearchExpression precision) {
-		return compareOp(kind, round(left, precision), round(right, Copy.copy(precision)));
+		return compareOp(kind, round(left, precision), round(right, precision));
 	}
 
 	/**
@@ -184,12 +181,7 @@ public class SearchExpressions extends SearchExpressionFactory {
 	 * Creates a {@link #literal(Object)} {@link HTMLFragment} closing the given tag.
 	 */
 	public static SearchExpression endTag(String tag) {
-		return SearchExpressionFactory.literal(new HTMLFragment() {
-			@Override
-			public void write(DisplayContext context, TagWriter out) throws IOException {
-				out.endTag(tag);
-			}
-		});
+		return SearchExpressionFactory.literal(new EndTagFragment(tag));
 	}
 
 }

@@ -6,9 +6,9 @@
 package com.top_logic.model.search.expr;
 
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
 
 /**
  * {@link SearchExpression} annotated with source code.
@@ -21,7 +21,7 @@ import com.top_logic.model.search.expr.visit.Visitor;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class AnnotatedSearchExpression extends SearchExpression {
+public class AnnotatedSearchExpression implements SearchExpression {
 
 	private final String _source;
 
@@ -60,7 +60,7 @@ public class AnnotatedSearchExpression extends SearchExpression {
 	}
 
 	@Override
-	protected Object internalEval(EvalContext definitions, Args args) {
+	public Object internalEval(EvalContext definitions, Args args) {
 		return _code.evalWith(definitions, args);
 	}
 
@@ -83,8 +83,9 @@ public class AnnotatedSearchExpression extends SearchExpression {
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return _code.visit(visitor, arg);
+	public AnnotatedSearchExpression mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression code = mapping.apply(_code);
+		return code == _code ? this : new AnnotatedSearchExpression(_source, code);
 	}
 
 }

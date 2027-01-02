@@ -22,7 +22,7 @@ import com.top_logic.model.TLClass;
  * @param types
  *        The concrete types of the instances in the table.
  *
- * @see KBQuery#getInstances()
+ * @see KBQuery#instances()
  */
 public record TableInstances(TLClass classType, MOClass table, Set<TLClass> types) {
 

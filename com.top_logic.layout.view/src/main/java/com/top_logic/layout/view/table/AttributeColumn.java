@@ -14,7 +14,6 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
@@ -22,7 +21,6 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.DynamicVisibility;
-import com.top_logic.model.util.TLModelNamingConvention;
 
 /**
  * The {@code <column>} of a table: one column showing a model attribute of its rows.
@@ -32,6 +30,12 @@ import com.top_logic.model.util.TLModelNamingConvention;
  * sorted, filtered and searched, how wide the column is and what its header says - so declaring the
  * attribute is all such a column needs. Where the rows of the table are edited, an edited cell
  * writes its value to that attribute.
+ * </p>
+ *
+ * <p>
+ * In a table over rows of several types that have different attributes of that name, the column shows
+ * the values of all of them. Its header is the label of the attribute all of them override, or else
+ * consists of their different labels.
  * </p>
  *
  * <p>
@@ -123,7 +127,8 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 	public List<ColumnSetup> resolve(ColumnResolution scope) {
 		String attribute = _attribute;
 		TLStructuredTypePart part = scope.part(attribute);
-		return List.of(setup(attribute, derivedLabel(part), ColumnType.of(part),
+		return List.of(setup(attribute, ColumnDeclarations.attributeLabel(scope.rowTypes(), attribute),
+			ColumnType.of(part),
 			row -> ColumnProviderService.attributeValue(row, attribute),
 			new AttributeCellEditing(attribute, alwaysRequired(scope, attribute), declaredAnnotations()),
 			row -> holdsAttribute(row, attribute), scope).releasedIf(readable(scope, part)));
@@ -190,7 +195,7 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 	 * value, an unchecked checkbox, say -, while a row holding it shows its value, also an empty one.
 	 * A deleted object, which the row of an edit session may stand for, holds no attribute.
 	 */
-	private static boolean holdsAttribute(Object row, String attribute) {
+	public static boolean holdsAttribute(Object row, String attribute) {
 		if (!(row instanceof TLObject object)) {
 			return true;
 		}
@@ -220,14 +225,6 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 			}
 		}
 		return false;
-	}
-
-	/**
-	 * The label the column derives: the attribute's, and the attribute name for a row type that
-	 * holds no such attribute - or could not be resolved at all.
-	 */
-	private ResKey derivedLabel(TLStructuredTypePart part) {
-		return part != null ? TLModelNamingConvention.getTypePartLabelKey(part) : ResKey.text(_attribute);
 	}
 
 }

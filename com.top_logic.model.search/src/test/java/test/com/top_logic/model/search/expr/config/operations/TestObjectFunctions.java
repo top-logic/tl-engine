@@ -32,7 +32,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.operations.ObjectFunctions;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
@@ -257,8 +257,7 @@ public class TestObjectFunctions extends AbstractSearchExpressionTest {
 		String id = (String) eval(ID, _employee);
 		becomeUser(_user);
 
-		SearchExpression expr = search(RESOLVES);
-		UpdateSecurityVisitor.disableSecurity(expr);
+		SearchExpression expr = UpdateSecurity.disableSecurity(search(RESOLVES));
 		assertEquals(Boolean.TRUE, execute(expr, EMPLOYEE_TABLE, id));
 
 		QueryExecutor executor = QueryExecutor.compile(kb(), model(), search(RESOLVE));
@@ -335,8 +334,7 @@ public class TestObjectFunctions extends AbstractSearchExpressionTest {
 		String key = (String) eval(KEY, _employee);
 		becomeUser(_user);
 
-		SearchExpression expr = search(RESOLVES_KEY);
-		UpdateSecurityVisitor.disableSecurity(expr);
+		SearchExpression expr = UpdateSecurity.disableSecurity(search(RESOLVES_KEY));
 		assertEquals(Boolean.TRUE, execute(expr, key));
 
 		QueryExecutor executor = QueryExecutor.compile(kb(), model(), search(RESOLVE_KEY));

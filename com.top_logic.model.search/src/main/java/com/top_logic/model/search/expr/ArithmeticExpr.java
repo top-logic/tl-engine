@@ -13,17 +13,23 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey.Builder;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.util.Resources;
 
 /**
  * {@link BinaryOperation} implementing an arithmetic operation.
  *
+ * @param op
+ *        The arithmetic operation.
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class ArithmeticExpr extends BinaryOperation implements WithFlatMapSemantics<Object> {
-
-	private Op _op;
+public record ArithmeticExpr(Op op, SearchExpression left, SearchExpression right)
+		implements BinaryOperation, WithFlatMapSemantics<Object> {
 
 	/**
 	 * The arithmetic operator.
@@ -55,43 +61,21 @@ public class ArithmeticExpr extends BinaryOperation implements WithFlatMapSemant
 		MOD;
 	}
 
-	/**
-	 * Creates a {@link ArithmeticExpr}.
-	 */
-	ArithmeticExpr(Op op, SearchExpression left, SearchExpression right) {
-		super(left, right);
-		_op = op;
-	}
-
-	/**
-	 * The arithmetic operation.
-	 */
-	public Op getOp() {
-		return _op;
-	}
-
-	/**
-	 * @see #getOp()
-	 */
-	public void setOp(Op op) {
-		_op = op;
-	}
-
 	@Override
-	protected Object internalEval(EvalContext definitions, Args args) {
-		return compute(getLeft().evalWith(definitions, args), getRight().evalWith(definitions, args));
+	public Object internalEval(EvalContext definitions, Args args) {
+		return compute(left().evalWith(definitions, args), right().evalWith(definitions, args));
 	}
 
 	/**
 	 * Actually computes the result for concrete values.
 	 */
-	public final Object compute(Object leftResult, Object rightResult) {
+	public Object compute(Object leftResult, Object rightResult) {
 		return evalPotentialFlatMap(null, leftResult, rightResult);
 	}
 
 	@Override
 	public Object evalDirect(EvalContext definitions, Object leftResult, Object rightResult) {
-		if (_op == Op.ADD) {
+		if (op() == Op.ADD) {
 			if (leftResult instanceof ResKey || rightResult instanceof ResKey) {
 				return addResKey(leftResult, rightResult);
 			}
@@ -108,7 +92,7 @@ public class ArithmeticExpr extends BinaryOperation implements WithFlatMapSemant
 
 		double left = asDouble(leftResult);
 		double right = asDouble(rightResult);
-		switch (_op) {
+		switch (op()) {
 			case ADD:
 				return left + right;
 			case SUB:
@@ -121,7 +105,7 @@ public class ArithmeticExpr extends BinaryOperation implements WithFlatMapSemant
 				return left % right;
 		}
 
-		throw new UnreachableAssertion("No such operation: " + _op);
+		throw new UnreachableAssertion("No such operation: " + op());
 	}
 
 	private Object addString(Object left, Object right) {
@@ -131,7 +115,7 @@ public class ArithmeticExpr extends BinaryOperation implements WithFlatMapSemant
 		if (right == null) {
 			return left;
 		}
-		return asString(left) + asString(right);
+		return SearchExpression.asString(left) + SearchExpression.asString(right);
 	}
 
 	private Object addResKey(Object left, Object right) {
@@ -149,13 +133,13 @@ public class ArithmeticExpr extends BinaryOperation implements WithFlatMapSemant
 			if (left instanceof ResKey) {
 				leftPart = instance.getString((ResKey) left);
 			} else {
-				leftPart = asString(left);
+				leftPart = SearchExpression.asString(left);
 			}
 			String rightPart;
 			if (right instanceof ResKey) {
 				rightPart = instance.getString((ResKey) right);
 			} else {
-				rightPart = asString(right);
+				rightPart = SearchExpression.asString(right);
 			}
 			builder.add(locale, leftPart + rightPart);
 		}
@@ -163,9 +147,13 @@ public class ArithmeticExpr extends BinaryOperation implements WithFlatMapSemant
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitArithmetic(this, arg);
+	public ArithmeticExpr withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new ArithmeticExpr(op, newLeft, newRight);
 	}
 
+	@Override
+	public String toString() {
+		return ToString.toString(this);
+	}
 
 }

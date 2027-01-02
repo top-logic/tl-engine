@@ -49,6 +49,16 @@ public class CompiledAnd extends CompiledPredicate {
 	}
 
 	@Override
+	public Expression buildPreselection(EvalContext context) {
+		Expression left = _left.buildPreselection(context);
+		Expression right = _right.buildPreselection(context);
+		if (left == null) {
+			return right;
+		}
+		return right == null ? left : and(left, right);
+	}
+
+	@Override
 	public Object eval(TLObject item, EvalContext context) {
 		return SearchExpression.asBoolean(_left.eval(item, context))
 			&& SearchExpression.asBoolean(_right.eval(item, context));

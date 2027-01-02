@@ -6,64 +6,38 @@
 package com.top_logic.model.search.expr;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
- * {@link SearchExpression} representing a comparison operation between {@link #getLeft()} and
- * {@link #getRight()}.
+ * {@link SearchExpression} representing a comparison operation between {@link #left()} and
+ * {@link #right()}.
  * 
+ * @param kind
+ *        The compare operation to perform.
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ *
  * @see CompareKind
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class CompareOp extends BinaryOperation implements BooleanExpression {
-
-	private CompareKind _kind;
-
-	/**
-	 * Creates a {@link CompareOp}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 */
-	CompareOp(CompareKind kind, SearchExpression left, SearchExpression right) {
-		super(left, right);
-		_kind = kind;
-	}
-
-	/**
-	 * The compare operation to perform.
-	 */
-	public CompareKind getKind() {
-		return _kind;
-	}
-
-	/**
-	 * @see #getKind()
-	 */
-	public void setKind(CompareKind kind) {
-		_kind = kind;
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitCompareOp(this, arg);
-	}
+public record CompareOp(CompareKind kind, SearchExpression left, SearchExpression right)
+		implements BinaryOperation, BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Object left = getLeft().evalWith(definitions, args);
-		Object right = getRight().evalWith(definitions, args);
+		Object left = left().evalWith(definitions, args);
+		Object right = right().evalWith(definitions, args);
 		return compute(left, right);
 	}
 
 	/**
 	 * Actually computes the comparison based on the given concrete values.
 	 */
-	public final Boolean compute(Object left, Object right) {
-		return compare(left, right, _kind);
+	public Boolean compute(Object left, Object right) {
+		return compare(left, right, kind());
 	}
 
 	/**
@@ -113,8 +87,13 @@ public class CompareOp extends BinaryOperation implements BooleanExpression {
 	}
 
 	@Override
-	public Object getId() {
-		return getKind();
+	public CompareOp withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new CompareOp(kind, newLeft, newRight);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

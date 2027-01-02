@@ -82,7 +82,7 @@ public class AnnotatedFunctions extends TLScriptFunctions {
 		}
 
 		private static boolean is(SearchExpression[] arguments, String value) {
-			return arguments[0] instanceof Literal literal && value.equals(literal.getValue());
+			return arguments[0] instanceof Literal literal && value.equals(literal.value());
 		}
 	}
 

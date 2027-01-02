@@ -229,7 +229,7 @@ public class ScriptFunctionInventory {
 			new SimpleEntry<>("null", null),
 			Map.entry("text", "text"),
 			Map.entry("type", _argumentType))) {
-			Object[] arguments = new Object[method.getArguments().length];
+			Object[] arguments = new Object[method.arguments().size()];
 			Arrays.fill(arguments, kind.getValue());
 			if (method.isSideEffectFree() && method.canEvaluateAtCompileTime(arguments)) {
 				constant.add(kind.getKey());
@@ -267,20 +267,20 @@ public class ScriptFunctionInventory {
 
 	/** Whether the function receives the information, whether access checks are switched off. */
 	private static boolean dependsOnSecurity(FunctionCall method) {
-		if (method.getFunction() instanceof TLScriptMethod function) {
+		if (method.function() instanceof TLScriptMethod function) {
 			return Arrays.stream(function.getFunction().getMethod().getParameters())
 				.anyMatch(p -> p.isAnnotationPresent(UsesSecurity.class));
 		}
-		return method.getFunction().dependsOnSecurity();
+		return method.function().dependsOnSecurity();
 	}
 
 	/** Whether objects are removed from the result, a result that cannot contain any is not filtered. */
 	private static boolean isFiltered(FunctionCall method) {
-		return method.getFunction() instanceof TLScriptMethod function && function.getFunction().filtersResult();
+		return method.function() instanceof TLScriptMethod function && function.getFunction().filtersResult();
 	}
 
 	private String type(FunctionCall method) {
-		List<TLType> types = new ArrayList<>(Collections.nCopies(method.getArguments().length, _argumentType));
+		List<TLType> types = new ArrayList<>(Collections.nCopies(method.arguments().size(), _argumentType));
 		TLType type = method.getType(types);
 		if (type == null) {
 			return NONE;

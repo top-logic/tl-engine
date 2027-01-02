@@ -8,6 +8,7 @@ package test.com.top_logic.layout.view.table;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -28,6 +29,8 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.kbbased.storage.mappings.IntMapping;
 import com.top_logic.basic.format.DecimalFormatDefinition;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.I18NConstants;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.Inputs;
@@ -49,9 +52,11 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive.Kind;
+import com.top_logic.model.annotate.TLI18NKey;
 import com.top_logic.model.annotate.ui.Format;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
@@ -62,6 +67,7 @@ import com.top_logic.table.SortDirection;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.filter.ComparableColumnFilter;
 import com.top_logic.table.filter.TextColumnFilter;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.CompatibilityService;
 
 /**
@@ -529,7 +535,7 @@ public class TestColumnDeclarations extends TestCase {
 
 	/**
 	 * Should several row types hold an attribute of the name a {@code <column>} names, the column
-	 * shows the one of the type listed first.
+	 * takes its display, filter and order from the one of the type listed first.
 	 */
 	public void testAttributeColumnOfSeveralRowTypesTakesTheFirst() {
 		TLModule module = _rowType.getModule();
@@ -539,11 +545,72 @@ public class TestColumnDeclarations extends TestCase {
 		ColumnSetup otherFirst =
 			single(attributeColumn("count", null), new ColumnResolution(List.of(other, _rowType), null));
 		assertEquals(other.getPart("count"), otherFirst.type().part());
-		assertEquals(TLModelNamingConvention.getTypePartLabelKey(other.getPart("count")), otherFirst.label());
+		assertEquals("Attributes of the same label have this label.", "Count", text(otherFirst));
 
 		ColumnSetup rowFirst =
 			single(attributeColumn("count", null), new ColumnResolution(List.of(_rowType, other), null));
 		assertEquals(_rowType.getPart("count"), rowFirst.type().part());
+	}
+
+	/** A column showing unrelated attributes of several row types is labelled by all their labels. */
+	public void testLabelOfUnrelatedAttributesNamesAll() {
+		TLClass other = TLModelUtil.addClass(_rowType.getModule(), "Other");
+		TLModelUtil.addProperty(other, "count", _rowType.getModule().getType("Value"));
+		label(_rowType.getPart("count"), I18NConstants.SUBSESSION_LOAD);
+		label(other.getPart("count"), I18NConstants.SUBSESSION_CANCEL);
+
+		String load = text(I18NConstants.SUBSESSION_LOAD);
+		String cancel = text(I18NConstants.SUBSESSION_CANCEL);
+		assertEquals(load + TLModelI18N.LABEL_SEPARATOR + cancel, countLabel(_rowType, other));
+		assertEquals(cancel + TLModelI18N.LABEL_SEPARATOR + load, countLabel(other, _rowType));
+		assertEquals("A single type keeps the label of its attribute.", load, countLabel(_rowType));
+		assertEquals("A single type keeps the label of its attribute.", cancel, countLabel(other));
+
+		ColumnSetup offered = ColumnDeclarations.resolve(
+			ColumnDeclarations.offeredColumns(List.of(), List.of(_rowType, other)),
+			new ColumnResolution(List.of(_rowType, other), null)).stream()
+			.filter(setup -> "count".equals(setup.name())).findFirst().get();
+		assertEquals("An offered column is labelled as a declared one.",
+			load + TLModelI18N.LABEL_SEPARATOR + cancel, text(offered));
+	}
+
+	/** A column showing overrides of a common attribute is labelled as this common attribute. */
+	public void testLabelOfOverridesIsTheCommonOne() {
+		TLModule module = _rowType.getModule();
+		label(_rowType.getPart("count"), I18NConstants.SUBSESSION_LOAD);
+		TLClass special = TLModelUtil.addClass(module, "Special");
+		TLClass other = TLModelUtil.addClass(module, "Other");
+		for (TLClass type : List.of(special, other)) {
+			type.getGeneralizations().add(_rowType);
+			TLModelUtil.addProperty(type, "count", module.getType("Integer"));
+		}
+		label(special.getPart("count"), I18NConstants.SUBSESSION_CANCEL);
+
+		String load = text(I18NConstants.SUBSESSION_LOAD);
+		assertEquals(load, countLabel(special, other));
+		assertEquals(load, countLabel(special, _rowType));
+		assertEquals("A single type keeps the label of its attribute.", text(I18NConstants.SUBSESSION_CANCEL),
+			countLabel(special));
+	}
+
+	/** The displayed label of the column "count" of a table over rows of the given types. */
+	private String countLabel(TLClass... rowTypes) {
+		return text(single(attributeColumn("count", null), new ColumnResolution(List.of(rowTypes), null)));
+	}
+
+	private static String text(ColumnSetup setup) {
+		return text(setup.label());
+	}
+
+	private static String text(ResKey label) {
+		return Resources.getInstance(Locale.ENGLISH).getString(label);
+	}
+
+	/** Annotates the given attribute with the given label. */
+	private static void label(TLStructuredTypePart part, ResKey label) {
+		TLI18NKey annotation = TypedConfiguration.newConfigItem(TLI18NKey.class);
+		annotation.setValue(label);
+		part.setAnnotation(annotation);
 	}
 
 	/** A task of the given type, holding the classifier of the given name. */
@@ -645,15 +712,17 @@ public class TestColumnDeclarations extends TestCase {
 
 	/**
 	 * Test suite requiring the {@link ColumnProviderService}, which every declared column is built
-	 * through, the {@link AttributeSettings} its display of an attribute value consults, and the
-	 * {@link CompatibilityService} an attribute is asked about its storage through.
+	 * through, the {@link AttributeSettings} its display of an attribute value consults, the
+	 * {@link CompatibilityService} an attribute is asked about its storage through, and the
+	 * {@link ResourcesModule} with the labels of the attributes.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestColumnDeclarations.class,
 				ColumnProviderService.Module.INSTANCE,
 				AttributeSettings.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE));
+				CompatibilityService.Module.INSTANCE,
+				ResourcesModule.Module.INSTANCE));
 	}
 
 }

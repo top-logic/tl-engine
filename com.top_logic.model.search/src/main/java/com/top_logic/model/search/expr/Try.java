@@ -5,10 +5,12 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.function.UnaryOperator;
+
 import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.util.error.FailureWithValue;
 
 /**
@@ -19,79 +21,48 @@ import com.top_logic.util.error.FailureWithValue;
  * occurs.
  * </p>
  *
+ * @param tryBlock
+ *        The {@link SearchExpression} being executed in the try block.
+ * @param catchBlock
+ *        The optional {@link SearchExpression} being executed when an exception occurs.
+ *
  * @author <a href="mailto:jhu@top-logic.com">jhu</a>
  */
-public class Try extends SearchExpression {
-
-	private SearchExpression _tryBlock;
-
-	private SearchExpression _catchBlock;
-
-	/**
-	 * Creates a new {@link Try}.
-	 *
-	 * @param tryBlock
-	 *        The expression to execute in the try block.
-	 * @param catchBlock
-	 *        The optional expression to execute when an exception occurs, may be null.
-	 */
-	public Try(SearchExpression tryBlock, SearchExpression catchBlock) {
-		_tryBlock = tryBlock;
-		_catchBlock = catchBlock;
-	}
-
-	/**
-	 * The {@link SearchExpression} being executed in the try block.
-	 */
-	public SearchExpression getTryBlock() {
-		return _tryBlock;
-	}
-
-	/**
-	 * @see #getTryBlock()
-	 */
-	public void setTryBlock(SearchExpression tryBlock) {
-		_tryBlock = tryBlock;
-	}
-
-	/**
-	 * The optional {@link SearchExpression} being executed when an exception occurs.
-	 */
-	public SearchExpression getCatchBlock() {
-		return _catchBlock;
-	}
-
-	/**
-	 * @see #getCatchBlock()
-	 */
-	public void setCatchBlock(SearchExpression catchBlock) {
-		_catchBlock = catchBlock;
-	}
+public record Try(SearchExpression tryBlock, SearchExpression catchBlock)
+		implements SearchExpression {
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitTry(this, arg);
-	}
-
-	@Override
-	protected Object internalEval(EvalContext definitions, Args args) {
+	public Object internalEval(EvalContext definitions, Args args) {
 		try {
 			// Execute the try block
-			return _tryBlock.eval(definitions);
+			return tryBlock().eval(definitions);
 		} catch (Exception e) {
 			if (definitions.isCancelled()) {
 				// The cancellation is not for the script to handle.
 				throw e;
 			}
 			// If no catch function provided, return null
-			if (_catchBlock == null) {
+			if (catchBlock() == null) {
 				return null;
 			}
 
 			// Execute the catch block with the error message and the thrown value as arguments.
-			return _catchBlock.evalFunction(definitions).eval(definitions, FailureWithValue.message(e),
+			return catchBlock().evalFunction(definitions).eval(definitions, FailureWithValue.message(e),
 				FailureWithValue.value(e));
 		}
+	}
+
+	@Override
+	public Try mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newTryBlock = mapping.apply(tryBlock);
+		SearchExpression newCatchBlock = catchBlock == null ? null : mapping.apply(catchBlock);
+		return newTryBlock == tryBlock && newCatchBlock == catchBlock ? this
+			: new Try(newTryBlock, newCatchBlock);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

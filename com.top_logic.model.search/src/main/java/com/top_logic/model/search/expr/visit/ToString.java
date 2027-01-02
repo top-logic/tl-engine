@@ -7,12 +7,16 @@ package com.top_logic.model.search.expr.visit;
 
 import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
 
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.layout.basic.fragments.RenderedFragment;
 import com.top_logic.model.search.expr.Access;
 import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.And;
+import com.top_logic.model.search.expr.AnnotatedSearchExpression;
 import com.top_logic.model.search.expr.ArithmeticExpr;
 import com.top_logic.model.search.expr.AssociationNavigation;
 import com.top_logic.model.search.expr.At;
@@ -29,6 +33,7 @@ import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
 import com.top_logic.model.search.expr.FunctionCall;
+import com.top_logic.model.search.expr.FunctionValue;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.InstanceOf;
@@ -54,12 +59,14 @@ import com.top_logic.model.search.expr.Size;
 import com.top_logic.model.search.expr.Sort;
 import com.top_logic.model.search.expr.StringContains;
 import com.top_logic.model.search.expr.StringEndsWith;
+import com.top_logic.model.search.expr.StringOperation;
 import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
 import com.top_logic.model.search.expr.UnaryOperation;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.Var;
+import com.top_logic.model.search.expr.config.ExprPrinter;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.html.AttributeMacro;
 import com.top_logic.model.search.expr.html.HtmlMacro;
@@ -67,420 +74,284 @@ import com.top_logic.model.search.expr.html.TagMacro;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Visitor creating a human-readable representation of a {@link SearchExpression} model.
+ * Output of a {@link SearchExpression} as human-readable text.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class ToString implements Visitor<Void, StringBuilder> {
-
-	/**
-	 * Singleton {@link ToString} instance.
-	 */
-	public static final ToString INSTANCE = new ToString();
+public final class ToString {
 
 	private ToString() {
-		// Singleton constructor.
+		// Static methods only.
 	}
 
-	@Override
-	public Void visitLambda(Lambda expr, StringBuilder out) {
-		out.append("(");
-		out.append(expr.getName());
-		out.append(" -> ");
-		expr.getBody().visit(this, out);
-		out.append(")");
-
-		return none();
-	}
-
-	@Override
-	public Void visitCall(Call expr, StringBuilder out) {
-		SearchExpression function = expr.getFunction();
-		if (function instanceof Lambda) {
-			Lambda lambda = (Lambda) function;
-			out.append("{");
-			out.append(lambda.getName());
-			out.append(" = ");
-			expr.getArgument().visit(this, out);
-			out.append("; ");
-			lambda.getBody().visit(this, out);
-			out.append("; ");
-			out.append("}");
-		} else {
-			function.visit(this, out);
-			out.append("(");
-			expr.getArgument().visit(this, out);
-			out.append(")");
+	/**
+	 * Implementation of {@link Object#toString()} for a {@link SearchExpression}.
+	 */
+	public static String toString(SearchExpression expr) {
+		StringBuilder out = new StringBuilder();
+		try {
+			append(out, expr);
+		} catch (Exception ex) {
+			// Without thread context, printing model part names fails.
+			out.append("ERROR: ");
+			out.append(ex.getClass().getName());
+			out.append(": ");
+			out.append(ex.getMessage());
 		}
-
-		return none();
+		return out.toString();
 	}
 
-	@Override
-	public Void visitRecursion(Recursion recursion, StringBuilder out) {
-		out.append(SearchBuilder.RECURSION_FUN);
-		out.append("(");
-		recursion.getStart().visit(this, out);
-		out.append(", ");
-		recursion.getFunction().visit(this, out);
-		out.append(", ");
-		out.append(recursion.getMinDepth());
-		out.append(", ");
-		out.append(recursion.getMaxDepth());
-		out.append(")");
-
-		return none();
-	}
-
-	@Override
-	public Void visitVar(Var expr, StringBuilder out) {
-		out.append('$');
-		out.append(expr.getName());
-
-		return none();
-	}
-
-	@Override
-	public Void visitAll(All expr, StringBuilder out) {
-		out.append("all(");
-		out.append(TLModelUtil.qualifiedName(expr.getInstanceType()));
-		out.append(")");
-		return none();
-	}
-
-	@Override
-	public Void visitKBQuery(KBQuery expr, StringBuilder out) {
-		out.append("query(");
-		out.append(expr.getQuery());
-		out.append(" : ");
-		out.append(expr.getClassType());
-		for (SearchExpression filter : expr.getFilters()) {
-			out.append(", filter: ");
-			filter.visit(this, out);
-		}
-		KBQuery unrestricted = expr.getUnrestricted();
-		if (unrestricted != null) {
-			out.append(", unrestricted: ");
-			unrestricted.visit(this, out);
-		}
-		out.append(")");
-		return none();
-	}
-
-	@Override
-	public Void visitInstanceOf(InstanceOf expr, StringBuilder out) {
-		out.append('(');
-		expr.getValue().visit(this, out);
-		out.append(" instanceof ");
-		out.append(TLModelUtil.qualifiedName(expr.getCheckType()));
-		out.append(')');
-		return none();
-	}
-
-	@Override
-	public Void visitUnion(Union expr, StringBuilder out) {
-		binaryOperation(out, "union", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitIntersection(Intersection expr, StringBuilder out) {
-		binaryOperation(out, "intersection", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitForeach(Foreach expr, StringBuilder out) {
-		operation(out, expr.isSkipReadDenied() ? "map" : "foreach", expr.getBase(), expr.getFunction());
-		return none();
-	}
-
-	@Override
-	public Void visitFlatten(Flatten expr, StringBuilder out) {
-		unaryOperation(out, "flatten", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitSingleton(Singleton expr, StringBuilder out) {
-		unaryOperation(out, "singleton", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitSingleElement(SingleElement expr, StringBuilder out) {
-		unaryOperation(out, "singleElement", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitFilter(Filter expr, StringBuilder out) {
-		operation(out, "filter", expr.getBase(), expr.getFunction());
-		return none();
-	}
-
-	@Override
-	public Void visitFunctionCall(FunctionCall expr, StringBuilder out) {
-		operation(out, expr.getName(), expr.getArguments());
-		return none();
-	}
-
-	@Override
-	public Void visitAccess(Access expr, StringBuilder out) {
-		expr.getSelf().visit(this, out);
-		out.append(".");
-		out.append(expr.getPart().getName());
-
-		return none();
-	}
-
-	@Override
-	public Void visitAt(At expr, StringBuilder out) {
-		expr.getSelf().visit(this, out);
-		out.append("[");
-		expr.getIndex().visit(this, out);
-		out.append("]");
-
-		return none();
-	}
-
-	@Override
-	public Void visitUpdate(Update expr, StringBuilder out) {
-		expr.getSelf().visit(this, out);
-		out.append(".update(");
-		out.append("`");
-		out.append(expr.getPart());
-		out.append("`");
-		out.append(", ");
-		expr.getValue().visit(this, out);
-		out.append(")");
-
-		return none();
-	}
-
-	@Override
-	public Void visitBlock(Block expr, StringBuilder out) {
-		out.append("{");
-		for (SearchExpression content : expr.getContents()) {
-			content.visit(this, out);
-			out.append("; ");
-		}
-		out.append("}");
-
-		return none();
-	}
-
-	@Override
-	public Void visitReferers(Referers expr, StringBuilder out) {
-		expr.getTarget().visit(this, out);
-		out.append(".");
-		out.append("referers(`");
-		out.append(TLModelUtil.qualifiedName(expr.getReference()));
-		out.append("`)");
-
-		return none();
-	}
-
-	@Override
-	public Void visitAssociationNavigation(AssociationNavigation expr, StringBuilder out) {
-		out.append(expr.getDestinationEnd().getOwner().getName());
-		out.append(".");
-		out.append(expr.getDestinationEnd().getName());
-		out.append(" for ");
-		out.append(expr.getSourceEnd().getOwner().getName());
-		out.append(".");
-		out.append(expr.getSourceEnd().getName());
-		out.append(" = ");
-		expr.getSource().visit(this, out);
-
-		return none();
-	}
-
-	@Override
-	public Void visitLiteral(Literal expr, StringBuilder out) {
-		Object value = expr.getValue();
-		if (value instanceof String) {
-			out.append('"');
-			out.append(value);
-			out.append('"');
-		} else if (value instanceof Collection<?> && ((Collection<?>) value).isEmpty()) {
-			out.append("none()");
-		} else {
-			out.append(value);
-		}
-		return none();
-	}
-
-	@Override
-	public Void visitIsEmpty(IsEmpty expr, StringBuilder out) {
-		unaryOperation(out, "isEmpty", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitNot(Not expr, StringBuilder out) {
-		unaryOperation(out, "not", expr);
-		return none();
-	}
-	
-	@Override
-	public Void visitArithmetic(ArithmeticExpr expr, StringBuilder arg) {
-		operation(arg, expr.getOp().name().toLowerCase(), expr.getLeft(), expr.getRight());
-		return none();
-	}
-
-	@Override
-	public Void visitAnd(And expr, StringBuilder out) {
-		binaryOperation(out, "and", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitOr(Or expr, StringBuilder out) {
-		binaryOperation(out, "or", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitIfElse(IfElse expr, StringBuilder out) {
-		out.append('(');
-		expr.getCondition().visit(this, out);
-		out.append(" ? ");
-		expr.getIfClause().visit(this, out);
-		out.append(" : ");
-		expr.getElseClause().visit(this, out);
-		out.append(')');
-		return none();
-	}
-
-	@Override
-	public Void visitEquals(IsEqual expr, StringBuilder out) {
-		binaryOperation(out, "isEqual", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitCompare(Compare expr, StringBuilder out) {
-		operation(out, "compare", expr.getLeft(), expr.getRight());
-		return none();
-	}
-
-	@Override
-	public Void visitCompareOp(CompareOp expr, StringBuilder out) {
-		expr.getLeft().visit(this, out);
-		out.append(" ");
-		out.append(expr.getKind().getOperator());
-		out.append(" ");
-		expr.getRight().visit(this, out);
-		return none();
-	}
-
-	@Override
-	public Void visitRound(Round expr, StringBuilder out) {
-		operation(out, "round", expr.getLeft(), expr.getRight());
-		return none();
-	}
-
-	@Override
-	public Void visitGetDay(GetDay expr, StringBuilder out) {
-		operation(out, "day", expr.getArgument());
-		return none();
-	}
-
-	@Override
-	public Void visitStringEquals(IsStringEqual expr, StringBuilder out) {
-		operation(out, "isStringEqual", expr.getLeft(), expr.getRight(), literal(expr.isCaseSensitive()));
-		return none();
-	}
-
-	@Override
-	public Void visitStringGreater(IsStringGreater expr, StringBuilder out) {
-		operation(out, "isStringGreater", expr.getLeft(), expr.getRight(), literal(expr.isCaseSensitive()));
-		return none();
-	}
-
-	@Override
-	public Void visitStringContains(StringContains expr, StringBuilder out) {
-		operation(out, "stringContains", expr.getLeft(), expr.getRight(), literal(expr.isCaseSensitive()));
-		return none();
-	}
-
-	@Override
-	public Void visitStringStartsWith(StringStartsWith expr, StringBuilder out) {
-		operation(out, "stringStartsWith", expr.getLeft(), expr.getRight(), literal(expr.isCaseSensitive()));
-		return none();
-	}
-
-	@Override
-	public Void visitStringEndsWith(StringEndsWith expr, StringBuilder out) {
-		operation(out, "stringEndsWith", expr.getLeft(), expr.getRight(), literal(expr.isCaseSensitive()));
-		return none();
-	}
-
-	@Override
-	public Void visitDesc(Desc expr, StringBuilder out) {
-		operation(out, "desc", expr.getArgument());
-		return none();
-	}
-
-	@Override
-	public Void visitLength(Length expr, StringBuilder arg) {
-		operation(arg, "length", expr.getArgument());
-		return none();
-	}
-
-	@Override
-	public Void visitSize(Size expr, StringBuilder arg) {
-		operation(arg, "size", expr.getArgument());
-		return none();
-	}
-
-	@Override
-	public Void visitList(ListExpr expr, StringBuilder arg) {
-		operation(arg, "list", expr.getElements());
-		return none();
-	}
-
-	@Override
-	public Void visitSort(Sort expr, StringBuilder arg) {
-		operation(arg, "sort", expr.getList(), expr.getComparator());
-		return none();
-	}
-
-	@Override
-	public Void visitContainsElement(ContainsElement expr, StringBuilder out) {
-		binaryOperation(out, "containsElement", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitContainsAll(ContainsAll expr, StringBuilder out) {
-		binaryOperation(out, "containsAll", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitContainsSome(ContainsSome expr, StringBuilder out) {
-		binaryOperation(out, "containsSome", expr);
-		return none();
-	}
-
-	@Override
-	public Void visitHtml(HtmlMacro expr, StringBuilder arg) {
-		arg.append("{{{");
-		for (SearchExpression content : expr.getContents()) {
-			if (isHtmlNative(content)) {
-				content.visit(this, arg);
-			} else {
-				// An embedded expression, e.g. a variable reference: must be wrapped in "{...}"
-				// to be distinguishable from literal HTML content.
-				arg.append('{');
-				content.visit(this, arg);
-				arg.append('}');
+	/**
+	 * Appends the text of the given expression.
+	 */
+	public static void append(StringBuilder out, SearchExpression expr) {
+		switch (expr) {
+			case Lambda node -> {
+				out.append("(");
+				out.append(node.name());
+				out.append(" -> ");
+				append(out, node.body());
+				out.append(")");
 			}
+			case Call node -> {
+				SearchExpression function = node.function();
+				if (function instanceof Lambda) {
+					Lambda lambda = (Lambda) function;
+					out.append("{");
+					out.append(lambda.name());
+					out.append(" = ");
+					append(out, node.argument());
+					out.append("; ");
+					append(out, lambda.body());
+					out.append("; ");
+					out.append("}");
+				} else {
+					append(out, function);
+					out.append("(");
+					append(out, node.argument());
+					out.append(")");
+				}
+			}
+			case Recursion node -> {
+				out.append(SearchBuilder.RECURSION_FUN);
+				out.append("(");
+				append(out, node.start());
+				out.append(", ");
+				append(out, node.function());
+				out.append(", ");
+				out.append(node.minDepth());
+				out.append(", ");
+				out.append(node.maxDepth());
+				out.append(")");
+			}
+			case Var node -> {
+				out.append('$');
+				out.append(node.name());
+			}
+			case All node -> {
+				out.append("all(");
+				out.append(TLModelUtil.qualifiedName(node.instanceType()));
+				out.append(")");
+			}
+			case KBQuery node -> {
+				out.append("query(");
+				out.append(node.query());
+				out.append(" : ");
+				out.append(node.getClassType());
+				for (SearchExpression filter : node.filters()) {
+					out.append(", filter: ");
+					append(out, filter);
+				}
+				KBQuery unrestricted = node.unrestricted();
+				if (unrestricted != null) {
+					out.append(", unrestricted: ");
+					append(out, unrestricted);
+				}
+				out.append(")");
+			}
+			case InstanceOf node -> {
+				out.append('(');
+				append(out, node.value());
+				out.append(" instanceof ");
+				out.append(TLModelUtil.qualifiedName(node.checkType()));
+				out.append(')');
+			}
+			case Union node -> binaryOperation(out, "union", node);
+			case Intersection node -> binaryOperation(out, "intersection", node);
+			case Foreach node -> operation(out, node.skipReadDenied() ? "map" : "foreach", node.base(),
+				node.function());
+			case Flatten node -> unaryOperation(out, "flatten", node);
+			case Singleton node -> unaryOperation(out, "singleton", node);
+			case SingleElement node -> unaryOperation(out, "singleElement", node);
+			case Filter node -> operation(out, "filter", node.base(), node.function());
+			case FunctionCall node -> operation(out, node.getName(), node.arguments());
+			case Access node -> {
+				append(out, node.self());
+				out.append(".");
+				out.append(node.part().getName());
+			}
+			case At node -> {
+				append(out, node.self());
+				out.append("[");
+				append(out, node.index());
+				out.append("]");
+			}
+			case Update node -> {
+				append(out, node.self());
+				out.append(".update(");
+				out.append("`");
+				out.append(node.part());
+				out.append("`");
+				out.append(", ");
+				append(out, node.value());
+				out.append(")");
+			}
+			case Block node -> {
+				out.append("{");
+				for (SearchExpression content : node.contents()) {
+					append(out, content);
+					out.append("; ");
+				}
+				out.append("}");
+			}
+			case Referers node -> {
+				append(out, node.target());
+				out.append(".");
+				out.append("referers(`");
+				out.append(TLModelUtil.qualifiedName(node.reference()));
+				out.append("`)");
+			}
+			case AssociationNavigation node -> {
+				out.append(node.destinationEnd().getOwner().getName());
+				out.append(".");
+				out.append(node.destinationEnd().getName());
+				out.append(" for ");
+				out.append(node.sourceEnd().getOwner().getName());
+				out.append(".");
+				out.append(node.sourceEnd().getName());
+				out.append(" = ");
+				append(out, node.source());
+			}
+			case Literal node -> {
+				Object value = node.value();
+				if (value instanceof String) {
+					out.append('"');
+					out.append(value);
+					out.append('"');
+				} else if (value instanceof Collection<?> && ((Collection<?>) value).isEmpty()) {
+					out.append("none()");
+				} else if (value instanceof RenderedFragment text) {
+					out.append(ExprPrinter.quoteHtml(text.getRenderedContent()));
+				} else {
+					out.append(value);
+				}
+			}
+			case IsEmpty node -> unaryOperation(out, "isEmpty", node);
+			case Not node -> unaryOperation(out, "not", node);
+			case ArithmeticExpr node -> operation(out, node.op().name().toLowerCase(), node.left(), node.right());
+			case And node -> binaryOperation(out, "and", node);
+			case Or node -> binaryOperation(out, "or", node);
+			case IfElse node -> {
+				out.append('(');
+				append(out, node.condition());
+				out.append(" ? ");
+				append(out, node.ifClause());
+				out.append(" : ");
+				append(out, node.elseClause());
+				out.append(')');
+			}
+			case IsEqual node -> binaryOperation(out, "isEqual", node);
+			case Compare node -> operation(out, "compare", node.left(), node.right());
+			case CompareOp node -> {
+				append(out, node.left());
+				out.append(" ");
+				out.append(node.kind().getOperator());
+				out.append(" ");
+				append(out, node.right());
+			}
+			case Round node -> operation(out, "round", node.left(), node.right());
+			case GetDay node -> operation(out, "day", node.argument());
+			case IsStringEqual node -> stringOperation(out, "isStringEqual", node);
+			case IsStringGreater node -> stringOperation(out, "isStringGreater", node);
+			case StringContains node -> stringOperation(out, "stringContains", node);
+			case StringStartsWith node -> stringOperation(out, "stringStartsWith", node);
+			case StringEndsWith node -> stringOperation(out, "stringEndsWith", node);
+			case Desc node -> operation(out, "desc", node.argument());
+			case Length node -> operation(out, "length", node.argument());
+			case Size node -> operation(out, "size", node.argument());
+			case ListExpr node -> operation(out, "list", node.elements());
+			case Sort node -> operation(out, "sort", node.list(), node.comparator());
+			case ContainsElement node -> binaryOperation(out, "containsElement", node);
+			case ContainsAll node -> binaryOperation(out, "containsAll", node);
+			case ContainsSome node -> binaryOperation(out, "containsSome", node);
+			case HtmlMacro node -> {
+				out.append("{{{");
+				for (SearchExpression content : node.contents()) {
+					if (isHtmlNative(content)) {
+						append(out, content);
+					} else {
+						appendEmbedded(out, content);
+					}
+				}
+				out.append("}}}");
+			}
+			case TagMacro node -> {
+				out.append('<');
+				out.append(node.tag());
+				for (SearchExpression attr : node.attributes()) {
+					append(out, attr);
+				}
+				if (node.empty()) {
+					out.append("/>");
+				} else {
+					out.append('>');
+				}
+			}
+			case AttributeMacro node -> {
+				out.append(' ');
+				out.append(node.name());
+				out.append('=');
+				out.append('"');
+				if (node.value() instanceof HtmlMacro values) {
+					for (SearchExpression content : values.contents()) {
+						appendAttributeContent(out, content);
+					}
+				} else {
+					appendAttributeContent(out, node.value());
+				}
+				out.append('"');
+			}
+			case Try node -> {
+				out.append("try(");
+				append(out, node.tryBlock());
+				if (node.catchBlock() != null) {
+					out.append(", ");
+					append(out, node.catchBlock());
+				}
+				out.append(")");
+			}
+			case FunctionValue node -> append(out, node.getFunction());
+			case AnnotatedSearchExpression node -> append(out, node.getExecutable());
+			default -> operation(out, expr.getClass().getSimpleName(), expr.parts());
 		}
-		arg.append("}}}");
-		return none();
+	}
+
+	private static void appendAttributeContent(StringBuilder out, SearchExpression content) {
+		if (content instanceof Literal(RenderedFragment text)) {
+			out.append(ExprPrinter.quoteAttribute(text.getRenderedContent()));
+		} else {
+			appendEmbedded(out, content);
+		}
+	}
+
+	/**
+	 * Appends an expression embedded into HTML, e.g. a variable reference: it must be wrapped in "{...}"
+	 * to be distinguishable from literal HTML content.
+	 */
+	private static void appendEmbedded(StringBuilder out, SearchExpression expr) {
+		out.append('{');
+		append(out, expr);
+		out.append('}');
 	}
 
 	/**
@@ -494,58 +365,28 @@ public class ToString implements Visitor<Void, StringBuilder> {
 		if (content instanceof Literal) {
 			// Literal HTML text and end tags are compiled to a literal HTMLFragment, see
 			// SearchExpressions.text(String) and SearchExpressions.endTag(String).
-			return ((Literal) content).getValue() instanceof HTMLFragment;
+			return ((Literal) content).value() instanceof HTMLFragment;
 		}
 		return false;
 	}
 
-	@Override
-	public Void visitTag(TagMacro expr, StringBuilder arg) {
-		arg.append('<');
-		arg.append(expr.getTag());
-		for (SearchExpression attr : expr.getAttributes()) {
-			arg.append(attr.visit(this, arg));
-		}
-		if (expr.isEmpty()) {
-			arg.append("/>");
-		} else {
-			arg.append('>');
-		}
-		return none();
+	private static void unaryOperation(StringBuilder out, String name, UnaryOperation expr) {
+		operation(out, name, expr.argument());
 	}
 
-	@Override
-	public Void visitAttr(AttributeMacro expr, StringBuilder arg) {
-		arg.append(' ');
-		arg.append(expr.getName());
-		arg.append('=');
-		arg.append('"');
-		expr.getValue().visit(this, arg);
-		arg.append('"');
-		return none();
+	private static void binaryOperation(StringBuilder out, String name, BinaryOperation expr) {
+		operation(out, name, expr.left(), expr.right());
 	}
 
-	@Override
-	public Void visitTry(Try expr, StringBuilder out) {
-		out.append("try(");
-		expr.getTryBlock().visit(this, out);
-		if (expr.getCatchBlock() != null) {
-			out.append(", ");
-			expr.getCatchBlock().visit(this, out);
-		}
-		out.append(")");
-		return none();
+	private static void stringOperation(StringBuilder out, String name, StringOperation expr) {
+		operation(out, name, expr.left(), expr.right(), literal(expr.caseSensitive()));
 	}
 
-	private void unaryOperation(StringBuilder out, String name, UnaryOperation expr) {
-		operation(out, name, expr.getArgument());
+	private static void operation(StringBuilder out, String name, SearchExpression... args) {
+		operation(out, name, Arrays.asList(args));
 	}
 
-	private void binaryOperation(StringBuilder out, String name, BinaryOperation expr) {
-		operation(out, name, expr.getLeft(), expr.getRight());
-	}
-
-	private void operation(StringBuilder out, String name, SearchExpression... args) {
+	private static void operation(StringBuilder out, String name, List<SearchExpression> args) {
 		out.append(name);
 		out.append("(");
 		boolean first = true;
@@ -555,13 +396,9 @@ public class ToString implements Visitor<Void, StringBuilder> {
 			} else {
 				out.append(", ");
 			}
-			expr.visit(this, out);
+			append(out, expr);
 		}
 		out.append(")");
-	}
-
-	private Void none() {
-		return null;
 	}
 
 }

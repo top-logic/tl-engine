@@ -111,9 +111,7 @@ import com.top_logic.model.search.expr.trace.ScriptTracer;
  * but when it is compiled. It receives the expressions of the arguments in parameters of type
  * {@link SearchExpression} and returns the expression to evaluate instead of the call. A parameter of
  * type {@link Expr} receives the source of the call for error messages, a
- * {@link ConfigurationException} reports invalid arguments. If a transformation of the script must
- * re-create the expression from its parts, the method declares the concrete type of the expression as
- * its result; only a single function may do this for a type.
+ * {@link ConfigurationException} reports invalid arguments.
  * </p>
  * 
  * <p>

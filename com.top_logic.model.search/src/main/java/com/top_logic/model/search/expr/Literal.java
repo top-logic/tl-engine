@@ -5,50 +5,35 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.function.UnaryOperator;
+
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} representing a literal value.
  * 
+ * @param value
+ *        The literal value object.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Literal extends SearchExpression {
-
-	private Object _value;
-
-	/**
-	 * Creates a {@link Literal}.
-	 * 
-	 * @param value
-	 *        See {@link #getValue()}.
-	 */
-	Literal(Object value) {
-		_value = value;
-	}
-
-	/**
-	 * The literal value object.
-	 */
-	public Object getValue() {
-		return _value;
-	}
-
-	/**
-	 * @see #getValue()
-	 */
-	public void setValue(Object value) {
-		_value = value;
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitLiteral(this, arg);
-	}
+public record Literal(Object value)
+		implements SearchExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		return _value;
+		return value();
+	}
+
+	@Override
+	public Literal mapParts(UnaryOperator<SearchExpression> mapping) {
+		return this;
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

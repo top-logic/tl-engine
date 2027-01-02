@@ -17,6 +17,9 @@ import test.com.top_logic.model.search.providers.TableFieldRows;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.layout.meta.search.AttributedSearchResultSet;
+import com.top_logic.layout.table.model.TableConfiguration;
+import com.top_logic.layout.table.model.TableConfigurationFactory;
+import com.top_logic.layout.table.provider.GenericTableConfigurationProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.query.Args;
@@ -100,6 +103,29 @@ public class TestSearchUtil extends AbstractSearchExpressionTest {
 	public void testValueLabel() throws Exception {
 		assertLabel(I18NConstants.RESULT_COLUMN, "result", List.of(3.0));
 		assertLabel(I18NConstants.RESULTS_COLUMN, "results", List.of(List.of(1.0, 2.0)));
+	}
+
+	/** The column with the names or values has more space than the other ones. */
+	public void testColumnWidth() throws Exception {
+		assertColumnWidth(ALL_OTHER, "name", "int");
+		assertColumnWidth("3", "result", null);
+	}
+
+	private void assertColumnWidth(String script, String mainColumn, String otherColumn) throws Exception {
+		TableConfiguration table = TableConfigurationFactory.build(
+			new GenericTableConfigurationProvider(resultOf(script).getTypes()),
+			GenericTableConfigurationProvider.showDefaultColumns());
+		SearchResultTable.widenMainColumn(table);
+
+		assertEquals("width:250px;", table.getDeclaredColumn(mainColumn).getDefaultColumnWidth());
+		if (otherColumn != null) {
+			assertNull(table.getDeclaredColumn(otherColumn).getDefaultColumnWidth());
+		}
+
+		table.getDeclaredColumn(mainColumn).setDefaultColumnWidth("80px");
+		SearchResultTable.widenMainColumn(table);
+		assertEquals("A configured width is kept.", "width:80px;",
+			table.getDeclaredColumn(mainColumn).getDefaultColumnWidth());
 	}
 
 	private void assertLabel(ResKey expected, String column, List<?> values) throws Exception {

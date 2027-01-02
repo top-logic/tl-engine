@@ -23,9 +23,9 @@ lambdas: `a -> b -> body`.
   `objects -> $objects.size()` called with three arguments uses the first and drops the others. This
   is what lets a caller pass optional context after the main argument, with the main argument first.
 - **Missing arguments yield a function, not an error.** A lambda evaluated without an argument
-  returns itself as a function value (a closure over the current definitions). A script that
-  declares *more* parameters than it is called with therefore runs nothing: its result is a function,
-  and no side effect of its body happens. The same applies to a wrong argument count after a caller
+  returns a function value (`FunctionValue`: the lambda together with the current definitions). A
+  script that declares *more* parameters than it is called with therefore runs nothing: its result is
+  a function, and no side effect of its body happens. The same applies to a wrong argument count after a caller
   changed its signature. This is silent - the only trace is a function where a value was expected.
 - **The order is the caller's contract.** Nothing checks that a script declares its parameters in
   the order the caller passes them. Document the order at the configuration property, keep the

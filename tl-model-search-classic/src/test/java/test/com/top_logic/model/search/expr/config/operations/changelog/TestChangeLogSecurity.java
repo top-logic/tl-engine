@@ -364,6 +364,35 @@ public class TestChangeLogSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * The author is given either as account, or as object with a reference {@code account} to it.
+	 */
+	public void testChangeLogOfAuthor() throws Exception {
+		TLObject employee;
+		try (Transaction tx = beginTx()) {
+			employee = DynamicModelService.getFactoryFor(MODULE).createObject(type("Employee"));
+			employee.tUpdateByName("account", _writer);
+			tx.commit();
+		}
+		becomeUser(_writer);
+		ChangeSet commit = commit(ResKey.text("by writer"), () -> _barA.tUpdateByName(NAME, "barA2"));
+		becomeUser(PersonManager.getManager().getRoot());
+		commit(ResKey.text("by root"), () -> _barA.tUpdateByName(NAME, "barA3"));
+
+		String changesOfAuthor = "author -> changeLog(author: $author)";
+		assertLatestCommit(commit, Set.of(_barA), execute(search(changesOfAuthor), _writer));
+		assertLatestCommit(commit, Set.of(_barA), execute(search(changesOfAuthor), employee));
+		assertEquals("Nobody committed as an author without account.", List.of(),
+			execute(search("changeLog(author: new(`TestTLScriptSecurity:Employee`, transient: true))")));
+		try {
+			execute(search(changesOfAuthor), _barA);
+			fail("The object has no account.");
+		} catch (TopLogicException ex) {
+			assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_UNEXPECTED_TYPE__EXPECTED_VAL_EXPR,
+				ex.getErrorKey().plain());
+		}
+	}
+
+	/**
 	 * Without security checks (a privileged script), {@code changeLog()} returns the complete change
 	 * log to any user.
 	 */

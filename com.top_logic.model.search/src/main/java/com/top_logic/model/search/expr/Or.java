@@ -6,36 +6,25 @@
 package com.top_logic.model.search.expr;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link BinaryOperation} representing the {@link Boolean} or operation.
  * 
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Or extends BinaryOperation implements BooleanExpression {
-
-	/**
-	 * Creates a {@link Or}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 */
-	Or(SearchExpression left, SearchExpression right) {
-		super(left, right);
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitOr(this, arg);
-	}
+public record Or(SearchExpression left, SearchExpression right)
+		implements BinaryOperation, BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		Object left = evalLeft(args, definitions);
-		if (isTrue(left)) {
+		if (SearchExpression.isTrue(left)) {
 			// Note: in a or combination, the result is not converted to a boolean. This allows
 			// combining arbitrary values with a boolean or combinator and retrieving the first
 			// value that is considered equivalent to true. An expression $x || "unknown" results in
@@ -47,11 +36,21 @@ public class Or extends BinaryOperation implements BooleanExpression {
 	}
 
 	private Object evalLeft(Args args, EvalContext definitions) {
-		return getLeft().evalWith(definitions, args);
+		return left().evalWith(definitions, args);
 	}
 
 	private Object evalRight(Args args, EvalContext definitions) {
-		return getRight().evalWith(definitions, args);
+		return right().evalWith(definitions, args);
+	}
+
+	@Override
+	public Or withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new Or(newLeft, newRight);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

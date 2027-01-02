@@ -97,6 +97,26 @@ public class TestDelegatingColumn extends TestCase {
 		assertEquals("Everything else is delegated.", Optional.of(FILTER), unsorted.filter());
 	}
 
+	/** A row without a cell shows, finds, marks and exports nothing; any other row is displayed as before. */
+	public void testCellExistence() {
+		Column<Person, String> inner = column();
+		CellExistence<Person> notBob = row -> !"Bob".equals(row.name());
+		Column<Person, String> wrapped = DelegatingColumn.withCellExistence(inner, notBob);
+		assertEquals(Optional.of(notBob), wrapped.existence());
+
+		Person alice = new Person("Alice");
+		assertEquals(inner.renderCell(alice), wrapped.renderCell(alice));
+		assertEquals(inner.searchText(alice), wrapped.searchText(alice));
+		assertEquals(ROW_CSS, wrapped.cssClass(alice));
+		assertEquals(inner.exportValue(alice), wrapped.exportValue(alice));
+
+		Person bob = new Person("Bob");
+		assertEquals(CellContent.empty(), wrapped.renderCell(bob));
+		assertEquals("", wrapped.searchText(bob));
+		assertNull(wrapped.cssClass(bob));
+		assertNull(wrapped.exportValue(bob));
+	}
+
 	public void testEveryOtherAspectIsDelegated() {
 		Column<Person, String> inner = column();
 		Column<Person, String> wrapped = DelegatingColumn.withDefaultWidth(inner, 220);

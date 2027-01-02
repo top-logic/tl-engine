@@ -20,6 +20,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -326,7 +327,8 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 			instantiation.getInstance(calendar.getOnCreate()));
 		instantiation.checkErrors();
 
-		Date date = new Date();
+		// A slot of whole days starts and ends at the start of a day.
+		Date date = DateUtil.adjustToDayBegin(new Date());
 		CalendarEvent created = model.createEvent(date, date, true, "t");
 		assertEquals("t:f:true:true", created.getBusinessObject());
 		assertEquals("t:f:true:truef", created.getTitle());

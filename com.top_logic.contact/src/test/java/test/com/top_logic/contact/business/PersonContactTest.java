@@ -16,6 +16,7 @@ import com.top_logic.contact.business.ContactFactory;
 import com.top_logic.contact.business.PersonContact;
 import com.top_logic.contact.filter.PersonContactFilter;
 import com.top_logic.contact.layout.ContactResourceProvider;
+import com.top_logic.element.model.storage.ComputedAttributeChecks;
 import com.top_logic.knowledge.service.KnowledgeBase;
 
 
@@ -34,6 +35,8 @@ public class PersonContactTest extends BasicTestCase {
         thePerson.tUpdateByName(PersonContact.TITLE,"Prof.Dr.");
         
         assertEquals ("Prof.Dr. Seppl Herberger",thePerson.getFullname());
+		ComputedAttributeChecks.assertComputed("Prof.Dr. Seppl Herberger", thePerson, PersonContact.FULLNAME);
+		assertEquals(1, ComputedAttributeChecks.checkEmptyForOtherImplementation("Contacts"));
         KnowledgeBase theBase = thePerson.tKnowledgeBase();
         theBase.commit();
         

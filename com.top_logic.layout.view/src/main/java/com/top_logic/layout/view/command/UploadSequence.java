@@ -148,6 +148,7 @@ public final class UploadSequence {
 			DirtyConfirmDialogControl.openDialog(_context, veto.withContinuation(this::resume));
 			return;
 		} catch (RuntimeException ex) {
+			CommandRun.noteFailure(ex);
 			report(file, ex);
 			advance();
 			return;

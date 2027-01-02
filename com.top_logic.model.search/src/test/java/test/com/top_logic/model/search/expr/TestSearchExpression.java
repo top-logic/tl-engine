@@ -86,23 +86,18 @@ import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.search.expr.AnnotatedSearchExpression;
-import com.top_logic.model.search.expr.CalendarField;
-import com.top_logic.model.search.expr.CalendarUpdate;
 import com.top_logic.model.search.expr.CompareKind;
-import com.top_logic.model.search.expr.Fill;
-import com.top_logic.model.search.expr.FormatExpr;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.I18NConstants;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.Literal;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
-import com.top_logic.model.search.expr.ToDate;
-import com.top_logic.model.search.expr.ToMillis;
-import com.top_logic.model.search.expr.ToString;
-import com.top_logic.model.search.expr.ToSystemCalendar;
-import com.top_logic.model.search.expr.ToUserCalendar;
-import com.top_logic.model.search.expr.config.operations.Label;
-import com.top_logic.model.search.expr.config.operations.string.Localize;
+import com.top_logic.model.search.expr.config.operations.CalendarFunctions;
+import com.top_logic.model.search.expr.config.operations.DateFunctions;
+import com.top_logic.model.search.expr.config.operations.DisplayFunctions;
+import com.top_logic.model.search.expr.config.operations.FormatFunctions;
+import com.top_logic.model.search.expr.config.operations.TranslationFunctions;
 import com.top_logic.model.search.expr.interpreter.ConstantFolding;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.Args;
@@ -1353,7 +1348,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test for {@link FormatExpr} with null input.
+	 * Test for {@link FormatFunctions#format(java.text.Format, Object...)} with null input.
 	 *
 	 * <p>
 	 * Formatting null should return null instead of throwing an exception.
@@ -1368,7 +1363,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test for {@link FormatExpr} with list/collection input.
+	 * Test for {@link FormatFunctions#format(java.text.Format, Object...)} with list/collection input.
 	 *
 	 * <p>
 	 * For non-MessageFormat, formatting a list should format each element individually (flat-map
@@ -1443,7 +1438,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test for {@link ToDate}
+	 * Test for {@link DateFunctions#toDate}
 	 */
 	public void testToDate() throws ParseException, java.text.ParseException {
 		assertEquals(XmlDateTimeFormat.INSTANCE.parseObject("1970-01-01T00:00:00.000"),
@@ -1457,7 +1452,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test for {@link CalendarField}
+	 * Test for {@link CalendarFunctions#era}
 	 */
 	public void testCalendarField() throws ParseException {
 		ThreadContext context = ThreadContext.getThreadContext();
@@ -1479,7 +1474,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test for {@link ToSystemCalendar}
+	 * Test for {@link DateFunctions#toSystemCalendar}
 	 */
 	public void testSystemCalendar() throws ParseException {
 		assertEquals("2019-8-5",
@@ -1490,7 +1485,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test for {@link ToUserCalendar}
+	 * Test for {@link DateFunctions#toUserCalendar}
 	 */
 	public void testUserCalendar() throws ParseException {
 		assertEquals("2019-8-5T15:38:52.123",
@@ -1511,7 +1506,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test for {@link ToMillis}
+	 * Test for {@link DateFunctions#toMillis}
 	 */
 	public void testToMillis() throws ParseException, java.text.ParseException {
 		assertEquals(
@@ -1523,7 +1518,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test for {@link CalendarUpdate}
+	 * Test for {@link CalendarFunctions#withEra}
 	 */
 	public void testCalendarUpdate() throws ParseException, java.text.ParseException {
 		assertEquals(
@@ -2750,7 +2745,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	private static void assertFoldsTo(Object expected, String script) throws ParseException {
 		SearchExpression compiled = compileExpr(search(script));
 		assertInstanceof(compiled, Literal.class);
-		assertEquals(expected, ((Literal) compiled).getValue());
+		assertEquals(expected, ((Literal) compiled).value());
 	}
 
 	public void testReduce() throws ParseException {
@@ -3433,7 +3428,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		}
 
 		SearchExpression toStringExpression = compileExpr(search("toString(#('foo'@de, 'bar'@en))"));
-		assertInstanceof(toStringExpression, ToString.class);
+		assertInstanceof(toStringExpression, FunctionCall.class);
 		SearchExpression literalExpression = compileExpr(search("toString('foo' + 'bar')"));
 		assertInstanceof(literalExpression, Literal.class);
 		assertEquals("foobar", interpret(kb(), model(), literalExpression).execute());
@@ -3839,7 +3834,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(TLModelUtil.findPart("TestSearchExpression:MyEnum#A"), result.iterator().next());
 	}
 
-	/** Test for {@link Label}. */
+	/** Test for {@link DisplayFunctions#label}. */
 	public void testLabel() throws ParseException {
 		// The test uses floating point numbers as objects, as this is easiest to test.
 		assertLabel("1.1", "1.1", "en");
@@ -3852,7 +3847,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(expected, label);
 	}
 
-	/** Test that {@link Label} of a constant is resolved in the locale of the executing session. */
+	/** Test that {@link DisplayFunctions#label} of a constant is resolved in the locale of the executing session. */
 	public void testLabelOfConstantUsesSessionLocale() throws ParseException {
 		QueryExecutor executor = compile(kb(), model(), search("label(#(\"Offen\"@de, \"Pending\"@en))"));
 
@@ -3861,7 +3856,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test that {@link Localize} of a constant is resolved in the locale of the executing session.
+	 * Test that {@link TranslationFunctions#localize} of a constant is resolved in the locale of the executing session.
 	 */
 	public void testLocalizeOfConstantUsesSessionLocale() throws ParseException {
 		QueryExecutor executor = compile(kb(), model(), search("localize(#(\"Offen\"@de, \"Pending\"@en))"));
@@ -3871,7 +3866,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test that {@link Fill} of a constant pattern formats in the locale of the executing session.
+	 * Test that {@link FormatFunctions#fill(Object, Object...)} of a constant pattern formats in the locale of the executing session.
 	 */
 	public void testFillOfConstantUsesSessionLocale() throws ParseException {
 		QueryExecutor executor = compile(kb(), model(), search("fill(\"{0,number,#.#}\", 1.5)"));

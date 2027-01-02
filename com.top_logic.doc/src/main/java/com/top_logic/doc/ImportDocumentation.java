@@ -40,6 +40,12 @@ import com.top_logic.util.StartupHooks;
  * Imports the application's documentation during startup.
  *
  * <p>
+ * The import runs if a file of the documentation is newer than those of the last import, or if the
+ * content of the pages without a content file has changed, see
+ * {@link DocumentationImporter#getGeneratedContentHash()}.
+ * </p>
+ *
+ * <p>
  * The import must run as {@link StartupHooks startup hook}, because it may require any service of
  * the application.
  * </p>
@@ -59,6 +65,14 @@ public class ImportDocumentation implements StartupAction {
 	 */
 	public static final String LAST_IMPORT_TIME_PROPERTY = "com.top_logic.doc.ImportDocumentationModule.lastImport";
 
+	/**
+	 * Property name in {@link DBPropertiesSchema#TABLE_NAME} that holds the
+	 * {@link DocumentationImporter#getGeneratedContentHash() digest of the generated content} that was
+	 * imported last.
+	 */
+	public static final String GENERATED_CONTENT_HASH_PROPERTY =
+		"com.top_logic.doc.ImportDocumentation.generatedContentHash";
+
 	@Override
 	public void perform() {
 		try {
@@ -76,28 +90,37 @@ public class ImportDocumentation implements StartupAction {
 			log.info("No documentation to import found in " + rootPath);
 			return;
 		}
+		DocumentationImporter importer = createImporter(rootPath);
 		Date lastImport = readImportDate(log);
-		if (lastImport == null || lastImport.before(lastDocModification)) {
+		String contentHash = importer.getGeneratedContentHash();
+		boolean filesChanged = lastImport == null || lastImport.before(lastDocModification);
+		if (filesChanged || !contentHash.equals(readProperty(log, GENERATED_CONTENT_HASH_PROPERTY))) {
 			ResKey commitMessage = I18NConstants.UPDATE_DOCUMENTATION_FROM_FS__DATE
 				.fill(XmlDateTimeFormat.formatTimeStamp(lastDocModification.getTime()));
 			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(commitMessage)) {
-				importDocumentation(log, rootPath);
+				importDocumentation(log, importer);
 				tx.commit();
 			}
-			storeImportDate(log, lastDocModification);
+			storeProperty(log, LAST_IMPORT_TIME_PROPERTY, format(lastDocModification));
+			storeProperty(log, GENERATED_CONTENT_HASH_PROPERTY, contentHash);
 		} else {
 			log.info(
-				"Last documentation modification " + lastDocModification + " not after last import " + lastImport + ".",
+				"Last documentation modification " + lastDocModification + " not after last import " + lastImport
+					+ ", generated content unchanged.",
 				Protocol.VERBOSE);
 			log.info("No documentation change detected.");
 		}
-		
 	}
 
-	private void importDocumentation(Log log, String rootPath) {
-		log.info("Import documentation from path '" + rootPath + "'.");
-		DocumentationImporter importer;
-		importer = new DocumentationImporter(rootPath);
+	/**
+	 * Creates the importer for the documentation below the given resource path.
+	 */
+	protected DocumentationImporter createImporter(String rootPath) {
+		return new DocumentationImporter(rootPath);
+	}
+
+	private void importDocumentation(Log log, DocumentationImporter importer) {
+		log.info("Import documentation from path '" + importer.getDocRootResourcePath() + "'.");
 		importer.setMissingDocumentationHandler(locale -> {
 			log.info("No data for locale " + locale.getLanguage() + " for import available.");
 
@@ -141,30 +164,37 @@ public class ImportDocumentation implements StartupAction {
 	}
 
 	private Date readImportDate(Log log) {
+		String storedDate = readProperty(log, LAST_IMPORT_TIME_PROPERTY);
+		if (storedDate == null) {
+			return null;
+		}
+		try {
+			return parse(storedDate);
+		} catch (NumberFormatException ex) {
+			log.error("Unable to get last documentation import time", ex);
+			return null;
+		}
+	}
+
+	private String readProperty(Log log, String property) {
 		PooledConnection connection = connectionPool().borrowReadConnection();
 		try {
-			String storedDate =
-				DBProperties.getProperty(connection, DBProperties.GLOBAL_PROPERTY, LAST_IMPORT_TIME_PROPERTY);
-			if (storedDate == null) {
-				return null;
-			}
-			return parse(storedDate);
-		} catch (SQLException | NumberFormatException ex) {
-			log.error("Unable to get last documentation import time", ex);
+			return DBProperties.getProperty(connection, DBProperties.GLOBAL_PROPERTY, property);
+		} catch (SQLException ex) {
+			log.error("Unable to read property '" + property + "' of the last documentation import.", ex);
 			return null;
 		} finally {
 			connectionPool().releaseReadConnection(connection);
 		}
 	}
 
-	private void storeImportDate(Log log, Date date) {
+	private void storeProperty(Log log, String property, String value) {
 		PooledConnection connection = connectionPool().borrowWriteConnection();
 		try {
-			DBProperties.setProperty(connection, DBProperties.GLOBAL_PROPERTY, LAST_IMPORT_TIME_PROPERTY,
-				format(date));
+			DBProperties.setProperty(connection, DBProperties.GLOBAL_PROPERTY, property, value);
 			connection.commit();
 		} catch (SQLException ex) {
-			log.error("Unable to store last documentation import time.", ex);
+			log.error("Unable to store property '" + property + "' of the documentation import.", ex);
 		} finally {
 			connectionPool().releaseWriteConnection(connection);
 		}

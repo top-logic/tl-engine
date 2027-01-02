@@ -17,6 +17,7 @@ import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.db2.expr.transform.ExpressionNormalization;
+import com.top_logic.knowledge.service.db2.expr.visit.ExpressionPrinter;
 
 /**
  * Test case for {@link ExpressionNormalization}.
@@ -34,6 +35,12 @@ public class TestExpressionNormalization extends BasicTestCase {
 		Expression result = ExpressionNormalization.normalizeExpression(expr);
 		
 		assertTreeAndLog(result);
+		assertEquals("The nesting is kept.", toString(and(or(attribute("A", "a1"), attribute("A", "a2")),
+			or(attribute("B", "b1"), attribute("B", "b2")))), toString(result));
+	}
+
+	private static String toString(Expression expr) {
+		return ExpressionPrinter.toString(expr);
 	}
 
 	private void assertTreeAndLog(QueryPart result) {
@@ -46,6 +53,8 @@ public class TestExpressionNormalization extends BasicTestCase {
 		Expression result = ExpressionNormalization.normalizeExpression(expr);
 		
 		assertTreeAndLog(result);
+		assertEquals(toString(or(not(attribute("A", "a1")), not(attribute("A", "a2")))),
+			toString(result));
 	}
 	
 	public void testNotOrNormalization() {
@@ -53,6 +62,8 @@ public class TestExpressionNormalization extends BasicTestCase {
 		Expression result = ExpressionNormalization.normalizeExpression(expr);
 		
 		assertTreeAndLog(result);
+		assertEquals(toString(and(not(attribute("A", "a1")), not(attribute("A", "a2")))),
+			toString(result));
 	}
 	
 	public void testNotNotNormalization() {
@@ -60,6 +71,8 @@ public class TestExpressionNormalization extends BasicTestCase {
 		Expression result = ExpressionNormalization.normalizeExpression(expr);
 		
 		assertTreeAndLog(result);
+		assertEquals(toString(and(and(attribute("A", "a1"), attribute("A", "a2")), not(attribute("B", "b1")))),
+			toString(result));
 	}
 	
 	public void testDescend() {

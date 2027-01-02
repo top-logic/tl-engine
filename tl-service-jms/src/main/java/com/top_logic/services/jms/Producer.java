@@ -141,8 +141,8 @@ public class Producer extends AbstractConfiguredInstance<Producer.Config<?>> {
 				message.setStringProperty(_charsetProperty,
 					new MimeType(data.getContentType()).getParameter("charset"));
 			}
-			message.setStringProperty("FileName", data.getName());
-			message.setStringProperty("ContentType", data.getContentType());
+			message.setStringProperty(Consumer.FILE_NAME_PROPERTY, data.getName());
+			message.setStringProperty(Consumer.CONTENT_TYPE_PROPERTY, data.getContentType());
 		} catch (JMSException | MimeTypeParseException ex) {
 			InfoService.logError(I18NConstants.ERROR_SENDING_MSG__NAME.fill(_name), ExceptionUtil.reason(ex), ex, this);
 		}

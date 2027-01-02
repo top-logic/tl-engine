@@ -7,6 +7,7 @@ package com.top_logic.ai.core.mcp;
 
 import static com.top_logic.ai.core.mcp.McpTestSupport.KEY_SECRET;
 import static com.top_logic.ai.core.mcp.McpTestSupport.newKey;
+import static com.top_logic.element.model.storage.ComputedAttributeChecks.*;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -134,6 +135,11 @@ public class TestMcpSignInService extends BasicTestCase {
 		assertEquals(signIn.getCreatedAt(), signIn.getConnectionCreated());
 		assertEquals(I18NConstants.CONNECTION_KIND_OAUTH, signIn.getConnectionKind());
 		assertNull(signIn.getConnectionPermissions());
+		assertComputed(((McpSignInConnectionImpl) signIn).connectionName(), signIn,
+			McpSignInConnection.CONNECTION_NAME_ATTR);
+		assertComputed(((McpSignInConnectionImpl) signIn).connectionKind(), signIn,
+			McpSignInConnection.CONNECTION_KIND_ATTR);
+		assertEquals(2, checkEmptyForOtherImplementation(McpSignInConnection.MCP_MODULE));
 	}
 
 	/**

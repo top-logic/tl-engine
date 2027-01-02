@@ -2,16 +2,21 @@ import {
   React, useTLState, useTLTypingField, useFieldLabelProps, useFieldOffersReset, fieldInputId, rootClassName, anchoredOverlayProps, usePart,
   isCompositionKey,
 } from 'tl-react-bridge';
-import type { TLCellProps, DatePickerStateJson } from 'tl-react-bridge';
-import dayjs from 'dayjs';
+import type { TLCellProps, DatePickerStateJson, UtcOffsetJson } from 'tl-react-bridge';
 import type { Dayjs } from 'dayjs';
 import type { DateView, FieldRef, PickerChangeHandlerContext, TimeView } from '@mui/x-date-pickers/models';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { usePickerAdapter } from '@mui/x-date-pickers/hooks';
+import { WALL_TIMEZONE, wallClockAdapter, wallDate } from './wallClockDates';
 import { FIELD_ROOT_STYLE, fieldAriaProps, showsValueOnly } from './field';
 
-const { useState, useEffect, useRef } = React;
+const { useState, useEffect, useMemo, useRef } = React;
+
+/** The offsets of a field whose state names none. */
+const NO_OFFSETS: UtcOffsetJson[] = [];
 
 /** The part of a point in time a field edits whose state names none. */
 const DEFAULT_INPUT_TYPE: DatePickerStateJson.InputType = 'date';
@@ -55,14 +60,14 @@ const TIME_BASE_DAY = '1970-01-01T';
 /**
  * The dayjs value of the ISO form of a value of the given input type, or `null` for no value.
  *
- * <p>The ISO forms carry no zone: dayjs reads a date and a local date-time as local time, which is
- * what the field shows.</p>
+ * <p>The ISO forms carry no zone: the dayjs value holds the date and the time as the field shows them
+ * (see wallDate).</p>
  */
 export function fromIso(inputType: DatePickerStateJson.InputType, iso: unknown): Dayjs | null {
   if (typeof iso !== 'string' || iso === '') {
     return null;
   }
-  const parsed = dayjs(inputType === 'time' ? TIME_BASE_DAY + iso : iso);
+  const parsed = wallDate(inputType === 'time' ? TIME_BASE_DAY + iso : iso);
   return parsed.isValid() ? parsed : null;
 }
 
@@ -82,7 +87,8 @@ export function toIso(
  *
  * <p>The value is exchanged in its ISO form ({@link fromIso}, {@link toIso}). The display format
  * and the language come from the `LocalizationProvider` of the root wrapper: the state carries no
- * pattern.</p>
+ * pattern. What the picker takes for today and for the current time is what a clock shows in the time
+ * zone the field edits in, by the state's utcOffsets ({@link wallClockAdapter}).</p>
  *
  * <p>The typing behaviour is that of useTLTypingField, with the server's state.sendValueOnBlur: a
  * value typed into the sections of the picker field is held back - every section edit is a value
@@ -127,6 +133,10 @@ const MuiDatePickerAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const { text, setText, commit, revert } = useTLTypingField({ emptyValue: null });
   const inputType = state.inputType ?? DEFAULT_INPUT_TYPE;
   const precision = state.precision ?? DEFAULT_PRECISION;
+
+  const { locale: adapterLocale, formats } = usePickerAdapter();
+  const utcOffsets = state.utcOffsets ?? NO_OFFSETS;
+  const dateAdapter = useMemo(() => wallClockAdapter(utcOffsets), [utcOffsets]);
 
   // The picker field, whose sections are emptied when an incomplete input reverts to no value.
   const fieldRef = useRef<FieldRef<Dayjs | null>>(null);
@@ -226,6 +236,7 @@ const MuiDatePickerAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const hint = shown === null ? (state.placeholder ?? undefined) : undefined;
   const pickerProps = {
     value: shown,
+    timezone: WALL_TIMEZONE,
     onChange: handleChange,
     onAccept: handleAccept,
     disabled: state.disabled === true,
@@ -255,9 +266,11 @@ const MuiDatePickerAdapter: React.FC<TLCellProps> = ({ controlId }) => {
 
   return (
     <span id={controlId} style={FIELD_ROOT_STYLE} onBlur={handleBlur} onKeyDown={handleKeyDown}>
-      {inputType === 'time' ? <TimePicker {...pickerProps} views={timeViews} />
-        : inputType === 'datetime-local' ? <DateTimePicker {...pickerProps} views={[...DATE_VIEWS, ...timeViews]} />
-        : <DatePicker {...pickerProps} />}
+      <LocalizationProvider dateAdapter={dateAdapter} adapterLocale={adapterLocale} dateFormats={formats}>
+        {inputType === 'time' ? <TimePicker {...pickerProps} views={timeViews} />
+          : inputType === 'datetime-local' ? <DateTimePicker {...pickerProps} views={[...DATE_VIEWS, ...timeViews]} />
+          : <DatePicker {...pickerProps} />}
+      </LocalizationProvider>
     </span>
   );
 };

@@ -16,7 +16,6 @@ import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.security.device.interfaces.AuthenticationDevice;
 import com.top_logic.base.security.util.Password;
 import com.top_logic.base.user.UserInterface;
-import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
@@ -259,9 +258,10 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 * Computes the String representation of the {@link #getLocale()} based on the
 	 * {@link #getLanguage() language} and {@link #getCountry() country} of this {@link Person}.
 	 * 
-	 * @implNote This is the implementation of the attribute `tl.accounts:Person#locale`.
+	 * <p>
+	 * This is the value of the attribute {@link #LOCALE}.
+	 * </p>
 	 */
-	@CalledByReflection
 	public final String computeLocale() {
 		Locale language = getLanguage();
 		Country country = getCountry();

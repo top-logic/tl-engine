@@ -37,11 +37,7 @@
 							<annotations>
 								<delete-protected/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.element.version.TagWrapper#getRevisionDate()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.model.storage.TagDateStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>

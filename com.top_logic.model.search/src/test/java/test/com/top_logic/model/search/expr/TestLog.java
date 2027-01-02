@@ -13,13 +13,14 @@ import junit.framework.Test;
 import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
+import com.top_logic.model.search.expr.config.operations.ApplicationFunctions;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests for the {@code log()} and {@code info()} functions and their {@code level} argument.
  *
- * @see com.top_logic.model.search.expr.Log
- * @see com.top_logic.model.search.expr.Info
+ * @see ApplicationFunctions#log
+ * @see ApplicationFunctions#info
  */
 @SuppressWarnings("javadoc")
 public class TestLog extends AbstractSearchExpressionTest {

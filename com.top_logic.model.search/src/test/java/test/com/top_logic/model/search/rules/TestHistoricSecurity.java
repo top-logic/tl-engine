@@ -513,6 +513,23 @@ public class TestHistoricSecurity extends BasicTestCase {
 			() -> script.execute(released, Long.valueOf(_r15.getCommitNumber()))));
 	}
 
+	public void testInCurrentDeliversOnlyDiscoverableVersion() throws Exception {
+		Expr expr = ExprFormat.INSTANCE.getValue("expr", "x -> $x.inCurrent()");
+		QueryExecutor script = QueryExecutor.compile(expr);
+		TLObject released = at(_s1, _r11);
+		assertTrue(discover(_pUser, released));
+		assertFalse(discover(_pUser, _s1));
+		assertNull("Seeing a released version does not include the current one.",
+			TLContextManager.inPersonContext(_pUser, () -> script.execute(released)));
+		assertEquals("Only the visible versions of a list are delivered.", list(),
+			TLContextManager.inPersonContext(_pUser, () -> script.execute(list(released, at(_s2, _r11)))));
+		assertEquals(_s1, TLContextManager.inPersonContext(_bernd, () -> script.execute(released)));
+
+		QueryExecutor unsecured = QueryExecutor.compile(expr);
+		unsecured.disableSecurity();
+		assertEquals(_s1, TLContextManager.inPersonContext(_pUser, () -> unsecured.execute(released)));
+	}
+
 	public void testCoverageFindings() {
 		SecurityCoverageAnalysis analysis = SecurityCoverageAnalysis.newInstance(Set.of());
 		assertEquals(Set.of(), historyFindings(analysis, "Section"));

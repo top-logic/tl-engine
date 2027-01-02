@@ -59,7 +59,7 @@ list(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30)
 			user-id="root"
 		>
 			<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-				column-label="Result"
+				column-label="Ergebnis"
 			>
 				<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 					<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
@@ -192,7 +192,7 @@ list("apple", "banana", "cherry", "date", "elderberry", "fig", "grape")
 			user-id="root"
 		>
 			<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-				column-label="Result"
+				column-label="Ergebnis"
 			>
 				<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 					<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
@@ -352,7 +352,7 @@ list("short", "a", "medium", "b", "very long string")
 			user-id="root"
 		>
 			<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-				column-label="Result"
+				column-label="Ergebnis"
 			>
 				<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 					<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
@@ -483,7 +483,7 @@ list(
 			user-id="root"
 		>
 			<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-				column-label="Result"
+				column-label="Ergebnis"
 			>
 				<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 					<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
@@ -588,7 +588,7 @@ list(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
 			user-id="root"
 		>
 			<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-				column-label="Result"
+				column-label="Ergebnis"
 			>
 				<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 					<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
@@ -750,7 +750,7 @@ list("valid@email.com", "invalid-email", "another@valid.org", "", "test@domain.c
 			user-id="root"
 		>
 			<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-				column-label="Result"
+				column-label="Ergebnis"
 			>
 				<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 					<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"

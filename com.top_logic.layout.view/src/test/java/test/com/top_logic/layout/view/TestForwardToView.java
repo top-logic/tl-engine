@@ -65,7 +65,8 @@ import com.top_logic.util.TopLogicServlet;
  *
  * <p>
  * Also tests the language of such a page and of one requested from {@link ViewServlet} itself: the
- * one the browser asks for, or the one the URL names in {@link ContentHandlersRegistry#LANG_PARAMETER}.
+ * one the browser asks for, or the one the URL names in {@link ContentHandlersRegistry#LANG_PARAMETER},
+ * and the metadata of these pages.
  * </p>
  */
 public class TestForwardToView extends BasicTestCase {
@@ -108,6 +109,9 @@ public class TestForwardToView extends BasicTestCase {
 	 * slashes from naming another host.
 	 */
 	private static final String BOOTSTRAP_TARGET = BOOTSTRAP_MARKER + "(location.origin + location.pathname + ";
+
+	/** The metadata naming the product, which every page carries. */
+	private static final String GENERATOR_TAG = "<meta name=\"generator\" content=\"TopLogic OpenSource - AGPL\"";
 
 	/**
 	 * Forwards every request to {@link TestForwardToView#VIEW}, handing it the request's
@@ -490,9 +494,9 @@ public class TestForwardToView extends BasicTestCase {
 
 	/**
 	 * A page requested from the {@link ViewServlet} itself and the bootstrap page preceding it are
-	 * not stored by the browser.
+	 * not stored by the browser, and both name the product in their metadata.
 	 */
-	public void testViewPagesAreNotStored() throws Exception {
+	public void testViewPages() throws Exception {
 		// The session a page is displayed in.
 		request(PLAIN_SERVLET);
 
@@ -501,6 +505,7 @@ public class TestForwardToView extends BasicTestCase {
 		assertEquals(HttpServletResponse.SC_OK, bootstrap.getResponseCode());
 		assertTrue("Without a window name, the bootstrap page is answered.",
 			bootstrap.getText().contains(BOOTSTRAP_MARKER));
+		assertGenerator(bootstrap);
 		assertTrue("The bootstrap page stays on its host.", bootstrap.getText().contains(BOOTSTRAP_TARGET));
 		assertNotStored(bootstrap);
 
@@ -510,6 +515,7 @@ public class TestForwardToView extends BasicTestCase {
 		assertFalse("With a window name, the page itself is answered.",
 			page.getText().contains(BOOTSTRAP_MARKER));
 		assertTrue("The view is rendered: " + page.getText(), page.getText().contains(NR_VALUE));
+		assertGenerator(page);
 		assertNotStored(page);
 	}
 
@@ -552,7 +558,14 @@ public class TestForwardToView extends BasicTestCase {
 		assertFalse("The view is rendered without bootstrap page.", page.contains(BOOTSTRAP_MARKER));
 		assertTrue("The page keeps the URL of the servlet.", page.contains(ViewServlet.FIXED_URL_ATTR));
 		assertTrue("The parameter reaches the view's channel: " + page, page.contains(NR_VALUE));
+		assertGenerator(response);
 		assertNotStored(response);
+	}
+
+	private static void assertGenerator(WebResponse response) throws IOException {
+		String page = response.getText();
+		int tag = page.indexOf(GENERATOR_TAG);
+		assertTrue("The page names the product in its head: " + page, tag >= 0 && tag < page.indexOf("</head>"));
 	}
 
 	private static void assertNotStored(WebResponse response) {

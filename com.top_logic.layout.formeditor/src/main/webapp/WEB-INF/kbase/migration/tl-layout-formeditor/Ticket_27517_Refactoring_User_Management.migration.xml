@@ -238,11 +238,7 @@
 			<annotations>
 				<delete-protected/>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.knowledge.wrap.person.Person#computeLocale()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.PersonLocaleStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>

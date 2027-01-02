@@ -63,11 +63,15 @@ let _installed = false;
 /**
  * Allocates a new, not-yet-registered scope. Called during render so ids track tree depth.
  *
+ * @param modal Whether the scope traps all gestures; a function for a surface that is modal only at times.
  * @param label The name of the area of the scope, see {@link KeyboardScope.label}.
  */
-export function createScope(isActive: () => boolean, modal = false,
+export function createScope(isActive: () => boolean, modal: boolean | (() => boolean) = false,
     label?: () => string | null | undefined): KeyboardScope {
-  return { id: _nextScopeId++, isActive, bindings: new Map(), modal, label };
+  return {
+    id: _nextScopeId++, isActive, bindings: new Map(), label,
+    get modal() { return typeof modal === 'function' ? modal() : modal; },
+  };
 }
 
 /** Pushes a scope onto the dispatcher stack; returns an unregister function. */

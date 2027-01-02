@@ -7,8 +7,11 @@ package com.top_logic.basic.xml;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
 
 import javax.xml.XMLConstants;
 import javax.xml.transform.OutputKeys;
@@ -33,6 +36,7 @@ import com.top_logic.basic.FileManager;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.MultiError;
 import com.top_logic.basic.Settings;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.Content;
 import com.top_logic.basic.io.FileBasedBinaryContent;
@@ -45,6 +49,18 @@ import com.top_logic.basic.io.FileBasedBinaryContent;
 public class XsltUtil {
 
 	private static final int INDENT = 2;
+
+	/** Prefix of the name of a resource that is read from the class path. */
+	private static final String CLASSPATH_PREFIX = "classpath:";
+
+	/**
+	 * Prefix of the system ID of a resource of the {@link FileManager}.
+	 *
+	 * <p>
+	 * A system ID without protocol would be interpreted as name of a file.
+	 * </p>
+	 */
+	private static final String WEBAPP_PREFIX = "webapp:";
 
 	/**
 	 * Applies the XSLT in the {@code transformerFilename} to the xml in the {@code sourceFilename}
@@ -117,6 +133,11 @@ public class XsltUtil {
 	/**
 	 * Creates a {@link Transformer} from a resource picked up from the {@link FileManager}.
 	 *
+	 * <p>
+	 * An <code>xsl:import</code> or <code>xsl:include</code> in the transformation refers to another
+	 * resource, either with its full name or relative to the resource containing the reference.
+	 * </p>
+	 *
 	 * @param resource
 	 *        The XSLT transformation resource, see {@link FileManager#getStream(String)}
 	 * @param indent
@@ -125,13 +146,9 @@ public class XsltUtil {
 	 */
 	public static Transformer createTransformer(String resource, boolean indent) {
 		try {
-			Source tx;
-			if (resource.startsWith("classpath:")) {
-				tx = new StreamSource(XsltUtil.class.getResourceAsStream(resource.substring("classpath:".length())));
-			} else {
-				tx = new StreamSource(FileManager.getInstance().getStream(resource));
-			}
-			return createTransformer(tx, indent);
+			TransformerFactory factory = safeTransformerFactory();
+			factory.setURIResolver(XsltUtil::resolveResource);
+			return createTransformer(factory, resourceSource(resource), indent);
 		} catch (TransformerConfigurationException ex) {
 			throw new IllegalArgumentException("Invalid transformation '" + resource + "'.", ex);
 		} catch (TransformerFactoryConfigurationError ex) {
@@ -139,6 +156,27 @@ public class XsltUtil {
 		} catch (IOException ex) {
 			throw new IllegalArgumentException("Cannot read transformation '" + resource + "'.", ex);
 		}
+	}
+
+	private static Source resolveResource(String href, String base) throws TransformerException {
+		try {
+			String resource = StringServices.isEmpty(base) ? href : URI.create(base).resolve(href).toString();
+			return resourceSource(resource);
+		} catch (IllegalArgumentException | IOException ex) {
+			throw new TransformerException("Cannot read '" + href + "' referenced from '" + base + "'.", ex);
+		}
+	}
+
+	private static Source resourceSource(String resource) throws IOException {
+		if (resource.startsWith(CLASSPATH_PREFIX)) {
+			InputStream stream = XsltUtil.class.getResourceAsStream(resource.substring(CLASSPATH_PREFIX.length()));
+			if (stream == null) {
+				throw new FileNotFoundException("No such resource: " + resource);
+			}
+			return new StreamSource(stream, resource);
+		}
+		String name = resource.startsWith(WEBAPP_PREFIX) ? resource.substring(WEBAPP_PREFIX.length()) : resource;
+		return new StreamSource(FileManager.getInstance().getStream(name), WEBAPP_PREFIX + name);
 	}
 
 	/**

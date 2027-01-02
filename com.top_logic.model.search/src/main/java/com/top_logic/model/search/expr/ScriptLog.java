@@ -12,24 +12,26 @@ import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.event.infoservice.InfoService;
+import com.top_logic.model.search.expr.config.operations.ApplicationFunctions;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Support for the selectable message {@link Level} of the {@link Log} and {@link Info} functions.
+ * Support for the selectable message {@link Level} of the functions {@link ApplicationFunctions#log} and
+ * {@link ApplicationFunctions#info}.
  *
  * <p>
- * A {@link Level} selects both the {@link Logger} method used by {@link Log} and the
- * {@link InfoService} display style used by {@link Info}.
+ * A {@link Level} selects both the {@link Logger} method used by <code>log</code> and the
+ * {@link InfoService} display style used by <code>info</code>.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-class ScriptLog {
+public class ScriptLog {
 
 	/**
-	 * Conventional name of the <i>TLScript</i> function argument selecting a {@link Level}.
+	 * Name of the {@link Level} to use when no level is given.
 	 */
-	public static final String ARGUMENT = "level";
+	public static final String DEFAULT_LEVEL = "info";
 
 	/**
 	 * Displays the given fragment on the user interface using the {@link InfoService} style matching
@@ -81,13 +83,6 @@ class ScriptLog {
 			}
 		}
 		throw new TopLogicException(I18NConstants.ERROR_INVALID_LOG_LEVEL__VALUE_OPTIONS.fill(name, options()));
-	}
-
-	/**
-	 * The default level name to use when no level is given.
-	 */
-	public static String defaultName() {
-		return Level.INFO.name().toLowerCase();
 	}
 
 	private static String options() {

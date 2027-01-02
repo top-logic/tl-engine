@@ -41,6 +41,7 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
@@ -58,7 +59,8 @@ import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.Lambda;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.SearchExpressionFactory;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.ModelAccessRights;
@@ -400,14 +402,13 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 *
 	 * <p>
 	 * The navigation is switched to unsecured evaluation with
-	 * {@link UpdateSecurityVisitor#disableSecurity(SearchExpression)} on the script, so it delivers
+	 * {@link UpdateSecurity#disableSecurity(SearchExpression)} on the script, so it delivers
 	 * the employee unfiltered (an unsecured sub-expression does not depend on which secured sources
 	 * filter, now or later), while the {@link QueryExecutor} still secures the result.
 	 * </p>
 	 */
 	public void testResultSecuredByExecutor() throws Exception {
-		SearchExpression script = search(RESPONSIBLE_OF);
-		UpdateSecurityVisitor.disableSecurity(script);
+		SearchExpression script = UpdateSecurity.disableSecurity(search(RESPONSIBLE_OF));
 		QueryExecutor responsible = QueryExecutor.compile(kb(), model(), script);
 
 		becomeUser(_root);
@@ -563,6 +564,84 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		// null.
 		assertEquals(set(_p1, _p2), evalAsSet(
 			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null)"));
+	}
+
+	/**
+	 * A function whose result depends on the rights of the user is not replaced by its result when the
+	 * script is compiled: the user compiling a script is in general another one than the user executing
+	 * it.
+	 */
+	public void testFilterOfConstantDependsOnExecutingUser() throws Exception {
+		Revision revision = HistoryUtils.getLastRevision();
+
+		assertComputedForExecutingUser("obj -> filterSecurity($obj) != null", _p1);
+		if (kb().getHistoryManager().hasHistory()) {
+			// Without history, no object exists in a revision, whoever asks for it.
+			assertComputedForExecutingUser("obj -> rev -> inRevision($obj, $rev) != null", _p1, revision);
+		}
+		assertComputedForExecutingUser("obj -> inCurrent($obj) != null", _p1);
+	}
+
+	/**
+	 * A value read from the session or the personal settings contains only objects the user may see
+	 * when it is read, whoever stored it.
+	 */
+	public void testStoredValueIsFiltered() throws Exception {
+		SearchExpression store = search("v -> storeInSession($v, 'TestTLScriptSecurity-value')");
+		SearchExpression load = search("loadFromSession('TestTLScriptSecurity-value')");
+
+		becomeUser(_root);
+		execute(store, List.of(_p1, "text"));
+		assertEquals(List.of(_p1, "text"), execute(load));
+
+		becomeUser(_other);
+		assertEquals(List.of("text"), execute(load));
+		assertEquals(List.of(_p1, "text"), executeUnsecured(load));
+		assertEquals("The previous value.", List.of("text"), execute(store, _p1));
+		assertNull(execute(load));
+
+		becomeUser(_root);
+		assertEquals("Reading the value does not change it.", _p1, execute(load));
+		execute(store, new Object[] { null });
+	}
+
+	/**
+	 * A user who loses the right on an object no longer gets it from the personal settings.
+	 */
+	public void testPersistentValueIsFiltered() throws Exception {
+		SearchExpression store = search("v -> storeInSession($v, 'TestTLScriptSecurity-value', true)");
+		SearchExpression load = search("loadFromSession('TestTLScriptSecurity-value', true)");
+
+		becomeUser(_user);
+		execute(store, _p1);
+		assertEquals(_p1, execute(load));
+
+		try (Transaction tx = beginTx()) {
+			_p1.tUpdateByName("responsible", null);
+			tx.commit();
+		}
+		assertNull(execute(load));
+		assertEquals(_p1, executeUnsecured(load));
+		execute(store, new Object[] { null });
+	}
+
+	/**
+	 * Compiles the script for constant arguments as each of two users, and executes it as both of them.
+	 */
+	private void assertComputedForExecutingUser(String script, Object... constants) throws Exception {
+		for (Person compiling : List.of(_root, _other)) {
+			SearchExpression call = search(script);
+			for (Object constant : constants) {
+				call = SearchExpressionFactory.call(call, SearchExpressionFactory.literal(constant));
+			}
+			becomeUser(compiling);
+			QueryExecutor executor = QueryExecutor.compile(kb(), model(), call);
+
+			becomeUser(_root);
+			assertEquals(Boolean.TRUE, executor.execute());
+			becomeUser(_other);
+			assertEquals("Compiled as " + compiling.getName(), Boolean.FALSE, executor.execute());
+		}
 	}
 
 	/**
@@ -1171,9 +1250,9 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A secured filter {@code (b and r) or a} with a part {@code r} that cannot be compiled gets a
-	 * database condition from the distributed form {@code (b or a) and (r or a)}, while the original
-	 * filter function is evaluated on the database hits.
+	 * A secured filter {@code (b and r) or a} with a part {@code r} that cannot be compiled gets the
+	 * database condition {@code b or a}, while the original filter function is evaluated on the
+	 * database hits.
 	 *
 	 * <p>
 	 * For {@code b == false} and {@code a == true}, the original never reads the denied value in
@@ -1203,20 +1282,20 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * The distributed form of a filter function using a variable of the enclosing script provides
-	 * a database condition comparing with the value of the variable.
+	 * A filter function {@code (b and r) or a} using a variable of the enclosing script gets a
+	 * database condition comparing with the value of the variable.
 	 */
 	public void testOrOfAndWithOuterVariable() throws Exception {
 		setConfidential(_p1, "s1");
 		String script = "limit -> " + filterProjects(
 			"(" + BUDGET + " < $limit and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > $limit");
 		SearchExpression compiled = QueryExecutor.compileExpr(kb(), model(), search(script));
-		SearchExpression query = ((Lambda) compiled).getBody();
+		SearchExpression query = ((Lambda) compiled).body();
 		while (query instanceof Filter filter) {
-			query = filter.getBase();
+			query = filter.base();
 		}
 		// The database condition depends on the variable and is built at evaluation time.
-		assertFalse("No database condition: " + compiled, ((KBQuery) query).getDynamicFilters().isEmpty());
+		assertFalse("No database condition: " + compiled, ((KBQuery) query).dynamicFilters().isEmpty());
 
 		becomeUser(_user);
 		assertEquals(set(_p2), asSet(executeInterpreted(search(script), 150)));
@@ -1228,20 +1307,49 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * In a filter of an unsecured script, the distributed form of {@code (b and r) or a} also
-	 * provides the database condition, and the original filter function is evaluated on the
-	 * database hits.
+	 * Switching off the security of one {@link QueryExecutor} does not change another one executing
+	 * the same expression.
+	 */
+	public void testDisableSecurityKeepsOtherExecutor() throws Exception {
+		SearchExpression script = QueryExecutor.resolve(search(RESPONSIBLE_OF));
+		becomeUser(_user);
+
+		QueryExecutor compiled = QueryExecutor.compile(kb(), model(), script);
+		QueryExecutor interpreted = QueryExecutor.interpret(kb(), model(), script);
+		for (QueryExecutor secured : List.of(compiled, interpreted)) {
+			QueryExecutor unsecured = QueryExecutor.executor(kb(), model(), secured.getSearch());
+			unsecured.disableSecurity();
+			assertEquals(_e1, unsecured.execute(_p1));
+			assertNull(secured.executeIntermediate(_p1));
+			assertNull(QueryExecutor.executor(kb(), model(), secured.getSearch()).executeIntermediate(_p1));
+		}
+	}
+
+	/**
+	 * A part of a filter that the database cannot evaluate has the same meaning for a user with
+	 * administrative rights, who executes the unrestricted variant of the query.
+	 */
+	public void testIntersectionInPartOfFilter() throws Exception {
+		String script = filterProjects(BUDGET + " > 50 and list(" + BUDGET
+			+ ", 1).intersection(list(" + BUDGET + ", 2)).size() == 1");
+
+		becomeUser(_root);
+		Set<?> expected = asSet(executeInterpreted(search(script)));
+		assertTrue(expected.containsAll(set(_p1, _p2)));
+		assertEquals(expected, asSet(execute(search(script))));
+	}
+
+	/**
+	 * In a filter of an unsecured script, {@code (b and r) or a} also gets the database condition
+	 * {@code b or a}, and the original filter function is evaluated on the database hits.
 	 */
 	public void testOrOfAndUnsecuredGetsDatabaseCondition() throws Exception {
 		setConfidential(_p1, "s1");
 		String script = filterProjects(
 			"(" + BUDGET + " > 50 and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > 150");
 
-		SearchExpression interpreted = QueryExecutor.resolve(model(), search(script));
-		UpdateSecurityVisitor.disableSecurity(interpreted);
-		SearchExpression compiled = QueryExecutor.resolve(model(), search(script));
-		UpdateSecurityVisitor.disableSecurity(compiled);
-		compiled = QueryExecutor.compileExpr(kb(), model(), compiled);
+		SearchExpression interpreted = UpdateSecurity.disableSecurity(QueryExecutor.resolve(search(script)));
+		SearchExpression compiled = QueryExecutor.compileExpr(kb(), model(), interpreted);
 		assertTrue(hasDatabaseCondition(compiled, script));
 
 		becomeUser(_user);

@@ -11,19 +11,18 @@ import junit.framework.Test;
 
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
-import com.top_logic.basic.config.SimpleInstantiationContext;
-import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DummyDisplayContext;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
 import com.top_logic.model.search.expr.config.operations.UsesSecurity;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.ui.TLScriptDocumentation;
 
@@ -52,8 +51,7 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 	}
 
 	public void testSecurityDisabledInExpression() throws Exception {
-		SearchExpression expr = search(CALL);
-		UpdateSecurityVisitor.disableSecurity(expr);
+		SearchExpression expr = UpdateSecurity.disableSecurity(search(CALL));
 		assertEquals("a:false:3", execute(expr));
 	}
 
@@ -64,8 +62,7 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 	}
 
 	public void testSecurityDisabledInFunction() throws Exception {
-		SearchExpression expr = search("x -> " + FUNCTION + "($x, 3)");
-		UpdateSecurityVisitor.disableSecurity(expr);
+		SearchExpression expr = UpdateSecurity.disableSecurity(search("x -> " + FUNCTION + "($x, 3)"));
 		assertEquals("b:false:3", execute(expr, "b"));
 	}
 
@@ -85,9 +82,9 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 	}
 
 	public void testDescriptorOmitsFlag() {
-		MethodBuilder<?> builder = SearchBuilder.getInstance().getBuilder(FUNCTION);
-		assertNotNull("Function '" + FUNCTION + "' not registered.", builder);
-		ArgumentDescriptor descriptor = builder.descriptor();
+		ScriptFunction function = SearchBuilder.getInstance().getFunction(FUNCTION);
+		assertNotNull("Function '" + FUNCTION + "' not registered.", function);
+		ArgumentDescriptor descriptor = function.descriptor();
 		assertEquals(List.of("prefix", "count"), List.copyOf(descriptor.getArgumentNames()));
 		assertEquals(2, descriptor.getMaxArgCnt());
 	}
@@ -101,26 +98,22 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 	}
 
 	public void testNoCompileTimeEvaluation() throws Exception {
-		TLScriptMethod.Builder builder = (TLScriptMethod.Builder) SearchBuilder.getInstance().getBuilder(FUNCTION);
-		TLScriptMethod call = builder.build(null, new SearchExpression[] {
+		ScriptFunction function = SearchBuilder.getInstance().getFunction(FUNCTION);
+		FunctionCall call = (FunctionCall) function.build(null, new SearchExpression[] {
 			SearchExpressionFactory.literal("a"),
 			SearchExpressionFactory.literal(3.0) });
 		assertTrue(call.usesSecurity());
 		assertFalse(call.canEvaluateAtCompileTime(new Object[] { "a", 3.0 }));
-		assertTrue("Copy must keep the security flag.",
-			((TLScriptMethod) call.copy(call.getArguments())).usesSecurity());
-		call.setUsesSecurity(false);
-		assertFalse("Copy must keep the security flag.",
-			((TLScriptMethod) call.copy(call.getArguments())).usesSecurity());
+		assertTrue("A call with other arguments must keep the security flag.",
+			call.mapParts(argument -> SearchExpressionFactory.literal("b")).usesSecurity());
+		assertFalse("A call with other arguments must keep the security flag.",
+			call.withSecurity(false).mapParts(argument -> SearchExpressionFactory.literal("b")).usesSecurity());
+		assertTrue("The call itself does not change.", call.usesSecurity());
 	}
 
 	public void testNonBooleanFlagRejected() throws Exception {
-		TLScriptMethod.Builder.Config config = (TLScriptMethod.Builder.Config) TypedConfiguration
-			.createConfigItemForImplementationClass(TLScriptMethod.Builder.class);
-		config.setName("testSecurityBroken");
-		config.setMethod(BrokenFunctions.class.getName() + TLScriptMethod.Builder.METHOD_SEPARATOR + "broken");
 		try {
-			new TLScriptMethod.Builder(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+			new TLScriptMethod("testSecurityBroken", BrokenFunctions.class.getMethod("broken", String.class));
 			fail("A non-boolean security parameter must be rejected.");
 		} catch (IllegalArgumentException ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains(UsesSecurity.class.getSimpleName()));

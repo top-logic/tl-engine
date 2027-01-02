@@ -12,6 +12,7 @@ import java.util.TimeZone;
 import junit.framework.Assert;
 
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.time.TimeZones;
 
 /**
@@ -26,25 +27,64 @@ public class DistinctTimeZones {
 
 	private static final TimeZone JVM_ZONE = TimeZone.getTimeZone("Pacific/Honolulu");
 
-	private static final TimeZone USER_ZONE = TimeZone.getTimeZone("Asia/Kolkata");
+	/** The time zone of a user east of the system time zone. */
+	public static final TimeZone EAST = TimeZone.getTimeZone("Asia/Kolkata");
+
+	/** The time zone of a user west of the system time zone. */
+	public static final TimeZone WEST = TimeZone.getTimeZone("America/New_York");
 
 	private final TimeZone _jvmZoneBefore = TimeZone.getDefault();
 
 	private final TimeZone _userZoneBefore = ThreadContext.getThreadContext().getCurrentTimeZone();
 
 	/**
-	 * Sets the time zones for the current test, to be reverted by {@link #restore()}.
+	 * Sets the time zones for the current test with a user in the {@link #EAST}, to be reverted by
+	 * {@link #restore()}.
 	 */
 	public DistinctTimeZones() {
+		this(EAST);
+	}
+
+	/**
+	 * Sets the time zones for the current test, to be reverted by {@link #restore()}.
+	 * 
+	 * @param userZone
+	 *        The time zone of the user, different from the one of the system.
+	 */
+	public DistinctTimeZones(TimeZone userZone) {
 		// Otherwise, the system time zone is the one of the JVM.
 		Assert.assertTrue(TimeZones.Module.INSTANCE.isActive());
 		long now = System.currentTimeMillis();
 		int systemOffset = TimeZones.systemTimeZone().getOffset(now);
 		Assert.assertTrue(systemOffset != JVM_ZONE.getOffset(now));
-		Assert.assertTrue(systemOffset != USER_ZONE.getOffset(now));
+		Assert.assertTrue(systemOffset != userZone.getOffset(now));
 
 		TimeZone.setDefault(JVM_ZONE);
-		ThreadContext.getThreadContext().setCurrentTimeZone(USER_ZONE);
+		ThreadContext.getThreadContext().setCurrentTimeZone(userZone);
+	}
+
+	/**
+	 * Runs the given check for a user in the {@link #EAST} and for one in the {@link #WEST}.
+	 * 
+	 * <p>
+	 * Without a {@link ThreadContext}, the check runs in one of its own, provided by the
+	 * {@link ThreadContextManager}.
+	 * </p>
+	 */
+	public static void forEachUser(Runnable check) {
+		if (ThreadContext.getThreadContext() == null) {
+			ThreadContextManager.inContext(ThreadContextManager.getManager().newSubSessionContext(),
+				() -> forEachUser(check));
+			return;
+		}
+		for (TimeZone userZone : new TimeZone[] { EAST, WEST }) {
+			DistinctTimeZones zones = new DistinctTimeZones(userZone);
+			try {
+				check.run();
+			} finally {
+				zones.restore();
+			}
+		}
 	}
 
 	/**
@@ -66,7 +106,7 @@ public class DistinctTimeZones {
 	 * The given local time in the time zone of the user.
 	 */
 	public static Date inUserZone(LocalDateTime local) {
-		return Date.from(local.atZone(USER_ZONE.toZoneId()).toInstant());
+		return Date.from(local.atZone(ThreadContext.getTimeZone().toZoneId()).toInstant());
 	}
 
 }

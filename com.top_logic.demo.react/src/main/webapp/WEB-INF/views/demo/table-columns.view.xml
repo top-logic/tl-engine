@@ -8,7 +8,8 @@
 	computed, and the table needs no row type at all. "Transient rows" shows a table over objects
 	that were never persisted. "Embedded columns" shows the columns of the object a row points to
 	as columns of the row. "Dynamic columns" shows one column per milestone, decided by the data,
-	and columns whose align puts their texts at the end of the cell.
+	and columns whose align puts their texts at the end of the cell; a click on such a value opens
+	the tickets it counts.
 	"Conditional columns" shows columns that exist only while a switch is on. "Group order" shows
 	groups ordered by a comparator the grouping column declares, "Row order" groups by a column
 	declared with sortable="false", whose groups follow the order of the rows.
@@ -23,7 +24,8 @@
 	read-only table shows their tickets.
 	"Default columns" shows what a table displays when it declares no columns: the main properties
 	of its row type. "Mixed row types" shows milestones and tickets in one table, each attribute
-	column taking its label, sort order and filter from the row type that holds the attribute.
+	column taking its label, sort order and filter from the row type that holds the attribute. A
+	second table shows accounts and groups, whose name column is headed by the labels of both types.
 	"Display label" shows objects by a label their display computes: the columns filter, sort and
 	export by that label. "Header roles" tints column headings in color roles and marks one with a
 	class of the application's stylesheet, beside a cell role and a row role; the Excel export fills
@@ -278,6 +280,12 @@
 						over the rows of a group is visible in its header row, on the side of the cells. The
 						column-visible function hides the column of milestone M3 at the start (M1 and M2 are
 						shown); it is offered in the column selection.
+						
+						A value of a milestone column is a button (on-activate of the column): a click opens
+						the tickets it counts in a dialog and leaves the selected row as it is. The command
+						sees the contact of the row and the milestone of the column under the names the
+						scripts of the column use. A contact without tickets for the milestone has a disabled
+						button naming the reason.
 					-->
 					<table
 						group-by="initial"
@@ -318,6 +326,27 @@
 								<aggregate><![CDATA[$milestone.referers(`tl.demo.projectManagement:Ticket#milestone`)
 	.filter(t -> $members.containsElement($t.get(`tl.demo.projectManagement:Ticket#assignee`)))
 	.size() + " / " + $milestone.referers(`tl.demo.projectManagement:Ticket#milestone`).size()]]></aggregate>
+								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand">
+									<executability>
+										<disabled-if>
+											<expr><![CDATA[if($milestone.referers(`tl.demo.projectManagement:Ticket#milestone`)
+		.filter(t -> $t.get(`tl.demo.projectManagement:Ticket#assignee`) == $contact)
+		.isEmpty(),
+	#('No tickets of this milestone are assigned to the contact.'@en, 'Dem Kontakt sind keine Tickets dieses Meilensteins zugeordnet.'@de),
+	null)]]></expr>
+										</disabled-if>
+									</executability>
+									<execute-script>
+										<function><![CDATA[{'contact': $contact, 'milestone': $milestone}]]></function>
+										<with-result>
+											<open-dialog
+												bind-input-to="clicked"
+												close-on-backdrop="true"
+												dialog-view="demo/milestone-tickets-dialog.view.xml"
+											/>
+										</with-result>
+									</execute-script>
+								</on-activate>
 							</dynamic-columns>
 							<dynamic-columns name="facts"
 								align="$fact['numeric'] ? 'end' : 'start'"
@@ -1080,33 +1109,77 @@
 					<en>Mixed row types</en>
 					<de>Gemischte Zeilentypen</de>
 				</label>
-				<panel>
-					<title>
-						<en>Attribute columns over rows of two types</en>
-						<de>Attributspalten über Zeilen zweier Typen</de>
-					</title>
-					<!--
-						The rows are all milestones and all tickets. Each attribute column is resolved at the
-						first row type holding the attribute: name and due date at the milestone, title and
-						number at the ticket, although the milestone is the first row type of the table. The
-						column takes its label, its sort order and its filter from that attribute, so the
-						number column sorts and filters numerically. A row whose type lacks the attribute
-						shows an empty cell, which comes last in both sort directions.
-					-->
-					<table
-						observed-types="tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
-						personalization-key="table-columns-mixed-types"
-						types="tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
-					>
-						<columns>
-							<column attribute="name"/>
-							<column attribute="title"/>
-							<column attribute="number"/>
-							<column attribute="dueDate"/>
-						</columns>
-						<rows><![CDATA[concat(all(`tl.demo.projectManagement:Milestone`), all(`tl.demo.projectManagement:Ticket`))]]></rows>
-					</table>
-				</panel>
+				<split-panel
+					orientation="vertical"
+					resizable="true"
+				>
+					<panes>
+						<pane
+							size="60"
+							unit="%"
+						>
+							<panel>
+								<title>
+									<en>Attribute columns over rows of two types</en>
+									<de>Attributspalten über Zeilen zweier Typen</de>
+								</title>
+								<!--
+									The rows are all milestones and all tickets. Each attribute column is resolved at the
+									first row type holding the attribute: name and due date at the milestone, title and
+									number at the ticket, although the milestone is the first row type of the table. The
+									column takes its label, its sort order and its filter from that attribute, so the
+									number column sorts and filters numerically. A row whose type lacks the attribute
+									shows an empty cell, which comes last in both sort directions.
+								-->
+								<table
+									observed-types="tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
+									personalization-key="table-columns-mixed-types"
+									types="tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
+								>
+									<columns>
+										<column attribute="name"/>
+										<column attribute="title"/>
+										<column attribute="number"/>
+										<column attribute="dueDate"/>
+									</columns>
+									<rows><![CDATA[concat(all(`tl.demo.projectManagement:Milestone`), all(`tl.demo.projectManagement:Ticket`))]]></rows>
+								</table>
+							</panel>
+						</pane>
+						<pane
+							size="40"
+							unit="%"
+						>
+							<panel>
+								<title>
+									<en>One column for the attributes of two types</en>
+									<de>Eine Spalte für die Attribute zweier Typen</de>
+								</title>
+								<!--
+									The rows are all accounts and all groups. Both types have an attribute "name", each with
+									a label of its own. The column shows the values of both, so its header consists of both
+									labels. The other columns belong to the accounts only and have the label of their
+									attribute.
+								-->
+								<table
+									observed-types="tl.accounts:Person,tl.accounts:Group"
+									personalization-key="table-columns-shared-attribute"
+									types="tl.accounts:Person,tl.accounts:Group"
+								>
+									<columns>
+										<column
+											attribute="name"
+											width="250"
+										/>
+										<column attribute="firstName"/>
+										<column attribute="lastName"/>
+									</columns>
+									<rows><![CDATA[concat(all(`tl.accounts:Person`), all(`tl.accounts:Group`))]]></rows>
+								</table>
+							</panel>
+						</pane>
+					</panes>
+				</split-panel>
 			</tab>
 			<tab id="display-label"
 				icon="css:bi bi-tag"

@@ -110,7 +110,7 @@
 					user-id="root"
 				>
 					<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-						column-label="Result"
+						column-label="Ergebnis"
 					>
 						<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 							<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
@@ -157,7 +157,7 @@
 					user-id="root"
 				>
 					<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-						column-label="Result"
+						column-label="Ergebnis"
 					>
 						<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 							<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
@@ -204,7 +204,7 @@
 					user-id="root"
 				>
 					<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-						column-label="Result"
+						column-label="Ergebnis"
 					>
 						<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 							<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
@@ -226,7 +226,7 @@
 					user-id="root"
 				>
 					<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.table.TableCellFullText"
-						column-label="Result"
+						column-label="Ergebnis"
 					>
 						<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 							<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
@@ -278,7 +278,7 @@
 						</table>
 					</actual-value>
 					<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
-						value="Result"
+						value="Ergebnis"
 					/>
 				</action>
 				<action class="com.top_logic.layout.scripting.action.FormRawInput$Op"
@@ -312,7 +312,7 @@
 					user-id="root"
 				>
 					<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.RowTableValue"
-						column-label="Result"
+						column-label="Ergebnis"
 					>
 						<table config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
 							<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"

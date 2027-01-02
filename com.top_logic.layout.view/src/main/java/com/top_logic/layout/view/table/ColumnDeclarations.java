@@ -17,6 +17,7 @@ import java.util.Set;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.model.TLClass;
@@ -25,6 +26,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.config.annotation.MainProperties;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
@@ -446,6 +448,36 @@ public class ColumnDeclarations {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The label of a column showing the attribute of the given name for objects of the given types.
+	 *
+	 * <p>
+	 * Where only one attribute of that name exists, it is the label of this attribute. Where the
+	 * types hold different ones, the column shows the values of all of them, and its label is their
+	 * {@link TLModelI18N#getCommonI18NKey(Collection) common label}. Where none of the types holds
+	 * such an attribute, or the types are unknown, it is the name itself.
+	 * </p>
+	 *
+	 * @param types
+	 *        The types of the objects the column shows, in their order.
+	 * @param attribute
+	 *        The name of the attribute.
+	 */
+	public static ResKey attributeLabel(Collection<? extends TLStructuredType> types, String attribute) {
+		Set<TLStructuredTypePart> parts = new LinkedHashSet<>();
+		for (TLStructuredType type : types) {
+			TLStructuredTypePart part = type.getPart(attribute);
+			if (part != null) {
+				parts.add(part);
+			}
+		}
+		return switch (parts.size()) {
+			case 0 -> ResKey.text(attribute);
+			case 1 -> TLModelNamingConvention.getTypePartLabelKey(parts.iterator().next());
+			default -> TLModelI18N.getCommonI18NKey(parts);
+		};
 	}
 
 	/**

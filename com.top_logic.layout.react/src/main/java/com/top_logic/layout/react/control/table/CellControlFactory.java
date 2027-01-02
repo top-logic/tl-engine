@@ -31,4 +31,24 @@ public interface CellControlFactory {
 	 */
 	ReactControl create(ReactContext context);
 
+	/**
+	 * Brings the control the cell has displayed so far up to date, instead of {@link #create building}
+	 * another one.
+	 *
+	 * <p>
+	 * A cell is built again by default. A cell the user presses, such as a button, keeps its control
+	 * while it still is the one this factory would build: a press may be on its way while the value
+	 * entered in another cell is written, which updates the table. It would be lost with the control,
+	 * and so would the focus.
+	 * </p>
+	 *
+	 * @param display
+	 *        The control of the cell, which may have been built by a factory of another kind.
+	 * @return Whether the control shows the cell as it is now, so that it stays; <code>false</code> to
+	 *         build the cell again.
+	 */
+	default boolean update(ReactControl display) {
+		return false;
+	}
+
 }

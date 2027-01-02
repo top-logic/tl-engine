@@ -5,80 +5,59 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.function.UnaryOperator;
+
 import com.top_logic.basic.NamedConstant;
+import com.top_logic.model.search.expr.interpreter.DefResolver;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} reference to a local variable in the current scope.
  * 
+ * @param name
+ *        The {@link Lambda#name() name} of the variable in the script.
+ * @param key
+ *        The {@link Lambda#key() key} of the function binding the variable, <code>null</code> as long as
+ *        the variable is not bound. Only a bound variable can be evaluated.
+ * 
  * @see Lambda
+ * @see DefResolver
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Var extends SearchExpression {
-	private Object _name;
+public record Var(Object name, NamedConstant key) implements SearchExpression {
 
 	/**
-	 * @see #getDef()
-	 */
-	private Definition _def;
-
-	private NamedConstant _key;
-
-	/**
-	 * Creates a {@link Var}.
+	 * Creates a reference that is not bound yet.
 	 * 
 	 * @param name
-	 *        See {@link #getName()}.
+	 *        See {@link #name()}.
 	 */
-	Var(Object name) {
-		_name = name;
+	public Var(Object name) {
+		this(name, null);
 	}
 
 	/**
-	 * {@link Lambda#getName() Name} the accessed local variable from its {@link #getDef() definition}.
+	 * This reference bound to the variable with the given {@link #key()}.
 	 */
-	public Object getName() {
-		return _name;
-	}
-	
-	/**
-	 * @see #getName()
-	 */
-	public void setName(Object name) {
-		_name = name;
-	}
-
-	/**
-	 * The {@link Lambda} in scope that defined the referenced variable.
-	 */
-	public Definition getDef() {
-		return _def;
-	}
-
-	/**
-	 * Initialized {@link #getDef()} and {@link #getName()}.
-	 */
-	public void setDef(Definition def) {
-		_def = def;
-		_key = def.getKey();
-	}
-
-	/**
-	 * {@link Lambda#getKey()} of {@link #getDef()}.
-	 */
-	public NamedConstant getKey() {
-		return _key;
+	public Var withKey(NamedConstant newKey) {
+		return newKey == key ? this : new Var(name, newKey);
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitVar(this, arg);
+	public Var mapParts(UnaryOperator<SearchExpression> mapping) {
+		return this;
 	}
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		return definitions.getVar(_key);
+		return definitions.getVar(key);
 	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
+	}
+
 }

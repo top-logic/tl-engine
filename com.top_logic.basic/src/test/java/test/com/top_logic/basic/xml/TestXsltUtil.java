@@ -8,10 +8,13 @@ package test.com.top_logic.basic.xml;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringReader;
+import java.io.StringWriter;
 
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactoryConfigurationError;
+import javax.xml.transform.stream.StreamResult;
 import javax.xml.transform.stream.StreamSource;
 
 import junit.framework.Test;
@@ -59,6 +62,18 @@ public class TestXsltUtil extends TestCase {
 			String result = StreamUtilities.readAllFromStream(in, "utf-16");
 			assertEquals("\u901F\u6BD4:(\u534E\u590F:Hua Xia)", result);
 		}
+	}
+
+	/**
+	 * A transformation loaded as resource imports another one relative to its own location.
+	 */
+	public void testImport() throws TransformerException {
+		Transformer transformer =
+			XsltUtil.createTransformer("classpath:/test/com/top_logic/basic/xml/TestXsltUtil-importing.xslt", false);
+		StringWriter result = new StringWriter();
+		transformer.transform(new StreamSource(new StringReader("<x a=\"1\"><old/><other/></x>")),
+			new StreamResult(result));
+		assertEquals("<x a=\"1\"><new/><other/></x>", result.toString());
 	}
 
 	public static Test suite() {

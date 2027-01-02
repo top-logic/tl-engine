@@ -10,12 +10,13 @@ import java.util.Arrays;
 import junit.framework.Test;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.search.expr.config.operations.ApplicationFunctions;
 
 /**
  * Tests for the interaction of the {@code throw()} value argument with the {@code catch} function of
  * {@code try()}.
  *
- * @see com.top_logic.model.search.expr.Throw
+ * @see ApplicationFunctions#abort
  * @see com.top_logic.model.search.expr.Try
  */
 @SuppressWarnings("javadoc")

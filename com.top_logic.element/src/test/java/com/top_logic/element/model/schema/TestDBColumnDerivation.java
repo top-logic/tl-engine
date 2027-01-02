@@ -55,6 +55,7 @@ import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.dsa.DataAccessService;
 import com.top_logic.element.config.DefinitionReader;
 import com.top_logic.element.model.DynamicModelService;
+import com.top_logic.element.model.storage.RevisionLogStorage;
 import com.top_logic.knowledge.KIReferenceConfig;
 import com.top_logic.knowledge.objects.meta.DefaultMOFactory;
 import com.top_logic.knowledge.service.KBUtils;
@@ -77,6 +78,9 @@ public class TestDBColumnDerivation extends TestCase {
 	private static final String ON = "<annotations><with-db-columns/></annotations>";
 
 	private static final String ON_INDEX = "<with-db-columns/><with-db-index/>";
+
+	private static final String COMPUTED = "<storage-algorithm><implementation class='"
+		+ RevisionLogStorage.class.getName() + "'/></storage-algorithm>";
 
 	private static final String TABLE = "TestTable";
 
@@ -409,13 +413,10 @@ public class TestDBColumnDerivation extends TestCase {
 	}
 
 	public void testAbstractAndDerivedProperties() throws Exception {
-		String computed = "<storage-algorithm><derived-storage><expression-evaluation>"
-			+ "<method-call method='com.top_logic.knowledge.service.Revision#getLog()'/>"
-			+ "</expression-evaluation></derived-storage></storage-algorithm>";
 		String abstractProperty = property("text", "String", "<with-db-columns/>").replace("<property", "<property abstract='true'");
 		derive("<class name='I' abstract='true'><attributes>" + abstractProperty + property("other", "String", "")
 			.replace("<property", "<property abstract='true'") + "</attributes></class>"
-			+ subtype("A", "I", TABLE, "", override("text", "") + property("computed", "String", computed)));
+			+ subtype("A", "I", TABLE, "", override("text", "") + property("computed", "String", COMPUTED)));
 
 		assertNoProblems();
 		assertColumns(TABLE, "text");
@@ -423,10 +424,7 @@ public class TestDBColumnDerivation extends TestCase {
 
 	/** An annotation without effect is reported. */
 	public void testAnnotatedDerivedProperty() throws Exception {
-		derive(type("A", TABLE, "", property("computed", "String",
-			"<with-db-columns/><storage-algorithm><derived-storage><expression-evaluation>"
-				+ "<method-call method='com.top_logic.knowledge.service.Revision#getLog()'/>"
-				+ "</expression-evaluation></derived-storage></storage-algorithm>")));
+		derive(type("A", TABLE, "", property("computed", "String", "<with-db-columns/>" + COMPUTED)));
 
 		assertWarning("m:A#computed");
 		assertTrue(_result.isEmpty());
@@ -817,10 +815,7 @@ public class TestDBColumnDerivation extends TestCase {
 		derive(type("A", TABLE, "", property("content", "Binary", "<with-db-index/>")));
 		assertWarning("m:A#content", "binary");
 
-		derive(type("A", TABLE, "", property("computed", "String",
-			"<with-db-index/><storage-algorithm><derived-storage><expression-evaluation>"
-				+ "<method-call method='com.top_logic.knowledge.service.Revision#getLog()'/>"
-				+ "</expression-evaluation></derived-storage></storage-algorithm>")));
+		derive(type("A", TABLE, "", property("computed", "String", "<with-db-index/>" + COMPUTED)));
 		assertWarning("m:A#computed", "not stored");
 
 		derive(type("A", TABLE, "", reference("ref", "A", "", "<with-db-index/>")));

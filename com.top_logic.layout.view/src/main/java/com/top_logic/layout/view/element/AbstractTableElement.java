@@ -83,6 +83,7 @@ import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.TableFilterBinding;
 import com.top_logic.layout.view.model.TableSelectionBinding;
+import com.top_logic.layout.view.table.CellCommands;
 import com.top_logic.layout.view.table.CellRejections;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
@@ -1527,10 +1528,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		// One handler for the control: it holds a lock only while a cell value is written.
 		LockHandler lockHandler = _config.getEditInPlace() ? LockHandlerOptions.createLockHandler(_config) : null;
 		CellRejections rejections = new CellRejections(rowKey);
+		CellCommands cellCommands = new CellCommands(context);
 		List<Column<Object, ?>> columns = new ArrayList<>(setups.size());
 		for (ColumnSetup setup : setups) {
-			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler, _config, rejections)
-				: setup.buildColumn());
+			columns.add(lockHandler != null
+				? setup.buildInPlaceColumn(activate::rowWritten, lockHandler, _config, rejections, cellCommands)
+				: setup.buildColumn(cellCommands));
 		}
 		RowCommands<Object> rowCommands = rowCommands(context, activation, activate);
 		columns.addAll(rowCommands.columns());
@@ -1578,6 +1581,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		// Before the selection is bound, which applies the value of the channel.
 		control.setActivationColumns(activationColumns(activation, rowCommands.columns()));
 		rowCommands.follow(control, () -> control, Supplier::get);
+		cellCommands.follow(control, Supplier::get);
 		control.setSelectable(RowFunction.selectable(_selectable.bind(inputChannels)));
 
 		ChannelRef selectionRef = _config.getSelection();

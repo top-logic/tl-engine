@@ -53,6 +53,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.CommandCounts;
 import com.top_logic.layout.view.command.DisabledIf;
 import com.top_logic.layout.view.command.UploadCommand;
 import com.top_logic.layout.view.command.ViewAction;
@@ -235,7 +236,10 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	 * Tests that a failure without a message of its own is reported with the text of the exception.
 	 */
 	public void testPlainFailureIsShownToTheUser() throws IOException {
-		upload(reactContext(sink()), failingWith(new RuntimeException("No space left.")));
+		try (CommandCounts counts = new CommandCounts()) {
+			upload(reactContext(sink()), failingWith(new RuntimeException("No space left.")));
+			assertEquals("The upload of all files is a single, failed command.", "0, 0, 1", counts.counts());
+		}
 
 		assertEquals("Exactly the failed file is reported.", 1, _shown.size());
 		String message = render(_shown.get(0));
@@ -261,7 +265,10 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	 * Tests that an upload that succeeds reports nothing.
 	 */
 	public void testSuccessReportsNothing() {
-		upload(reactContext(sink()), (context, input) -> record(input));
+		try (CommandCounts counts = new CommandCounts()) {
+			upload(reactContext(sink()), (context, input) -> record(input));
+			assertEquals("The upload is a single command.", "1, 0, 0", counts.counts());
+		}
 
 		assertEquals("Every file is uploaded.", List.of(FAILING_FILE, OTHER_FILE), _uploaded);
 		assertEquals("A successful upload has nothing to report.", List.of(), _shown);

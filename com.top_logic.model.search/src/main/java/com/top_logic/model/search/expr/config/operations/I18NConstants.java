@@ -17,27 +17,6 @@ import com.top_logic.layout.I18NConstantsBase;
 @SuppressWarnings("javadoc")
 public class I18NConstants extends I18NConstantsBase {
 
-	/**
-	 * @en Only a single argument is expected but got {0} in: {1}
-	 */
-	public static ResKey2 ERROR_SINGLE_ARGUMENT_EXPECTED__CNT_EXPR;
-
-	public static ResKey1 ERROR_NO_ARGUMENTS_EXPECTED__EXPR;
-
-	public static ResKey1 ERROR_AT_LEAST_ONE_ARGUMENT_EXPECTED__EXPR;
-
-	/**
-	 * @en Two arguments expected but got {0} in: {1}
-	 */
-	public static ResKey2 ERROR_TWO_ARGUMENTS_EXPECTED__CNT_EXPR;
-
-	/**
-	 * @en Three arguments expected but got {0} in: {1}
-	 */
-	public static ResKey2 ERROR_THREE_ARGUMENTS_EXPECTED__CNT_EXPR;
-
-	public static ResKey2 ERROR_AT_LEAST_ARGUMENTS_EXPECTED__CNT_EXPR;
-
 	public static ResKey2 ERROR_AT_MOST_ARGUMENTS_EXPECTED__CNT_EXPR;
 
 	public static ResKey1 ERROR_EXPECTED_TYPE_PART_LITERAL__EXPR;
@@ -49,10 +28,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_EXPECTED_STRUCTURED_TYPE_LITERAL__EXPR;
 
 	public static ResKey1 ERROR_EXPECTED_ASSOCIATION_END_LITERAL__EXPR;
-
-	public static ResKey1 ERROR_MUST_BE_INVOKED_WITHOUT_TARGET__EXPR;
-
-	public static ResKey1 ERROR_EXPECTING_A_TARGET__EXPR;
 
 	/**
 	 * @en The type "{0}" is not compatible with the type "{1}" of the reference "{2}" in: {3}
@@ -104,6 +79,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     was expected, but the value was: {3}
 	 */
 	public static ResKey4 ERROR_WRONG_ARGUMENT__FUN_ARG_EXPECTED_VAL;
+
+	/**
+	 * @en The function passed to parameter "{1}" of function "{0}" returned a wrong result. A value
+	 *     of type "{2}" was expected, but the value was: {3}
+	 */
+	public static ResKey4 ERROR_WRONG_ARGUMENT_RESULT__FUN_ARG_EXPECTED_VAL;
 
 	/**
 	 * @en The TL-Script implementation of method "{1}" of "{0}" returned a wrong result. A value of

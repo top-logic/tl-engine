@@ -28,13 +28,10 @@
 		</config>
 		<config service-class="com.top_logic.model.search.expr.config.SearchBuilder">
 			<instance>
-				<methods>
-					<!-- Test functions of TestScriptTracerJavaFunctions. -->
-					<method name="testOtherValueMethod" class="test.com.top_logic.model.search.expr.trace.OtherValueMethod$Builder"/>
-					<!-- Test function of TestRequiresOperation. -->
-					<method name="testOperationChecked" class="test.com.top_logic.model.search.expr.config.operations.OperationCheckedMethod$Builder"/>
-					<method name="testOperationCheckedReassigned" class="test.com.top_logic.model.search.expr.config.operations.OperationCheckedMethod$Builder"/>
-				</methods>
+				<!-- Test functions of TestScriptTracerJavaFunctions and TestRequiresOperation. -->
+				<method-resolvers>
+					<method-resolver class="test.com.top_logic.model.search.expr.config.operations.ExampleMethodResolver"/>
+				</method-resolvers>
 				<!-- Functions of TestRequiresOperation that are assigned an operation of their own. -->
 				<required-operations>
 					<function name="testRequiresOperationReassigned" operation="TestFunctionOperation"/>

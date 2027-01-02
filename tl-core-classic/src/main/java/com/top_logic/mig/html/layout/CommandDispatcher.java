@@ -13,7 +13,6 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.ProcessingInfo;
 import com.top_logic.layout.ProcessingKind;
-import com.top_logic.layout.admin.component.PerformanceMonitor;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.basic.DirtyHandling;
@@ -170,17 +169,15 @@ public class CommandDispatcher {
         	HandlerResult theResult;
 			if (someArguments.get(DirtyHandling.SKIP_DIRTY_HANDLING) != null
 				|| !DirtyHandling.getInstance().checkDirty(aContext, aCommand, aComponent, someArguments)) {
-				if (PerformanceMonitor.isEnabled()) {
-					ProcessingInfo processingInfo = aContext.getProcessingInfo();
-					processingInfo.setCommandID(aCommand.getID());
-					ResKey i18nKey = aCommand.getResourceKey(aComponent);
-					if (i18nKey == null) {
-						i18nKey = ResKey.text(aCommand.getID());
-					}
-					processingInfo.setCommandName(i18nKey);
-					processingInfo.setProcessingKind(ProcessingKind.COMMAND_EXECUTION);
-					processingInfo.setComponentName(aComponent.getName());
+				ProcessingInfo processingInfo = aContext.getProcessingInfo();
+				processingInfo.setCommandID(aCommand.getID());
+				ResKey i18nKey = aCommand.getResourceKey(aComponent);
+				if (i18nKey == null) {
+					i18nKey = ResKey.text(aCommand.getID());
 				}
+				processingInfo.setCommandName(i18nKey);
+				processingInfo.setProcessingKind(ProcessingKind.COMMAND_EXECUTION);
+				processingInfo.setComponentName(aComponent.getName());
 
 				theResult = aComponent.dispatchCommand(aContext, aCommand, someArguments);
         	} else {

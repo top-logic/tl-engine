@@ -181,6 +181,9 @@ public class TestTLMetaModel extends TestWithModelExtension {
 		assertEquals(reference.isComposite(), toBoolean(reference.tValueByName(TLReference.COMPOSITE_ATTR)));
 		assertEquals(reference.getOpposite(), reference.tValueByName(TLReference.OPPOSITE_ATTR));
 		assertEquals(reference.getOppositeEnd(), reference.tValueByName(TLReference.OPPOSITE_END_ATTR));
+		assertEquals(reference.isBackwards(), reference.tValueByName(TLReference.BACKWARDS_ATTR));
+		assertEquals(reference.getHistoryType(), reference.tValueByName(TLReference.HISTORY_TYPE_ATTR));
+		assertEquals(reference.getDeletionPolicy(), reference.tValueByName(TLReference.DELETION_POLICY_ATTR));
 	}
 
 	private static boolean toBoolean(Object booleanValue) {

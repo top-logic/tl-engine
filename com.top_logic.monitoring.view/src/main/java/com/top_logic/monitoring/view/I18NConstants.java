@@ -5,7 +5,9 @@
  */
 package com.top_logic.monitoring.view;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.basic.util.ResKey2;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -22,6 +24,31 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Unknown period "{0}". Valid periods are hour, day, week, month and year.
 	 */
 	public static ResKey1 ERROR_UNKNOWN_PERIOD__PERIOD;
+
+	/**
+	 * @en {0}: {1}
+	 */
+	public static ResKey2 LINE__METRIC_PART;
+
+	/**
+	 * @en Limit for a warning
+	 */
+	public static ResKey LIMIT_WARNING;
+
+	/**
+	 * @en Limit for an error
+	 */
+	public static ResKey LIMIT_ERROR;
+
+	/**
+	 * @en Unknown metric "{0}".
+	 */
+	public static ResKey1 ERROR_UNKNOWN_METRIC__NAME;
+
+	/**
+	 * @en The metrics cannot be read from the database.
+	 */
+	public static ResKey ERROR_METRICS_NOT_READABLE;
 
 	static {
 		initConstants(I18NConstants.class);

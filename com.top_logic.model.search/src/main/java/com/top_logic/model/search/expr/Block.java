@@ -5,58 +5,56 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.List;
+import java.util.function.UnaryOperator;
+
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} that executes a sequential sequence of subexpressions with potential
  * side-effects.
  * 
+ * @param contents
+ *        Sub-expressions to execute in sequence.
+ *
+ *        <p>
+ *        The result of this {@link SearchExpression} is the result of the last expression in the list.
+ *        </p>
+ *
  * @see Update
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Block extends SearchExpression {
-
-	private SearchExpression[] _contents;
-
-	/**
-	 * @see SearchExpressionFactory#block(SearchExpression...)
-	 */
-	Block(SearchExpression[] contents) {
-		_contents = contents;
-	}
+public record Block(List<SearchExpression> contents)
+		implements SearchExpression {
 
 	/**
-	 * Sub-expressions to execute in sequence.
-	 * 
-	 * <p>
-	 * The result of this {@link SearchExpression} is the result of the last expression in the list.
-	 * </p>
+	 * Creates a {@link Block}.
 	 */
-	public SearchExpression[] getContents() {
-		return _contents;
-	}
-
-	/**
-	 * @see #getContents()
-	 */
-	public void setContents(SearchExpression[] contents) {
-		_contents = contents;
+	public Block {
+		contents = List.copyOf(contents);
 	}
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		Object lastResult = null;
-		for (SearchExpression content : _contents) {
+		for (SearchExpression content : contents()) {
 			lastResult = content.eval(definitions);
 		}
 		return lastResult;
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitBlock(this, arg);
+	public Block mapParts(UnaryOperator<SearchExpression> mapping) {
+		List<SearchExpression> newContents = SearchExpression.mapAll(contents, mapping);
+		return newContents == contents ? this
+			: new Block(newContents);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

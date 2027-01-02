@@ -7,33 +7,22 @@ package com.top_logic.model.search.expr;
 
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link UnaryOperation} promoting a value to a singleton set with this value as single element.
  * 
+ * @param argument
+ *        The single operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Singleton extends UnaryOperation {
-
-	/**
-	 * Creates a {@link Singleton}.
-	 * 
-	 * @param arg
-	 *        See {@link #getArgument()}.
-	 */
-	Singleton(SearchExpression arg) {
-		super(arg);
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitSingleton(this, arg);
-	}
+public record Singleton(SearchExpression argument)
+		implements UnaryOperation {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Object value = getArgument().evalWith(definitions, args);
+		Object value = argument().evalWith(definitions, args);
 		return compute(value);
 	}
 
@@ -42,6 +31,16 @@ public class Singleton extends UnaryOperation {
 	 */
 	public static Object compute(Object value) {
 		return CollectionUtilShared.singletonOrEmptyList(value);
+	}
+
+	@Override
+	public Singleton withArgument(SearchExpression newArgument) {
+		return new Singleton(newArgument);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

@@ -38,7 +38,7 @@ import com.top_logic.util.model.ModelService;
 /**
  * Tests the TL-Script function <code>instanceImport()</code> for objects that already exist.
  *
- * @see InstanceImport
+ * @see DataFormatFunctions#instanceImport
  */
 @SuppressWarnings("javadoc")
 public class TestInstanceImport extends AbstractSearchExpressionTest {

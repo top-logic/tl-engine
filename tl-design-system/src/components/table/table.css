@@ -861,9 +861,12 @@
    Regeln mit (0,1,0) kippen das Füllen nicht; die mit mehr — leerer Text, hidden — sollen es. Ein Link
    bleibt so breit wie sein Text — sonst folgte ein Klick irgendwo in der Zelle der Adresse, wo der Nutzer
    die Zeile meint. Eine eigene Flex-Reihe (Wert mit Icon, Radios) bleibt eine Reihe und bricht nicht um; eine
-   Liste gewählter Werte (tl-select__values) steht in einer Zeile mit Ellipse (select.css). */
+   Liste gewählter Werte (tl-select__values) steht in einer Zeile mit Ellipse (select.css). Ein Wert,
+   der ein Kommando auslöst (tl-button-cover, button.css), steht in dessen Inhalt wie in der Zelle. */
 .tl-table__cell > :where(span):not([class]),
-.tl-table__cell > .tl-text {
+.tl-button-cover__content > :where(span):not([class]),
+.tl-table__cell > .tl-text,
+.tl-button-cover__content > .tl-text {
   display: block;
   width: 100%;
   min-width: 0;
@@ -876,16 +879,21 @@
    wird nur an die Zelle gebunden (kein min-width: der Badge behält sein Mindestmaß). Die Pill kürzt dann ihre Beschriftung mit Ellipse: die Beschriftung
    darf unter ihre Textbreite schrumpfen (min-width 0), Abschneiden und Ellipse trägt tl-pill__label. */
 .tl-table__cell > .tl-pill,
+.tl-button-cover__content > .tl-pill,
 .tl-table__cell > .tl-badge,
-.tl-table__cell > .tl-chip {
+.tl-button-cover__content > .tl-badge,
+.tl-table__cell > .tl-chip,
+.tl-button-cover__content > .tl-chip {
   max-width: 100%;
 }
 
-.tl-table__cell > .tl-pill > .tl-pill__label {
+.tl-table__cell > .tl-pill > .tl-pill__label,
+.tl-button-cover__content > .tl-pill > .tl-pill__label {
   min-width: 0;
 }
 
-.tl-table__cell > a {
+.tl-table__cell > a,
+.tl-button-cover__content > a {
   width: auto;
   max-width: 100%;
   min-width: 0;
@@ -895,12 +903,15 @@
 }
 
 .tl-table__cell > .tl-field-value,
-.tl-table__cell > .tl-choice-group {
+.tl-button-cover__content > .tl-field-value,
+.tl-table__cell > .tl-choice-group,
+.tl-button-cover__content > .tl-choice-group {
   display: flex;
   flex-wrap: nowrap;
 }
 
-.tl-table__cell > .tl-select__values {
+.tl-table__cell > .tl-select__values,
+.tl-button-cover__content > .tl-select__values {
   inline-size: 100%;
 }
 
@@ -918,7 +929,8 @@
 /* Eine Liste von Werten (tl-value-list, lesend ein span) ist ein Lesewert wie ein Text: sie füllt die Zelle und endet
    mit Ellipse, wo die Spalte endet. :where hält die Spezifität bei (0,2,0), [hidden] unten gewinnt. Die bearbeitende
    Liste (div, role="group") bleibt eine Spalte von Zeilen. */
-.tl-table__cell > .tl-value-list:where(span) {
+.tl-table__cell > .tl-value-list:where(span),
+.tl-button-cover__content > .tl-value-list:where(span) {
   display: block;
   inline-size: 100%;
   min-width: 0;
@@ -965,12 +977,14 @@
 
 /* Ein Wert mit Zusatzknopf daneben (der Sprachknopf eines mehrsprachigen Texts): eine Reihe in Spaltenbreite, der Wert
    nimmt den Platz (tl-stack--grow-first) und endet mit Ellipse. */
-.tl-table__cell > .tl-stack--row {
+.tl-table__cell > .tl-stack--row,
+.tl-button-cover__content > .tl-stack--row {
   inline-size: 100%;
   min-width: 0;
 }
 
-.tl-table__cell > .tl-stack--grow-first.tl-stack--row > :first-child {
+.tl-table__cell > .tl-stack--grow-first.tl-stack--row > :first-child,
+.tl-button-cover__content > .tl-stack--grow-first.tl-stack--row > :first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

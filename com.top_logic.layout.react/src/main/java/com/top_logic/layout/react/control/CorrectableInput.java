@@ -6,11 +6,12 @@
 package com.top_logic.layout.react.control;
 
 /**
- * A {@link ReactControl} whose fields hold input a command can be refused for, and that knows when
- * the user has corrected it.
+ * Input a command can fail for, that knows when the user has corrected it, e.g. a {@link ReactControl}
+ * whose fields hold the input.
  *
  * <p>
- * The message of a refusal naming such a control as its scope, see
+ * The message of a {@link CorrectableFailure} about this input, e.g. of a refusal naming such a
+ * control as its scope, see
  * {@link CommandErrors#invalidInput(com.top_logic.basic.util.ResKey, java.util.List, ReactControl)},
  * is taken back as soon as the input is correct, see
  * {@link ErrorSink#showRetractableError(com.top_logic.base.services.simpleajax.HTMLFragment)}: it
@@ -20,7 +21,7 @@ package com.top_logic.layout.react.control;
 public interface CorrectableInput {
 
 	/**
-	 * Runs the given action once the input of this control has no error any more.
+	 * Runs the given action once this input has no error any more.
 	 *
 	 * <p>
 	 * The action runs at most once. It also runs when the input is discarded, since the errors it

@@ -40,6 +40,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.WindowChannelDeclarations;
 import com.top_logic.layout.view.channel.WindowChannels;
 import com.top_logic.layout.view.command.FocusAction;
+import com.top_logic.layout.view.command.ViewExecutabilityRules;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.layout.view.routing.ParamBindingConfig;
@@ -238,6 +239,7 @@ public class ViewElement implements UIElement {
 		_cssClass = config.getCssClass();
 		_help = StringServices.nonEmpty(config.getHelp());
 		FocusAction.checkTargets(context, config);
+		ViewExecutabilityRules.checkRules(context, config);
 	}
 
 	@Override

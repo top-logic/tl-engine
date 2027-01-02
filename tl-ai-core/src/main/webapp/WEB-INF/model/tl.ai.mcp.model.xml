@@ -78,11 +78,7 @@
 					<annotations>
 						<visibility value="read-only"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionName()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.ai.core.mcp.McpSignInNameStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -94,11 +90,7 @@
 					<annotations>
 						<visibility value="read-only"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getPerson()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.get(`tl.ai.mcp:McpSignIn#person`)"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>
@@ -109,11 +101,7 @@
 					<annotations>
 						<visibility value="read-only"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getCreatedAt()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.get(`tl.ai.mcp:McpSignIn#createdAt`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -124,11 +112,7 @@
 					<annotations>
 						<visibility value="read-only"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionKind()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.ai.core.mcp.McpSignInKindStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</property>

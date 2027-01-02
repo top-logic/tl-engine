@@ -185,16 +185,6 @@
 				>
 					<annotations>
 						<sort-order value="520.0"/>
-						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<navigate-backwards
-										attribute-name="company"
-										type="Contacts:Contact.Person"
-									/>
-								</expression-evaluation>
-							</derived-storage>
-						</storage-algorithm>
 					</annotations>
 				</reference>
 			</attributes>
@@ -292,11 +282,7 @@
 						<sort-order value="260.0"/>
 						<delete-protected/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.contact.business.PersonContact#getFullname()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<implementation class="com.top_logic.contact.business.PersonContactFullNameStorage"/>
 						</storage-algorithm>
 					</annotations>
 				</property>

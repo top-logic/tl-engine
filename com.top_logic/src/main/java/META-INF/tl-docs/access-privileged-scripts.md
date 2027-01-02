@@ -267,7 +267,7 @@ by `canCall`:
 
 Not part of this specification:
 
-- functions implemented in Java (`TLScriptFunctions`, `MethodBuilder`): such a function requires an
+- functions implemented in Java (`TLScriptFunctions`): such a function requires an
   operation on the security root instead of on an object computed from its arguments, see
   [TL-Script functions requiring an operation](doc:access-script-functions),
 - a generic `privileged(...)` construct inside TL-Script, which would place the permission in the

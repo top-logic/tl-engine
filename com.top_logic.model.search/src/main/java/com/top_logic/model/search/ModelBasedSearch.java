@@ -37,7 +37,7 @@ import com.top_logic.model.filter.ModelFilter;
 import com.top_logic.model.filter.ModelFilterConfig;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.supplier.PredefinedSearchParameterCalculator;
-import com.top_logic.model.search.expr.supplier.SupplierSearchExpressionBuilder;
+import com.top_logic.model.search.expr.supplier.PredefinedValue;
 import com.top_logic.model.search.ui.model.AttributeFilter;
 import com.top_logic.model.search.ui.model.combinator.SearchExpressionCombinator;
 import com.top_logic.util.model.ModelService;
@@ -112,18 +112,16 @@ public class ModelBasedSearch extends ConfiguredManagedClass<ModelBasedSearch.Co
 		boolean getIncludeSubtypeUsages();
 
 		/**
-		 * {@link SupplierSearchExpressionBuilder} in addition to those registered in
-		 * {@link com.top_logic.model.search.expr.config.SearchBuilder.Config#getMethods()}.
+		 * {@link PredefinedValue} in addition to {@link Config#getPredefinedParameters() those of all searches}.
 		 */
 		@Name(ADDITIONAL_PREDEFINED_PARAMETERS)
-		List<SupplierSearchExpressionBuilder.Config> getAdditionalPredefinedParameters();
+		List<PredefinedValue.Config> getAdditionalPredefinedParameters();
 
 		/**
-		 * {@link SupplierSearchExpressionBuilder} to disable from those registered in
-		 * {@link com.top_logic.model.search.expr.config.SearchBuilder.Config#getMethods()}.
+		 * {@link PredefinedValue} to disable from {@link Config#getPredefinedParameters() those of all searches}.
 		 */
 		@Name(DISABLED_PREDEFINED_PARAMETERS)
-		List<SupplierSearchExpressionBuilder.Config> getDisabledPredefinedParameters();
+		List<PredefinedValue.Config> getDisabledPredefinedParameters();
 
 	}
 
@@ -131,6 +129,22 @@ public class ModelBasedSearch extends ConfiguredManagedClass<ModelBasedSearch.Co
 	 * The {@link TypedConfiguration} of the {@link ModelBasedSearch}.
 	 */
 	public interface Config extends ConfiguredManagedClass.Config<ModelBasedSearch> {
+
+		/** Property name of {@link #getPredefinedParameters()}. */
+		String PREDEFINED_PARAMETERS = "predefined-parameters";
+
+		/**
+		 * The values offered in all searches, e.g. the current day.
+		 *
+		 * <p>
+		 * A search can {@link SearchConfig#getAdditionalPredefinedParameters() add} further values and
+		 * {@link SearchConfig#getDisabledPredefinedParameters() remove} values.
+		 * </p>
+		 */
+		@Name(PREDEFINED_PARAMETERS)
+		@EntryTag("parameter")
+		@Key(PredefinedValue.Config.NAME_ATTRIBUTE)
+		List<PredefinedValue.Config> getPredefinedParameters();
 
 		/**
 		 * There can be different searches (for example: normal user, power user, developer) in one
@@ -142,7 +156,7 @@ public class ModelBasedSearch extends ConfiguredManagedClass<ModelBasedSearch.Co
 
 	}
 
-	private final Map<String, List<SupplierSearchExpressionBuilder>> _predefinedParameters;
+	private final Map<String, List<PredefinedValue>> _predefinedParameters;
 
 	/**
 	 * Called by the {@link TypedConfiguration} for creating a {@link ModelBasedSearch}.
@@ -162,22 +176,22 @@ public class ModelBasedSearch extends ConfiguredManagedClass<ModelBasedSearch.Co
 		_predefinedParameters = createParameterProviders(context, config);
 	}
 
-	private Map<String, List<SupplierSearchExpressionBuilder>> createParameterProviders(
+	private Map<String, List<PredefinedValue>> createParameterProviders(
 			InstantiationContext context, Config config) {
-		Map<String, List<SupplierSearchExpressionBuilder>> predefinedParameters = map();
+		Map<String, List<PredefinedValue>> predefinedParameters = map();
 		for (SearchConfig searchConfig : config.getSearches().values()) {
 			predefinedParameters.put(searchConfig.getName(), createPredefinedParameters(context, searchConfig));
 		}
 		return unmodifiableMap(predefinedParameters);
 	}
 
-	private List<SupplierSearchExpressionBuilder> createPredefinedParameters(
+	private List<PredefinedValue> createPredefinedParameters(
 			InstantiationContext context, SearchConfig searchConfig) {
 		return unmodifiableList(getInstanceList(context, getPredefinedParameters(searchConfig)));
 	}
 
-	private List<SupplierSearchExpressionBuilder.Config> getPredefinedParameters(SearchConfig searchConfig) {
-		return PredefinedSearchParameterCalculator.INSTANCE.apply(searchConfig);
+	private List<PredefinedValue.Config> getPredefinedParameters(SearchConfig searchConfig) {
+		return PredefinedSearchParameterCalculator.apply(getConfig(), searchConfig);
 	}
 
 	/**
@@ -218,13 +232,13 @@ public class ModelBasedSearch extends ConfiguredManagedClass<ModelBasedSearch.Co
 	}
 
 	/**
-	 * The {@link SupplierSearchExpressionBuilder}s for the search with the given name.
+	 * The {@link PredefinedValue}s for the search with the given name.
 	 * 
 	 * @param searchName
 	 *        Is not allowed to be null.
 	 * @return Never null.
 	 */
-	public List<SupplierSearchExpressionBuilder> getPredefinedParameters(String searchName) {
+	public List<PredefinedValue> getPredefinedParameters(String searchName) {
 		if (!_predefinedParameters.containsKey(searchName)) {
 			throw new IllegalArgumentException("No such search configuration: '" + searchName + "'");
 		}

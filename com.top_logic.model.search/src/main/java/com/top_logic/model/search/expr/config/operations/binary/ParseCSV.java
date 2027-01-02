@@ -5,6 +5,9 @@
  */
 package com.top_logic.model.search.expr.config.operations.binary;
 
+import static com.top_logic.model.search.expr.CallReference.*;
+import static com.top_logic.model.search.expr.SearchExpression.*;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -23,23 +26,16 @@ import com.fasterxml.jackson.dataformat.csv.CsvParser;
 import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 
 import com.top_logic.basic.ExceptionUtil;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataSource;
-import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
-import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * {@link GenericMethod} parsing a CSV-File.
+ * Parser for CSV data.
+
  */
-public class ParseCSV extends GenericMethod {
+final class ParseCSV {
 
 	/**
 	 * iso-8859-1 constant for reading Strings.
@@ -47,56 +43,19 @@ public class ParseCSV extends GenericMethod {
 	public static final String ISO_8859 = "iso-8859-1";
 
 	/**
-	 * Position of the input csv file (for parsing) in arguments
-	 */
-	private static final int INPUT_DATA_INDEX = 0;
-
-	/**
-	 * Position of given parsers in arguments
-	 */
-	private static final int PARSERS_INDEX = 1;
-
-	/**
-	 * Position of selected column separator in arguments
-	 */
-	private static final int COLUMN_SEPARATOR_INDEX = 2;
-
-	/**
-	 * Position of selected line separator in arguments
-	 */
-	private static final int LINE_SEPARATOR_INDEX = 3;
-
-	/**
-	 * Position of selected quote char in arguments
-	 */
-	private static final int QUOTE_CHAR_INDEX = 4;
-
-	/**
-	 * Position of the Boolean, which indicates if the spaces around separator characters are to be
-	 * automatically trimmed before being reported or not in arguments.
-	 */
-	private static final int TRIM_SPACES_INDEX = 5;
-
-	/**
-	 * Position of the Boolean, which indicates if the raw result of parsing is returned (as a List
-	 * of Strings).
-	 */
-	private static final int RAW_INDEX = 6;
-
-	/**
 	 * Default separator for column.
 	 */
-	private static final char DEFAULT_COLUMN_SEPARATOR = ';';
+	static final String DEFAULT_COLUMN_SEPARATOR = ";";
 
 	/**
 	 * Default separator for lines.
 	 */
-	private static final String DEFAULT_LINE_SEPARATOR = "\n";
+	static final String DEFAULT_LINE_SEPARATOR = "\n";
 
 	/**
-	 * Default separator for column.
+	 * Default character enclosing a value that contains a separator.
 	 */
-	private static final char DEFAULT_QUOTE_CHAR = '"';
+	static final String DEFAULT_QUOTE_CHAR = "\"";
 
 	/**
 	 * Default escape character.
@@ -104,42 +63,27 @@ public class ParseCSV extends GenericMethod {
 	private static final char DEFAULT_ESCAPE_CHAR = '\\';
 
 	/**
-	 * Creates a {@link ParseCSV}.
+	 * Parses the given CSV data.
+	 *
+	 * @param parserByColumn
+	 *        Map from a column name to the function converting its values, may be <code>null</code>.
+	 * @return The rows, each as list of values, if <code>raw</code> is set, otherwise as map from column
+	 *         name to value.
 	 */
-	protected ParseCSV(String name, SearchExpression[] arguments) {
-		super(name, arguments);
-	}
-
-	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new ParseCSV(getName(), arguments);
-	}
-
-	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		return null;
-	}
-
-	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
-		Object input = arguments[INPUT_DATA_INDEX];
+	static List<?> parse(Object input, Object parserByColumn, Object columnSeparator, Object lineSeparator,
+			Object quoteChar, boolean trimSpaces, boolean raw, EvalContext definitions) {
 		if (input == null) {
 			return null;
 		}
 
-		char columnSeparator = asChar(arguments[COLUMN_SEPARATOR_INDEX], DEFAULT_COLUMN_SEPARATOR);
-		String lineSeparator = asString(arguments[LINE_SEPARATOR_INDEX], DEFAULT_LINE_SEPARATOR);
-		char quoteChar = asChar(arguments[QUOTE_CHAR_INDEX], DEFAULT_QUOTE_CHAR);
-		Boolean trimSpaces = asBoolean(arguments[TRIM_SPACES_INDEX]);
+		List<List<String>> result = parse(input, asChar(columnSeparator, DEFAULT_COLUMN_SEPARATOR),
+			asString(lineSeparator, DEFAULT_LINE_SEPARATOR), asChar(quoteChar, DEFAULT_QUOTE_CHAR), trimSpaces);
 
-		List<List<String>> result = parse(input, columnSeparator, lineSeparator, quoteChar, trimSpaces);
-
-		Boolean raw = asBoolean(arguments[RAW_INDEX]);
-		if (raw == true) {
+		if (raw) {
 			return result;
 		} else {
 			List<Map<String, Object>> mapedResult = new ArrayList<>();
-			Map<String, SearchExpression> parsers = createParseMap(arguments);
+			Map<String, SearchExpression> parsers = createParseMap(parserByColumn);
 			List<String> header = result.get(0);
 			for (int i = 1; i < result.size(); ++i) {
 				List<String> row = result.get(i);
@@ -166,10 +110,10 @@ public class ParseCSV extends GenericMethod {
 		}
 	}
 
-	private Map<String, SearchExpression> createParseMap(Object[] arguments) {
+	private static Map<String, SearchExpression> createParseMap(Object parserByColumn) {
 		Map<String, SearchExpression> result = new HashMap<>();
-		if (arguments[PARSERS_INDEX] != null) {
-			Map<?, ?> parsers = asMap(arguments[PARSERS_INDEX]);
+		if (parserByColumn != null) {
+			Map<?, ?> parsers = asMap(CALL, parserByColumn);
 			for (Entry<?, ?> entry : parsers.entrySet()) {
 				String column = asString(entry.getKey());
 				SearchExpression parser = asSearchExpression(entry.getValue());
@@ -179,8 +123,8 @@ public class ParseCSV extends GenericMethod {
 		return result;
 	}
 
-	private List<List<String>> parse(Object input, char columnSeparator, String lineSeparator, char quoteChar,
-			Boolean trimSpaces) {
+	private static List<List<String>> parse(Object input, char columnSeparator, String lineSeparator, char quoteChar,
+			boolean trimSpaces) {
 		try {
 			BinaryDataSource data = (BinaryDataSource) input;
 
@@ -199,21 +143,16 @@ public class ParseCSV extends GenericMethod {
 			}
 		} catch (IOException | MimeTypeParseException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR
-				.fill(ExceptionUtil.reasonKey(ex), this),
+				.fill(ExceptionUtil.reasonKey(ex), CALL),
 				ex);
 		}
 	}
 
-	private char asChar(Object value, char defaultValue) {
-		String valueSting = asString(value, null);
-		if (valueSting == null) {
-			return defaultValue;
-		} else {
-			return valueSting.charAt(0);
-		}
+	private static char asChar(Object value, String defaultValue) {
+		return asString(value, defaultValue).charAt(0);
 	}
 
-	private CsvSchema createSchema(char columnSeparator, String lineSeparator, char quoteChar) {
+	private static CsvSchema createSchema(char columnSeparator, String lineSeparator, char quoteChar) {
 		CsvSchema csvSchema = CsvSchema.emptySchema();
 
 		csvSchema = csvSchema
@@ -225,12 +164,12 @@ public class ParseCSV extends GenericMethod {
 		return csvSchema;
 	}
 
-	private MappingIterator<List<String>> createIterator(InputStreamReader streamReader, CsvSchema csvSchema,
-			Boolean trimSpaces) {
+	private static MappingIterator<List<String>> createIterator(InputStreamReader streamReader, CsvSchema csvSchema,
+			boolean trimSpaces) {
 		CsvMapper csvMapper = new CsvMapper();
 		MappingIterator<List<String>> iterator = null;
 		try {
-			if (trimSpaces == true) {
+			if (trimSpaces) {
 				iterator = csvMapper
 					.readerForListOf(String.class)
 					.with(CsvParser.Feature.WRAP_AS_ARRAY)
@@ -249,42 +188,8 @@ public class ParseCSV extends GenericMethod {
 			return iterator;
 		} catch (IOException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR
-				.fill(ExceptionUtil.reasonKey(ex), this),
+				.fill(ExceptionUtil.reasonKey(ex), CALL),
 				ex);
-		}
-	}
-
-
-	/**
-	 * {@link MethodBuilder} for {@link ParseCSV}.
-	 */
-	public static class Builder extends AbstractSimpleMethodBuilder<ParseCSV> {
-
-		private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("input")
-			.optional("parsers")
-			.optional("columnSeparator", String.valueOf(DEFAULT_COLUMN_SEPARATOR))
-			.optional("lineSeparator", DEFAULT_LINE_SEPARATOR)
-			.optional("quoteChar", String.valueOf(DEFAULT_QUOTE_CHAR))
-			.optional("trimSpaces", false)
-			.optional("raw")
-			.build();
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config<?> config) {
-			super(context, config);
-		}
-
-		@Override
-		public ParseCSV build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new ParseCSV(getName(), args);
-		}
-
-		@Override
-		public ArgumentDescriptor descriptor() {
-			return DESCRIPTOR;
 		}
 	}
 

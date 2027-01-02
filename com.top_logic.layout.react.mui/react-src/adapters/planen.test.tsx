@@ -1792,7 +1792,10 @@ describe('the calendar (spec §3: tl-calendar)', () => {
   const CMD_SWITCH_GRANULARITY = 'switchGranularity';
   const CMD_MOVE_EVENT = 'moveEvent';
   const CMD_CREATE_SLOT = 'createSlot';
-  const MS_DAY = 86400000;
+
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(instant(at(2, 12)));
+  });
 
   afterEach(() => {
     // The texts of a test must not reach the next one; the calendar is unmounted first, so that no hook of it answers
@@ -1801,20 +1804,36 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     clearI18NCache();
   });
 
-  /** Monday 19 October 2026 plus the given days, at the given time of the day (local time, as the calendar reads it). */
+  /** The given time in the form of the server: local time of the account, here on UTC. The month counts from 1. */
+  function time(year: number, month: number, day: number, hour = 0, minute = 0) {
+    return new Date(Date.UTC(year, month - 1, day, hour, minute)).toISOString().slice(0, 'yyyy-MM-ddTHH:mm:ss'.length);
+  }
+
+  /** Monday 19 October 2026 plus the given days, at the given time of the day. */
   function at(day: number, hour = 0, minute = 0) {
-    return new Date(2026, 9, 19 + day, hour, minute).getTime();
+    return time(2026, 10, 19 + day, hour, minute);
+  }
+
+  /** The day of the given time in the form of the server. */
+  function dayOf(local: string) {
+    return local.slice(0, 'yyyy-MM-dd'.length);
+  }
+
+  /** The point in time at which the clock of the account shows the given time. */
+  function instant(local: string) {
+    return Date.parse(local + 'Z');
   }
 
   /** An event as the server describes it, its title its ID. */
-  function event(id: string, start: number, end: number, extra: Record<string, unknown> = {}) {
+  function event(id: string, start: string, end: string, extra: Record<string, unknown> = {}) {
     return { id, start, end, allDay: false, title: id, movable: true, resizable: true, selected: false, ...extra };
   }
 
   /** The state of a calendar in the given view, today Wednesday 21 October 2026, at the week of 19 October. */
   function calendar(granularity: string, events: unknown[], extra: Record<string, unknown> = {}) {
     return {
-      granularity, title: 'Zeitraum', rangeStart: at(0), rangeEnd: at(7), anchor: at(2), now: at(2, 12),
+      granularity, title: 'Zeitraum', rangeStart: dayOf(at(0)), rangeEnd: dayOf(at(7)), anchor: dayOf(at(2)),
+      utcOffsets: [{ offset: 0 }],
       firstDayOfWeek: 1, dayStartHour: 8, dayEndHour: 18, nonWorkingDays: [0, 6], locale: 'de-DE', editable: true,
       events, ...extra,
     };
@@ -2132,13 +2151,13 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     fireEvent.click(heads[1]);
     await settle();
 
-    expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: at(1), granularity: 'DAY' }]]);
+    expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: dayOf(at(1)), granularity: 'DAY' }]]);
   });
 
   describe('in the month view', () => {
     /** Thursday 1 October 2026 plus the given days, at the given time of the day. */
     function oct(day: number, hour = 0, minute = 0) {
-      return new Date(2026, 9, day, hour, minute).getTime();
+      return time(2026, 10, day, hour, minute);
     }
 
     const MONTH = [
@@ -2149,7 +2168,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
 
     function month() {
       return calendar('MONTH', MONTH, {
-        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+        rangeStart: '2026-09-28', rangeEnd: '2026-11-09', anchor: dayOf(oct(15)),
       });
     }
 
@@ -2199,14 +2218,14 @@ describe('the calendar (spec §3: tl-calendar)', () => {
 
       fireEvent.click(first);
       await settle();
-      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: oct(1), granularity: 'DAY' }]]);
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: dayOf(oct(1)), granularity: 'DAY' }]]);
       expect(legacy()).toEqual([]);
     });
 
     it('keeps the list box to the events: the days are a group with one tab stop, "+n more" stands outside', async () => {
       const busy = [9, 10, 11, 12, 13].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
       const sent = mountAdapter(TLCalendar, calendar('MONTH', [...MONTH, ...busy], {
-        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+        rangeStart: '2026-09-28', rangeEnd: '2026-11-09', anchor: dayOf(oct(15)),
       }));
       await settle();
 
@@ -2232,12 +2251,12 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(group.contains(more)).toBe(false);
       fireEvent.click(more);
       await settle();
-      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: oct(14), granularity: 'DAY' }]]);
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: dayOf(oct(14)), granularity: 'DAY' }]]);
     });
 
     it('shows the title of a timed event in the month first and its start after it', async () => {
       mountAdapter(TLCalendar, calendar('MONTH', MONTH, {
-        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+        rangeStart: '2026-09-28', rangeEnd: '2026-11-09', anchor: dayOf(oct(15)),
       }));
       await settle();
       const chip = root().querySelector<HTMLElement>('.tl-calendar__chip')!;
@@ -2256,7 +2275,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       try {
         const busy = [9, 10, 11].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
         mountAdapter(TLCalendar, calendar('MONTH', [...MONTH, ...busy], {
-          rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+          rangeStart: '2026-09-28', rangeEnd: '2026-11-09', anchor: dayOf(oct(15)),
         }));
         await settle();
         const option = screen.getByRole('option', { name: /Termin 11/ });
@@ -2361,8 +2380,8 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     function year() {
       return calendar('YEAR', [
         event('today', at(2, 9), at(2, 10), { title: 'Heute' }),
-        event('early', new Date(2026, 9, 6, 9).getTime(), new Date(2026, 9, 6, 10).getTime(), { title: 'Früh' }),
-      ], { rangeStart: new Date(2026, 0, 1).getTime(), rangeEnd: new Date(2027, 0, 1).getTime() });
+        event('early', time(2026, 10, 6, 9), time(2026, 10, 6, 10), { title: 'Früh' }),
+      ], { rangeStart: '2026-01-01', rangeEnd: '2027-01-01' });
     }
 
     /** The days of the mini month of the given name. */
@@ -2405,7 +2424,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
 
       fireEvent.click(title);
       await settle();
-      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: new Date(2026, 9, 1).getTime(), granularity: 'MONTH' }]]);
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: '2026-10-01', granularity: 'MONTH' }]]);
       expect(legacy()).toEqual([]);
     });
 
@@ -2423,7 +2442,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
 
       await userEvent.keyboard('{Enter}');
       await settle();
-      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: new Date(2026, 9, 22).getTime(), granularity: 'DAY' }]]);
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: '2026-10-22', granularity: 'DAY' }]]);
     });
   });
 
@@ -2457,7 +2476,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await settle();
 
       expect(sentOf(sent, CMD_CREATE_SLOT))
-        .toEqual([[CMD_CREATE_SLOT, { start: at(0), end: at(0) + MS_DAY, allDay: true, title: 'Neu' }]]);
+        .toEqual([[CMD_CREATE_SLOT, { start: at(0), end: at(1), allDay: true, title: 'Neu' }]]);
     });
 
     it('offers the field of a slot drawn in the time grid outside the list box of the events', async () => {
@@ -2524,7 +2543,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await settle();
 
       expect(sentOf(sent, CMD_CREATE_SLOT))
-        .toEqual([[CMD_CREATE_SLOT, { start: at(0), end: at(0) + MS_DAY, allDay: true, title: 'Neu' }]]);
+        .toEqual([[CMD_CREATE_SLOT, { start: at(0), end: at(1), allDay: true, title: 'Neu' }]]);
 
       // The press has opened a new event at the other day; left without a title, it is gone.
       expect((document.activeElement as HTMLElement).classList).toContain('tl-calendar__create');
@@ -2544,7 +2563,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await settle();
 
       expect(sentOf(sent, CMD_CREATE_SLOT))
-        .toEqual([[CMD_CREATE_SLOT, { start: at(0), end: at(0) + MS_DAY, allDay: true, title: 'Neu' }]]);
+        .toEqual([[CMD_CREATE_SLOT, { start: at(0), end: at(1), allDay: true, title: 'Neu' }]]);
     });
 
     it('discards only the new event by Escape inside a window, which stays open (review focus 4)', async () => {
@@ -2575,24 +2594,24 @@ describe('the calendar (spec §3: tl-calendar)', () => {
 
   describe('the new event button', () => {
     /** The clock of the client: the "+" takes the hour from it. */
-    function clock(ms: number) {
-      vi.spyOn(Date, 'now').mockReturnValue(ms);
+    function clock(local: string) {
+      vi.spyOn(Date, 'now').mockReturnValue(instant(local));
     }
 
     function plus() {
       return screen.getByRole('button', { name: 'js.calendar.newEvent' });
     }
 
-    const oct = (day: number, hour = 0) => new Date(2026, 9, day, hour).getTime();
+    const oct = (day: number, hour = 0, minute = 0) => time(2026, 10, day, hour, minute);
 
     function month(extra: Record<string, unknown> = {}) {
       return calendar('MONTH', [], {
-        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15), ...extra,
+        rangeStart: '2026-09-28', rangeEnd: '2026-11-09', anchor: dayOf(oct(15)), ...extra,
       });
     }
 
     function year() {
-      return calendar('YEAR', [], { rangeStart: new Date(2026, 0, 1).getTime(), rangeEnd: new Date(2027, 0, 1).getTime() });
+      return calendar('YEAR', [], { rangeStart: '2026-01-01', rangeEnd: '2027-01-01' });
     }
 
     /** The field, with the time of its slot as the grid draws it. */
@@ -2612,7 +2631,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
         : computed(el, pseudo)));
       try {
         clock(oct(14, 8));
-        const busy = [9, 10].map((hour) => event('busy' + hour, oct(14, hour), oct(14, hour) + 30 * 60000, { title: 'Termin ' + hour }));
+        const busy = [9, 10].map((hour) => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
         mountAdapter(TLCalendar, month({ events: busy }));
         await settle();
 
@@ -2661,7 +2680,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
 
     it('opens the field on the first day shown at the start of the working day where today is not shown', async () => {
       clock(at(2, 10, 20));
-      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK, { rangeStart: at(7), rangeEnd: at(14) }));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK, { rangeStart: dayOf(at(7)), rangeEnd: dayOf(at(14)) }));
       await settle();
 
       await userEvent.click(plus());
@@ -2705,7 +2724,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     });
 
     it('opens the field on the first of the month in a month without today', async () => {
-      clock(new Date(2026, 11, 14, 9, 0).getTime());
+      clock(time(2026, 12, 14, 9));
       const sent = mountAdapter(TLCalendar, month());
       await settle();
 
@@ -2726,7 +2745,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await userEvent.click(plus());
       await settle();
 
-      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: at(2), granularity: 'MONTH' }]]);
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: dayOf(at(2)), granularity: 'MONTH' }]]);
       expect(field()).toBeNull();
 
       patchState(month());
@@ -2737,14 +2756,14 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     });
 
     it('goes from a year without today to the first of January', async () => {
-      clock(new Date(2027, 2, 3, 9).getTime());
+      clock(time(2027, 3, 3, 9));
       const sent = mountAdapter(TLCalendar, year());
       await settle();
 
       await userEvent.click(plus());
       await settle();
 
-      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: new Date(2026, 0, 1).getTime(), granularity: 'MONTH' }]]);
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: '2026-01-01', granularity: 'MONTH' }]]);
     });
 
     it('is not offered where the calendar cannot be edited', async () => {
@@ -2807,7 +2826,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     }
 
     it('opens on a third of its height above the line of now where today is shown', async () => {
-      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      vi.spyOn(Date, 'now').mockReturnValue(instant(at(2, 14)));
       mountAdapter(TLCalendar, calendar('WEEK', WEEK));
       await settle();
 
@@ -2824,7 +2843,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       });
       let height = 24 * HOUR_HEIGHT;
       Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => height });
-      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      vi.spyOn(Date, 'now').mockReturnValue(instant(at(2, 14)));
       mountAdapter(TLCalendar, calendar('WEEK', WEEK));
       await settle();
       expect(scroller().scrollTop).toBe(0);
@@ -2836,36 +2855,36 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     });
 
     it('opens on the start of the working day where today is not shown, on an earlier event if there is one', async () => {
-      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
-      mountAdapter(TLCalendar, calendar('WEEK', [], { rangeStart: at(7), rangeEnd: at(14) }));
+      vi.spyOn(Date, 'now').mockReturnValue(instant(at(2, 14)));
+      mountAdapter(TLCalendar, calendar('WEEK', [], { rangeStart: dayOf(at(7)), rangeEnd: dayOf(at(14)) }));
       await settle();
       expect(scroller().scrollTop).toBe(8 * HOUR_HEIGHT);
 
       cleanup();
-      mountAdapter(TLCalendar, calendar('WEEK', [event('early', at(8, 7), at(8, 8))], { rangeStart: at(7), rangeEnd: at(14) }));
+      mountAdapter(TLCalendar, calendar('WEEK', [event('early', at(8, 7), at(8, 8))], { rangeStart: dayOf(at(7)), rangeEnd: dayOf(at(14)) }));
       await settle();
       expect(scroller().scrollTop).toBe(7 * HOUR_HEIGHT);
     });
 
     it('rolls where the view changes to another time grid', async () => {
-      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      vi.spyOn(Date, 'now').mockReturnValue(instant(at(2, 14)));
       mountAdapter(TLCalendar, calendar('WEEK', WEEK));
       await settle();
       scroller().scrollTop = 100;
 
-      patchState({ granularity: 'DAY', rangeStart: at(2), rangeEnd: at(3) });
+      patchState({ granularity: 'DAY', rangeStart: dayOf(at(2)), rangeEnd: dayOf(at(3)) });
       await settle();
 
       expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
     });
 
     it('does not roll when paging, and rolls after "Today" once the grid shows today again', async () => {
-      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      vi.spyOn(Date, 'now').mockReturnValue(instant(at(2, 14)));
       mountAdapter(TLCalendar, calendar('WEEK', WEEK));
       await settle();
       scroller().scrollTop = 100;
 
-      patchState({ rangeStart: at(7), rangeEnd: at(14) });
+      patchState({ rangeStart: dayOf(at(7)), rangeEnd: dayOf(at(14)) });
       await settle();
       expect(scroller().scrollTop).toBe(100);
 
@@ -2873,13 +2892,13 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await settle();
       expect(scroller().scrollTop).toBe(100);
 
-      patchState({ rangeStart: at(0), rangeEnd: at(7) });
+      patchState({ rangeStart: dayOf(at(0)), rangeEnd: dayOf(at(7)) });
       await settle();
       expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
     });
 
     it('rolls again after "Today" where today is shown already', async () => {
-      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      vi.spyOn(Date, 'now').mockReturnValue(instant(at(2, 14)));
       mountAdapter(TLCalendar, calendar('WEEK', WEEK));
       await settle();
       scroller().scrollTop = 100;
@@ -2891,7 +2910,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     });
 
     it('rolls to the hour of the field of a new event that is out of sight', async () => {
-      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      vi.spyOn(Date, 'now').mockReturnValue(instant(at(2, 14)));
       mountAdapter(TLCalendar, calendar('WEEK', WEEK));
       await settle();
       scroller().scrollTop = 0;

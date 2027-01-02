@@ -5,13 +5,15 @@
  */
 package com.top_logic.model.search.expr.config.operations.binary;
 
+import static com.top_logic.model.search.expr.CallReference.*;
+import static com.top_logic.model.search.expr.SearchExpression.*;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
-import java.util.List;
 
 import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
@@ -19,8 +21,6 @@ import jakarta.activation.MimeTypeParseException;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.json.JsonUtilities;
 import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -30,48 +30,19 @@ import com.top_logic.basic.io.binary.StreamIOConverter;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
-import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * Constructs a {@link BinaryDataSource binary value} e.g. for creating a download.
  */
-public class Binary extends GenericMethod {
+final class Binary {
 
 	/**
-	 * Creates a {@link Binary}.
+	 * Creates a binary value with the given data.
 	 */
-	protected Binary(String name, SearchExpression[] args) {
-		super(name, args);
-	}
-
-	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new Binary(getName(), arguments);
-	}
-
-	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		return TLModelUtil.findType(TypeSpec.BINARY_TYPE);
-	}
-
-	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
-		String name = asString(arguments[0]);
-		Object rawData = arguments[1];
-		String specifiedContentType = asString(arguments[2], null);
-		String specifiedEncoding = asString(arguments[3], null);
-		Object rawSize = arguments[4];
+	static BinaryDataSource create(String name, Object rawData, String specifiedContentType, String specifiedEncoding,
+			Object rawSize) {
 
 		if (rawData instanceof BinaryDataSource) {
 			return streamData(name, (BinaryDataSource) rawData, rawSize, specifiedContentType);
@@ -80,7 +51,7 @@ public class Binary extends GenericMethod {
 		}
 	}
 
-	private Object streamData(String name, BinaryDataSource data, Object rawSize, String specifiedContentType) {
+	private static BinaryDataSource streamData(String name, BinaryDataSource data, Object rawSize, String specifiedContentType) {
 		String contentType;
 
 		if (specifiedContentType == null) {
@@ -90,7 +61,7 @@ public class Binary extends GenericMethod {
 			contentType = specifiedContentType;
 		}
 
-		long size = rawSize == null ? data.getSize() : asLong(rawSize);
+		long size = rawSize == null ? data.getSize() : asLong(CALL, rawSize);
 
 		return new BinaryDataSourceProxy(data) {
 			@Override
@@ -110,7 +81,7 @@ public class Binary extends GenericMethod {
 		};
 	}
 
-	private Object customData(String name, Object rawData, String specifiedContentType, String specifiedEncoding) {
+	private static BinaryDataSource customData(String name, Object rawData, String specifiedContentType, String specifiedEncoding) {
 		MimeType mimeType = parseContentType(name, specifiedContentType);
 		String charset = ensureCharset(specifiedEncoding, mimeType);
 
@@ -123,7 +94,7 @@ public class Binary extends GenericMethod {
 		}
 	}
 
-	private MimeType parseContentType(String fileName, String specifiedContentType) {
+	private static MimeType parseContentType(String fileName, String specifiedContentType) {
 		String contentType = ensureContentType(fileName, specifiedContentType);
 		try {
 			return new MimeType(contentType);
@@ -133,7 +104,7 @@ public class Binary extends GenericMethod {
 		}
 	}
 
-	private String ensureContentType(String name, String specifiedContentType) {
+	private static String ensureContentType(String name, String specifiedContentType) {
 		if (specifiedContentType == null) {
 			return MimeTypesModule.getInstance().getMimeType(name);
 		} else {
@@ -141,7 +112,7 @@ public class Binary extends GenericMethod {
 		}
 	}
 
-	private String ensureCharset(String specifiedEncoding, MimeType mimeType) {
+	private static String ensureCharset(String specifiedEncoding, MimeType mimeType) {
 		if (specifiedEncoding != null) {
 			mimeType.setParameter("charset", specifiedEncoding);
 			return specifiedEncoding;
@@ -155,7 +126,7 @@ public class Binary extends GenericMethod {
 		}
 	}
 
-	private Object htmlData(String name, HTMLFragment data, MimeType contentType, String charset) {
+	private static BinaryDataSource htmlData(String name, HTMLFragment data, MimeType contentType, String charset) {
 		return new CustomData(name, contentType) {
 			@Override
 			public void deliverTo(OutputStream out) throws IOException {
@@ -166,7 +137,7 @@ public class Binary extends GenericMethod {
 		};
 	}
 
-	private Object jsonData(String name, Object data, MimeType contentType, String charset) {
+	private static BinaryDataSource jsonData(String name, Object data, MimeType contentType, String charset) {
 		return new CustomData(name, contentType) {
 			@Override
 			public void deliverTo(OutputStream out) throws IOException {
@@ -177,7 +148,7 @@ public class Binary extends GenericMethod {
 		};
 	}
 
-	private Object textData(String name, Object data, MimeType contentType, String charset) {
+	private static BinaryDataSource textData(String name, Object data, MimeType contentType, String charset) {
 		return new CustomData(name, contentType) {
 			@Override
 			public void deliverTo(OutputStream out) throws IOException {
@@ -246,38 +217,6 @@ public class Binary extends GenericMethod {
 		public InputStream getStream() throws IOException {
 			return StreamIOConverter.convert(this);
 		}
-	}
-
-	/**
-	 * {@link MethodBuilder} creating {@link Binary} data.
-	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<Binary> {
-
-		private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("name")
-			.mandatory("data")
-			.optional("contentType")
-			.optional("encoding")
-			.optional("size")
-			.build();
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config<?> config) {
-			super(context, config);
-		}
-
-		@Override
-		public ArgumentDescriptor descriptor() {
-			return DESCRIPTOR;
-		}
-
-		@Override
-		public Binary build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new Binary(getConfig().getName(), args);
-		}
-
 	}
 
 }

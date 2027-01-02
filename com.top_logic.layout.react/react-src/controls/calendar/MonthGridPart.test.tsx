@@ -307,3 +307,21 @@ describe('a grid showing other months', () => {
     expect(focusedName()).toBe('Montag, 1. Juni 2026');
   });
 });
+
+// In Paraguay, summer time started on 1 October 2017 at midnight.
+it('marks and reports the days of a month whose first day has no midnight', () => {
+  vi.stubEnv('TZ', 'America/Asuncion');
+  try {
+    const first = day(2017, 10, 1);
+    expect(new Date(first).getHours()).toBe(1);
+    const second = day(2017, 10, 2);
+    const onSelectDay = vi.fn();
+    draw({ month: first, today: first, markedDays: new Set([first, second]), onSelectDay });
+    const marked = days().filter(e => (e.getAttribute('data-tl-state') ?? '').split(' ').includes('event'));
+    expect(marked.map(e => e.textContent)).toEqual(['1', '2']);
+    act(() => marked[1].click());
+    expect(onSelectDay).toHaveBeenCalledWith(second);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

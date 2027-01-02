@@ -30,6 +30,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_NO_SUCH_CONNECTION__NAME_EXPR;
 
+	/**
+	 * @en Receiving a message over the connection "{0}" failed: {1}.
+	 */
+	public static ResKey2 ERROR_RECEIVING_FAILED__NAME_EXPR;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -415,7 +415,7 @@ the script itself:
 
 | Unsecured (on behalf of the system) | Secured (on behalf of the user) |
 |---|---|
-| derived attributes (`AttributeByExpression`, `AttributeValueLocatorByExpression`) | option lists (`OptionsByExpression`, `TreeOptionsByExpression`, `DefaultSelectionProviderByExpression`, `CreateTypeOptionsByExpression`) |
+| derived attributes (`AttributeByExpression`) | option lists (`OptionsByExpression`, `TreeOptionsByExpression`, `DefaultSelectionProviderByExpression`, `CreateTypeOptionsByExpression`) |
 | constraints, including uniqueness checks (a script implementing `ConstraintCheck`, `ConstraintCheckByExpression`, `DeleteConstraintByExpression`), object initializers (`<object-initializers>`, `InitializerByExpression`), change and lifecycle handlers (`ChangeHandlerByExpression`, `LifecycleHandlerByExpression`) | default values (`DefaultByExpression`) |
 | **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`), **icons** (`IconProviderByExpression`) | executability (a script implementing `ExecutabilityRule`, `ExecutabilityByExpression`) |
 | role rules and access parents (`PathByExpression`, `ScriptAccessParent`, `SecurityObjectByExpression`, a script implementing `SecurityObjectProvider`) | process initialisation (`ProcessInitializerByExpression`) |
@@ -428,8 +428,8 @@ the article `tl-script-properties` of the module `tl-model-search`) has no kind 
 evaluated secured, unless its configuration sets `without-security="true"`: then all scripts of that
 implementation are evaluated unsecured and their results are not filtered. A script taking the place
 of one of the unsecured kinds above sets the option, e.g. a label provider
-(`<label-provider without-security="true" get-label="x -> ..."/>`) or the locator of a derived
-value.
+(`<label-provider without-security="true" get-label="x -> ..."/>`) or the locator of the folder of a
+document attribute.
 
 A called function - built-in or configured (`ConfiguredTLScriptFunctions`) - has no setting of its
 own: it takes over the setting of the calling script.
@@ -640,9 +640,10 @@ before it.
 - Ticket #29453 restricted `all()`, `all($t)` and `kbQuery` in a secured evaluation to the readable
   instances. This is now R4 with `Discover` as criterion, and the filter lives in the common layer
   (R8).
-- Object sources outside the TL-Script functions that do not use the common layer (for example
-  `loadFromSession`, `changeLog`, `inRevision`) are only covered by the result filter; moving them
-  onto the common layer is follow-up work.
+- `inRevision`, `inCurrent`, `loadFromSession`, `storeInSession` and `reachableNodes` used to be
+  covered by the result filter only; with R4 they filter what they deliver.
+- `changeLog` delivers its change sets unfiltered, as its help describes. Therefore a secured script
+  may call it only for a user holding the operation it requires.
 - The inputs of a secured script used to be filtered by the executor in addition to the sources
   delivering them (`TL_8.0.0-alpha11`). The filter withheld the inputs of unsecured computations
   whose executor still applied security (a derived attribute, #29926) and hid a source that leaked

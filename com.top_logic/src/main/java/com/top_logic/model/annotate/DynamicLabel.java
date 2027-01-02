@@ -9,7 +9,6 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.basic.treexf.Expr;
 import com.top_logic.basic.util.InAppClassifierConstants;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.ScriptFunction3;
@@ -17,7 +16,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 
 /**
- * {@link TLAnnotation} to annotate an {@link Expr} computing the label based on the displayed
+ * {@link TLAnnotation} to annotate a TL-Script expression computing the label based on the displayed
  * object.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>

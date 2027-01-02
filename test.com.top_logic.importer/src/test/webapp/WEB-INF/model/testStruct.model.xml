@@ -49,11 +49,7 @@
 							<annotations>
 								<search-range value="false"/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLObject#tCreator()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="test.com.top_logic.importer.data.struct.storage.CreatorStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -64,11 +60,7 @@
 							<annotations>
 								<search-range value="false"/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLObject#tLastModifier()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="test.com.top_logic.importer.data.struct.storage.LastModifierStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -79,11 +71,7 @@
 							<annotations>
 								<search-range value="false"/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLObject#tCreationDate()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.element.meta.kbbased.storage.CreationDateStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -94,11 +82,7 @@
 							<annotations>
 								<search-range/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="com.top_logic.model.TLObject#tLastModificationDate()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="test.com.top_logic.importer.data.struct.storage.LastModificationDateStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>
@@ -109,11 +93,7 @@
 							<annotations>
 								<search-range value="false"/>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-											<method-call method="java.lang.Object#hashCode()"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="test.com.top_logic.importer.data.struct.storage.HashCodeStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>

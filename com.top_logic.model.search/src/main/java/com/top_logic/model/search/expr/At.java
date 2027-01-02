@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -15,64 +16,32 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.WithSecurityCheck;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * Collection access expression.
  * 
+ * @param self
+ *        The collection/object being accessed.
+ * @param index
+ *        The expression creating the index value.
+ * @param usesSecurity
+ *        See {@link #usesSecurity()}.
+ *
  * @see SearchExpressionFactory#at(SearchExpression, SearchExpression)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class At extends SearchExpressionWithSecurity {
-
-	private SearchExpression _self;
-
-	private SearchExpression _index;
-
-	/**
-	 * Creates an {@link At} expression.
-	 */
-	At(SearchExpression self, SearchExpression index, boolean usesSecurity) {
-		super(usesSecurity);
-		_self = self;
-		_index = index;
-	}
-
-	/**
-	 * The collection/object being accessed.
-	 */
-	public SearchExpression getSelf() {
-		return _self;
-	}
-
-	/**
-	 * @see #getSelf()
-	 */
-	public void setSelf(SearchExpression self) {
-		_self = self;
-	}
-
-	/**
-	 * The expression creating the index value.
-	 */
-	public SearchExpression getIndex() {
-		return _index;
-	}
-
-	/**
-	 * @see #getIndex()
-	 */
-	public void setIndex(SearchExpression index) {
-		_index = index;
-	}
+public record At(SearchExpression self, SearchExpression index, boolean usesSecurity)
+		implements SearchExpression, WithSecurityCheck {
 
 	@Override
-	protected Object internalEval(EvalContext definitions, Args args) {
-		Object self = getSelf().eval(definitions);
-		Object indexArg = getIndex().eval(definitions);
+	public Object internalEval(EvalContext definitions, Args args) {
+		Object self = self().eval(definitions);
+		Object indexArg = index().eval(definitions);
 
 		if (self == null) {
 			return null;
@@ -90,7 +59,7 @@ public class At extends SearchExpressionWithSecurity {
 	}
 
 	private Object evalForConfiguration(ConfigurationItem config, Object indexArg) {
-		String propertyName = asString(indexArg);
+		String propertyName = SearchExpression.asString(indexArg);
 		switch (propertyName) {
 			case "$tag":
 				TagName annotation = config.descriptor().getConfigurationInterface().getAnnotation(TagName.class);
@@ -143,7 +112,7 @@ public class At extends SearchExpressionWithSecurity {
 			if (!obj.tValid()) {
 				return null;
 			}
-			String propertyName = asString(indexArg);
+			String propertyName = SearchExpression.asString(indexArg);
 			property = obj.tType().getPart(propertyName);
 			if (property == null) {
 				throw new TopLogicException(
@@ -165,7 +134,22 @@ public class At extends SearchExpressionWithSecurity {
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitAt(this, arg);
+	public At mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newSelf = mapping.apply(self);
+		SearchExpression newIndex = mapping.apply(index);
+		return newSelf == self && newIndex == index ? this
+			: new At(newSelf, newIndex, usesSecurity);
 	}
+
+	@Override
+	public At withSecurity(boolean newUsesSecurity) {
+		return newUsesSecurity == usesSecurity ? this
+			: new At(self, index, newUsesSecurity);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
+	}
+
 }

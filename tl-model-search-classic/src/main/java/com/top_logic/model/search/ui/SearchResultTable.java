@@ -11,12 +11,17 @@ import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.element.layout.meta.search.AttributedSearchResultSet;
 import com.top_logic.layout.table.component.TableComponent;
+import com.top_logic.layout.table.control.TableControl;
+import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.model.ObjectTableModel;
 import com.top_logic.layout.table.model.TableConfiguration;
+import com.top_logic.layout.table.model.TableConfigurationFactory;
+import com.top_logic.layout.table.provider.GenericTableConfigurationProvider;
 import com.top_logic.mig.html.ListModelBuilder;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLClass;
@@ -42,6 +47,13 @@ public class SearchResultTable extends TableComponent {
 	 * methods.
 	 */
 	public static final List<?> NO_ROWS = Collections.emptyList();
+
+	/**
+	 * Width of the column that identifies a result.
+	 * 
+	 * @see #adaptTableConfiguration(TableConfiguration)
+	 */
+	private static final String MAIN_COLUMN_WIDTH = "250px";
 
 	private static final Set<TLClass> NO_TYPES = Collections.emptySet();
 
@@ -74,6 +86,64 @@ public class SearchResultTable extends TableComponent {
 		} else {
 			return resultSet.getTypes();
 		}
+	}
+
+	/**
+	 * Gives the column that identifies a result more space than the other ones, since it displays names
+	 * or arbitrary values.
+	 * 
+	 * <p>
+	 * Results of several types, e.g. objects and plain values, may be identified by different columns.
+	 * </p>
+	 * 
+	 * <p>
+	 * A width configured for the column, e.g. by an annotation in the model, is kept.
+	 * </p>
+	 */
+	@Override
+	protected void adaptTableConfiguration(TableConfiguration table) {
+		super.adaptTableConfiguration(table);
+		widenMainColumns(table, getClasses());
+	}
+
+	static void widenMainColumns(TableConfiguration table, Set<TLClass> types) {
+		String mainColumn = mainColumn(table);
+		if (mainColumn != null) {
+			widen(table, mainColumn);
+			return;
+		}
+		for (TLClass type : types) {
+			String typeColumn = mainColumn(TableConfigurationFactory.build(
+				GenericTableConfigurationProvider.getTableConfigurationProvider(type),
+				GenericTableConfigurationProvider.showDefaultColumns()));
+			if (typeColumn != null) {
+				widen(table, typeColumn);
+			}
+		}
+	}
+
+	private static void widen(TableConfiguration table, String mainColumn) {
+		ColumnConfiguration column = table.getDeclaredColumn(mainColumn);
+		if (column != null && StringServices.isEmpty(column.getDefaultColumnWidth())) {
+			column.setDefaultColumnWidth(MAIN_COLUMN_WIDTH);
+		}
+	}
+
+	/**
+	 * The {@link TableConfiguration#getIDColumn() ID column}, or the only visible column of a table
+	 * without one.
+	 */
+	private static String mainColumn(TableConfiguration table) {
+		String idColumn = table.getIDColumn();
+		if (idColumn != null) {
+			return idColumn;
+		}
+		List<String> columns = table.getElementaryColumns().stream()
+			.filter(ColumnConfiguration::isVisible)
+			.map(ColumnConfiguration::getName)
+			.filter(column -> !TableControl.SELECT_COLUMN_NAME.equals(column))
+			.toList();
+		return columns.size() == 1 ? columns.get(0) : null;
 	}
 
 	private static AttributedSearchResultSet getResultSet(Object businessModel) {

@@ -94,11 +94,7 @@
 						>
 							<annotations>
 								<storage-algorithm>
-									<derived-storage>
-										<expression-evaluation>
-												<get-value attribute="_externalId"/>
-										</expression-evaluation>
-									</derived-storage>
+									<implementation class="com.top_logic.kafka.demo.model.types.ExternalIdStorage"/>
 								</storage-algorithm>
 							</annotations>
 						</property>

@@ -114,7 +114,7 @@ Every script of the view layer sees the values of its inputs (the `inputs` or `i
 | `<object-list>` `link`, `remove`, `selectable`; `<data-grid>` `column`, `row`, `selectable` | `element` | `element-as` on the list / grid |
 | `<data-grid>` `column-label`, `column-width` / `row-label` / `on-reorder` | `column` / `row` / `column`, `row`, `objects` | `column-as`, `row-as` on the grid |
 | `<calendar>` event `start`, `end`, `all-day`, `title`, `tooltip`, `category`, `color`, `movable`, `resizable`; `<calendar>` `selectable` | `entry` | `entry-as` on the calendar |
-| `<calendar>` `on-move` / `on-resize` / `on-create` | `entry`, `start`, `end` / `entry`, `end` / `start`, `end`, `allDay`, `title` | `entry-as` on the calendar |
+| `<calendar>` `on-move` / `on-resize` / `on-create` | `entry`, `start`, `end` / `entry`, `end` / `start`, `end`, `allDay`, `title`; for an all-day event, `start` and `end` are days (midnight in the system time zone, what a `tl.core:Date` stores): always in `on-create`, in `on-move` and `on-resize` if the start or the end of the event was one | `entry-as` on the calendar |
 | `<dynamic-steps>` `label`, `icon`, `auto-advance` | `step` | `step-as` on the dynamic steps |
 | `<html>` `<resource>` | `key` (the key of the requested resource) | — |
 | `<frame>` `<param>` `expr` / `reverse` | the parameter value, named like the parameter (`param` without a `name`) / `value` (the text of the URL) | `name` of the param |

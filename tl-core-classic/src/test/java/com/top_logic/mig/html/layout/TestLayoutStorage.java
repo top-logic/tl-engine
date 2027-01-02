@@ -5,20 +5,32 @@
  */
 package com.top_logic.mig.html.layout;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.layout.WebappFileManagerTestSetup;
 
+import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
+import com.top_logic.basic.tools.CollectingLogListener;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.MultiThemeFactory;
+import com.top_logic.gui.ThemeFactory;
+import com.top_logic.gui.config.ThemeConfig;
+import com.top_logic.gui.config.ThemeState;
 import com.top_logic.mig.html.layout.LayoutStorage.LoadingHook;
 
 /**
@@ -42,6 +54,11 @@ public class TestLayoutStorage extends BasicTestCase {
 	 */
 	private static final int RESTART_COUNT = 10;
 
+	/**
+	 * ID of the theme that is not the default theme.
+	 */
+	private static final String BACKGROUND_THEME = "background";
+
 	private ControlledHook _hook;
 
 	@Override
@@ -58,6 +75,7 @@ public class TestLayoutStorage extends BasicTestCase {
 		if (!LayoutStorage.Module.INSTANCE.isActive()) {
 			ModuleUtil.INSTANCE.startUp(LayoutStorage.Module.INSTANCE);
 		}
+		themes().removeTheme(BACKGROUND_THEME);
 		_hook = null;
 		super.tearDown();
 	}
@@ -143,7 +161,8 @@ public class TestLayoutStorage extends BasicTestCase {
 	}
 
 	/**
-	 * (e) A failure while loading in the background ends the run and wakes up the waiting callers.
+	 * (e) A failure while loading in the background is logged, ends the run and wakes up the waiting
+	 * callers.
 	 */
 	public void testFailureWakesWaiters() throws Exception {
 		_hook._halt = true;
@@ -153,11 +172,88 @@ public class TestLayoutStorage extends BasicTestCase {
 		Waiter waiter = Waiter.start(storage());
 		waiter.awaitWaiting();
 
-		_hook._failure = new RuntimeException("Failure expected by test.");
-		run.countDown();
+		RuntimeException failure = new RuntimeException("Failure expected by test.");
+		CollectingLogListener log = new CollectingLogListener(AssertNoErrorLogListener.ERROR_AND_ABOVE, true);
+		try {
+			_hook._failure = failure;
+			run.countDown();
 
-		waiter.assertReturns();
-		_hook.awaitRunEnded();
+			waiter.assertReturns();
+			_hook.awaitRunEnded();
+
+			List<LogEntry> errors = log.getLogEntries();
+			assertEquals(1, errors.size());
+			assertSame(failure, errors.get(0).getException().get());
+		} finally {
+			log.deactivate();
+		}
+	}
+
+	/**
+	 * (f) A stop of the service while the background loads a layout waits for that layout. The
+	 * services that the loading needs, such as the {@link ResourcesModule} with the texts for the
+	 * literals in template arguments, are active until then, so that the loading does not fail.
+	 */
+	public void testStopAwaitsLoading() throws Exception {
+		addTheme();
+		_hook._haltLayout = true;
+		restart();
+		CountDownLatch layout = _hook.awaitHalted();
+		_hook._haltLayout = false;
+		LayoutStorage oldStorage = storage();
+
+		AssertNoErrorLogListener log = new AssertNoErrorLogListener(false);
+		try {
+			FutureTask<Void> stop = new FutureTask<>(() -> {
+				ModuleUtil.INSTANCE.restart(ResourcesModule.Module.INSTANCE);
+				return null;
+			});
+			Thread stopper = new Thread(stop, "ResourcesModule stopper");
+			stopper.setDaemon(true);
+			stopper.start();
+
+			awaitStopping(stopper);
+			assertFalse("The stop must wait for the layout being loaded.", stop.isDone());
+			assertTrue("The texts are needed for loading.", ResourcesModule.Module.INSTANCE.isActive());
+
+			layout.countDown();
+			_hook.awaitRunEnded();
+			stop.get(DEADLINE_SECONDS, TimeUnit.SECONDS);
+			assertNotSame(oldStorage, storage());
+
+			log.assertNoErrorLogged("Stop while loading layouts.");
+		} finally {
+			log.deactivate();
+		}
+	}
+
+	/** Waits until the given thread waits for the end of loading in the stop of the service. */
+	private static void awaitStopping(Thread stopper) {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(DEADLINE_SECONDS);
+		while (!isStopping(stopper)) {
+			assertTrue("The stop ended without waiting for the loading.", stopper.isAlive());
+			assertTrue("No stop within " + DEADLINE_SECONDS + "s.", System.nanoTime() < deadline);
+			Thread.yield();
+		}
+	}
+
+	private static boolean isStopping(Thread stopper) {
+		return stopper.getState() == Thread.State.TIMED_WAITING && Arrays.stream(stopper.getStackTrace())
+			.anyMatch(frame -> frame.getClassName().equals(LayoutStorage.class.getName()));
+	}
+
+	/** Adds a theme whose layouts are loaded in the background. */
+	private static void addTheme() throws Exception {
+		MultiThemeFactory themes = themes();
+		ThemeConfig theme = TypedConfiguration.newConfigItem(ThemeConfig.class);
+		theme.setId(BACKGROUND_THEME);
+		theme.setExtends(List.of(themes.getDefaultTheme().getThemeID()));
+		theme.setState(ThemeState.ENABLED);
+		themes.putThemeConfig(BACKGROUND_THEME, theme);
+	}
+
+	private static MultiThemeFactory themes() {
+		return (MultiThemeFactory) ThemeFactory.getInstance();
 	}
 
 	private static void restart() throws RestartException {
@@ -175,11 +271,15 @@ public class TestLayoutStorage extends BasicTestCase {
 
 		volatile boolean _background = true;
 
+		/** Whether to halt before each step. */
 		volatile boolean _halt;
+
+		/** Whether to halt before each layout. */
+		volatile boolean _haltLayout;
 
 		volatile RuntimeException _failure;
 
-		/** The release latches of the steps halted so far. */
+		/** The release latches of the steps and layouts halted so far. */
 		final BlockingQueue<CountDownLatch> _halted = new LinkedBlockingQueue<>();
 
 		/** One entry for each ended background run. */
@@ -193,20 +293,31 @@ public class TestLayoutStorage extends BasicTestCase {
 		@Override
 		public void beforeStep() {
 			if (_halt) {
-				CountDownLatch release = new CountDownLatch(1);
-				_halted.add(release);
-				try {
-					if (!release.await(DEADLINE_SECONDS, TimeUnit.SECONDS)) {
-						throw new IllegalStateException("Halted run not released by the test.");
-					}
-				} catch (InterruptedException ex) {
-					Thread.currentThread().interrupt();
-					throw new IllegalStateException("Interrupted while halted.", ex);
-				}
+				halt();
 			}
 			RuntimeException failure = _failure;
 			if (failure != null) {
 				throw failure;
+			}
+		}
+
+		@Override
+		public void beforeLayout(String layoutName) {
+			if (_haltLayout) {
+				halt();
+			}
+		}
+
+		private void halt() {
+			CountDownLatch release = new CountDownLatch(1);
+			_halted.add(release);
+			try {
+				if (!release.await(DEADLINE_SECONDS, TimeUnit.SECONDS)) {
+					throw new IllegalStateException("Halted run not released by the test.");
+				}
+			} catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+				throw new IllegalStateException("Interrupted while halted.", ex);
 			}
 		}
 
@@ -237,6 +348,7 @@ public class TestLayoutStorage extends BasicTestCase {
 		 */
 		void releaseAll() {
 			_halt = false;
+			_haltLayout = false;
 			CountDownLatch release;
 			while ((release = _halted.poll()) != null) {
 				release.countDown();

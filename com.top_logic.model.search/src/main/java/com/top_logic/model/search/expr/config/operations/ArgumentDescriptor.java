@@ -14,7 +14,7 @@ import com.top_logic.model.search.expr.config.Argument;
 /**
  * Describes arguments of a <i>TLScript</i> function.
  * 
- * @see MethodBuilder#build(com.top_logic.model.search.expr.config.dom.Expr.Method, Argument[])
+ * @see ScriptFunction#build(com.top_logic.model.search.expr.config.dom.Expr.Method, Argument[])
  */
 public interface ArgumentDescriptor {
 

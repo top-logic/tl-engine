@@ -13,14 +13,17 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -32,6 +35,7 @@ import com.top_logic.basic.Log;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.io.HashingInputStream;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.shared.function.FunctionUtil;
@@ -51,6 +55,11 @@ import com.top_logic.util.TLResKeyUtil;
 /**
  * Import class that updates the documentation of the application from a certain path in the
  * workspace.
+ * 
+ * <p>
+ * A page without a {@link TLDocExportImportConstants#CONTENT_FILE_NAME} that has the name of a TL-Script
+ * function gets the {@link ScriptFunctionContent documentation of the function} as content.
+ * </p>
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -169,7 +178,7 @@ public class DocumentationImporter {
 
 			if (rootResourcesForLanguage.isEmpty()) {
 				_missingDocumentationHandler.accept(locale);
-				return;
+				continue;
 			}
 
 			List<String> orderedRootResourcesForLanguage = getResourcesSortedByFilename(rootResourcesForLanguage);
@@ -182,6 +191,57 @@ public class DocumentationImporter {
 			}
 			sortChildren(rootPage);
 		}
+	}
+
+	/**
+	 * Digest of the content of all pages below {@link #getDocRootResourcePath()} that is not delivered
+	 * in a file but generated during the import.
+	 *
+	 * <p>
+	 * Such a content changes without a change of a file of the documentation, e.g. with the help text of
+	 * a TL-Script function.
+	 * </p>
+	 *
+	 * @see ScriptFunctionContent
+	 */
+	public String getGeneratedContentHash() {
+		MessageDigest digest = HashingInputStream.newDigest(HashingInputStream.SHA_256);
+		for (Locale locale : _importLocales) {
+			addGeneratedContents(digest, locale, getRootResourcePathsForLanguage(locale));
+		}
+		return HexFormat.of().formatHex(digest.digest());
+	}
+
+	private void addGeneratedContents(MessageDigest digest, Locale locale, Set<String> resourcePaths) {
+		for (String pagePath : getResourcesSortedByFilename(resourcePaths)) {
+			Set<String> pageResources = FileManager.getInstance().getResourcePaths(pagePath);
+			if (!pageResources.contains(pagePath + TLDocExportImportConstants.CONTENT_FILE_NAME)) {
+				generateContent(locale, FileUtilities.getFilenameOfResource(pagePath)).ifPresent(content -> {
+					addText(digest, pagePath);
+					addText(digest, content);
+				});
+			}
+			addGeneratedContents(digest, locale, pageResources);
+		}
+	}
+
+	private static void addText(MessageDigest digest, String text) {
+		digest.update(text.getBytes(StandardCharsets.UTF_8));
+		digest.update((byte) 0);
+	}
+
+	/**
+	 * The content of a page that is delivered without a
+	 * {@link TLDocExportImportConstants#CONTENT_FILE_NAME content file}.
+	 *
+	 * @param locale
+	 *        The language of the page.
+	 * @param pageName
+	 *        The name of the page.
+	 * @return The generated content, {@link Optional#empty()} for a page without content.
+	 */
+	protected Optional<String> generateContent(Locale locale, String pageName) {
+		return ScriptFunctionContent.getContent(locale, pageName);
 	}
 
 	private List<String> getResourcesSortedByFilename(Set<String> resourcePaths) {
@@ -275,7 +335,12 @@ public class DocumentationImporter {
 
 	/**
 	 * Creates a new {@link Page} to import the contents of the {@link Path}.
-	 * 
+	 *
+	 * <p>
+	 * An existing page is not changed by a folder that contains neither properties nor contents: the
+	 * export of a part of the documentation has such folders for the pages above the exported ones.
+	 * </p>
+	 *
 	 * @param log
 	 *        Log to write informations and errors to.
 	 * @param parent
@@ -287,7 +352,7 @@ public class DocumentationImporter {
 	 *        The default position to use for the created page, if not explicitly specified by page
 	 *        properties.
 	 * 
-	 * @return The newly created {@link Page}.
+	 * @return The created or updated {@link Page}.
 	 */
 	protected Page importPage(Log log, Page parent, Locale locale, String resourcePath, int position) {
 		String folderName = FileUtilities.getFilenameOfResource(resourcePath);
@@ -301,7 +366,17 @@ public class DocumentationImporter {
 		String contents;
 		String contentResourcePath = resourcePath + TLDocExportImportConstants.CONTENT_FILE_NAME;
 
-		if (FileManager.getInstance().exists(propertyResourcePath)) {
+		boolean hasProperties = FileManager.getInstance().exists(propertyResourcePath);
+		boolean hasContents = FileManager.getInstance().exists(contentResourcePath);
+		if (!hasProperties && !hasContents) {
+			// A folder that only contains the exported pages below an existing page.
+			KnowledgeItem existingPage = findExistingPage(parent.tKnowledgeBase(), null, folderName);
+			if (existingPage != null) {
+				return existingPage.getWrapper();
+			}
+		}
+
+		if (hasProperties) {
 			try {
 				Properties propertiesMap = loadProperties(propertyResourcePath);
 				uuid = propertiesMap.getProperty(TLDocExportImportConstants.PROPERTIES_UUID);
@@ -319,7 +394,7 @@ public class DocumentationImporter {
 			}
 		}
 
-		if (FileManager.getInstance().exists(contentResourcePath)) {
+		if (hasContents) {
 			try {
 				contents = getFileContents(contentResourcePath, StringServices.UTF8);
 			} catch (IOException ex) {
@@ -327,7 +402,7 @@ public class DocumentationImporter {
 				contents = StringServices.EMPTY_STRING;
 			}
 		} else {
-			contents = StringServices.EMPTY_STRING;
+			contents = generateContent(locale, folderName).orElse(StringServices.EMPTY_STRING);
 		}
 
 		Map<String, BinaryData> images = getImages(log, resourcePath);

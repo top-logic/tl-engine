@@ -154,7 +154,7 @@ export {
 export type {
   ActivationAction, ActivationButtonProps, ActivationMode, ActivationOpenButtonProps, ActivationProps,
 } from './bridge/activatable';
-export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, isLinkTarget, isRepeatedClick, operableSelector } from './bridge/interactive';
+export { COVER_ATTR, INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, isLinkTarget, isRepeatedClick, operableSelector } from './bridge/interactive';
 export { ATTR_LONG_PRESS, LONG_PRESS_EVENT, PRESS_SLOP_PX } from './bridge/touch-drag';
 export type { PointerDragOptions } from './bridge/pointer-drag';
 export { useResizeGesture, RESIZE_EDGES, RESIZE_EDGE_ATTR, RESIZE_CURSORS } from './bridge/resize-gesture';
@@ -228,6 +228,7 @@ export type {
   PasswordInputStateJson,
   NumberInputStateJson,
   DatePickerStateJson,
+  UtcOffsetJson,
   SelectStateJson,
   DropdownSelectStateJson,
   TabBarStateJson,
@@ -290,8 +291,11 @@ export type { ChildDescriptor } from './bridge/TLChild';
 export { useChildContexts, useChildStates, useChildCommand } from './bridge/child-states';
 export { useFloatingFrame, FloatingFrame, FloatingRail, useFloatingAnchor, FLOATING_RAIL_CLASS } from './bridge/floating-anchor';
 export type { FloatingEdge, FloatingFrameHost, FloatingAnchor } from './bridge/floating-anchor';
+export { useHeadBar, HeadBar, HeadOffer, useOfferedHead, useHeadTitle, HeadPart, HeadName, headBarOf, HEAD_BAR_CLASS } from './bridge/head-bar';
+export type { Head, HeadPlace, HeadBarHost, HeadBarProps } from './bridge/head-bar';
 export { registerTransientOverlay, useTransientOverlay, useTransientOverlayRects, clearance, useOverlayClearance } from './bridge/transient-overlay';
 export type { ClearanceBox } from './bridge/transient-overlay';
+export { wallClock } from './bridge/wall-clock';
 export { useDisplayTime, RELEASE_GRACE_MS } from './bridge/display-time';
 export type { DisplayTime, HoldProps } from './bridge/display-time';
 

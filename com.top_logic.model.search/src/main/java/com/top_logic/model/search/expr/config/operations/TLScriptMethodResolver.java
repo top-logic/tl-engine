@@ -6,30 +6,16 @@
 
 package com.top_logic.model.search.expr.config.operations;
 
-import java.io.IOException;
-import java.io.StringWriter;
-import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
-import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
-import com.top_logic.basic.treexf.TreeMaterializer.Factory;
-import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.search.expr.config.MethodResolver;
-import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.operations.TLScriptMethod.Builder;
 
 /**
  * {@link MethodResolver} that offers methods in all extensions of {@link TLScriptFunctions} as
@@ -49,9 +35,7 @@ public class TLScriptMethodResolver extends AbstractConfiguredInstance<TLScriptM
 
 	}
 
-	private Map<String, Builder> _buildersByName;
-
-	private Map<Object, Factory> _factories;
+	private Map<String, TLScriptMethod> _functions;
 
 	/**
 	 * Create a {@link TLScriptMethodResolver}.
@@ -67,43 +51,33 @@ public class TLScriptMethodResolver extends AbstractConfiguredInstance<TLScriptM
 		Collection<Class<?>> allTLScriptFunctions =
 			TypeIndex.getInstance().getSpecializations(TLScriptFunctions.class, true, false, true);
 
-		Map<String, TLScriptMethod.Builder> buildersByName = new HashMap<>();
+		Map<String, TLScriptMethod> functions = new HashMap<>();
 		for (Class<?> methodsClass : allTLScriptFunctions) {
 			String scriptPrefix = computeScriptPrefix(methodsClass);
 			for (Method m : methodsClass.getDeclaredMethods()) {
-				if (!Builder.isScriptFunction(m)) {
+				if (!TLScriptMethod.isScriptFunction(m)) {
 					continue;
 				}
-				String localScriptName = Builder.getLocalScriptName(m);
+				String localScriptName = TLScriptMethod.getLocalScriptName(m);
 				String scriptName = prefixLocalName(scriptPrefix, localScriptName);
-				String qualifiedMethodName = Builder.signature(m);
+				String qualifiedMethodName = TLScriptMethod.signature(m);
 				
-				Builder clash = buildersByName.get(scriptName);
+				TLScriptMethod clash = functions.get(scriptName);
 				if (clash != null) {
 					context.error("Ambiguous script name '" + scriptName + "': " + qualifiedMethodName + " vs. "
-						+ asBuilderConfig(clash.getConfig()).getMethod());
+						+ clash.getFunction());
 					continue;
 				}
 				try {
-					TLScriptMethod.Builder.Config scriptMethodConfig = asBuilderConfig(
-						TypedConfiguration.createConfigItemForImplementationClass(TLScriptMethod.Builder.class));
-					scriptMethodConfig.setName(scriptName);
-					scriptMethodConfig.setMethod(qualifiedMethodName);
-					TLScriptMethod.Builder scriptMethod = context.getInstance(scriptMethodConfig);
-					buildersByName.put(scriptName, scriptMethod);
-				} catch (ConfigurationException ex) {
-					context.error("Unable to create config for " + qualifiedMethodName, ex);
+					functions.put(scriptName, new TLScriptMethod(scriptName, m));
+				} catch (RuntimeException ex) {
+					context.error("Invalid TL-Script function '" + scriptName + "': " + ex.getMessage(), ex);
 					continue;
 				}
 				context.info("Created TL-Script method " + scriptName + " => " + qualifiedMethodName);
 			}
 		}
-		_buildersByName = buildersByName;
-		_factories = _buildersByName.values()
-			.stream()
-			.collect(Collectors.toMap(
-				builder -> builder.getId(),
-				builder -> new SearchBuilder.BuilderFactory(builder)));
+		_functions = functions;
 	}
 
 	private String prefixLocalName(String scriptPrefix, String localScriptName) {
@@ -149,43 +123,14 @@ public class TLScriptMethodResolver extends AbstractConfiguredInstance<TLScriptM
 		value[index] = Character.toLowerCase(value[index]);
 	}
 
-	private static TLScriptMethod.Builder.Config asBuilderConfig(ConfigurationItem c) {
-		return (TLScriptMethod.Builder.Config) c;
-	}
-
 	@Override
-	public Factory getFactory(Object type) {
-		return _factories.get(type);
-	}
-
-	@Override
-	public MethodBuilder<?> getMethodBuilder(String functionName) {
-		return _buildersByName.get(functionName);
+	public ScriptFunction getFunction(String functionName) {
+		return _functions.get(functionName);
 	}
 
 	@Override
 	public Collection<String> getMethodNames() {
-		return _buildersByName.keySet();
-	}
-
-	@Override
-	public Optional<String> getDocumentation(DisplayContext context, String functionName) {
-		Builder builder = _buildersByName.get(functionName);
-		if (builder == null) {
-			return Optional.empty();
-		}
-		HTMLFragment documentation = builder.documentation();
-		if (documentation == null) {
-			return Optional.empty();
-		}
-		StringWriter sw = new StringWriter();
-		try (TagWriter out = new TagWriter(sw)) {
-			documentation.write(context, out);
-		} catch (IOException ex) {
-			throw new UncheckedIOException(ex);
-		}
-		return Optional.of(sw.toString());
+		return _functions.keySet();
 	}
 
 }
-

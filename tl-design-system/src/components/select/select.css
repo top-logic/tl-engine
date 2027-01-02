@@ -42,7 +42,8 @@
    Regel, zwei Leser: ein Text, der mit Ellipse endet, wie die Werteliste in der Zelle (table.css). Text, Links und
    Trenner stehen im Fluss; eine Pill bleibt ganz oder fällt in die Ellipse, die erste kürzt ihre Beschriftung. */
 .tl-select__values--line,
-.tl-table__cell > .tl-select__values {
+.tl-table__cell > .tl-select__values,
+.tl-button-cover__content > .tl-select__values {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -51,30 +52,30 @@
 
 /* Die Einheit aus Überschrift und erstem Wert einer Gruppe (tl-select__values-lead, siehe unten) löst sich in der Zeile
    auf: ihr Wert steht im Fluss wie jeder andere. */
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-select__values-lead {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values, .tl-button-cover__content > .tl-select__values) > .tl-select__values-lead {
   display: contents;
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):not(:has(> .tl-pill)) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values, .tl-button-cover__content > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):not(:has(> .tl-pill)) {
   display: inline;
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value) > .tl-icon-sm:not(:last-child),
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:has(> .tl-pill):not(:last-child),
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-select__values-lead:not(:last-child) > .tl-field-value:has(> .tl-pill) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values, .tl-button-cover__content > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value) > .tl-icon-sm:not(:last-child),
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values, .tl-button-cover__content > .tl-select__values) > .tl-field-value:has(> .tl-pill):not(:last-child),
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values, .tl-button-cover__content > .tl-select__values) > .tl-select__values-lead:not(:last-child) > .tl-field-value:has(> .tl-pill) {
   margin-inline-end: var(--tl-space-2xs);
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):has(> .tl-pill) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values, .tl-button-cover__content > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):has(> .tl-pill) {
   vertical-align: middle;
 }
 
 /* Die Zeile schneidet ab: der Fokusring eines Links liegt nach innen, wie der des Felds in der Zelle (table.css). */
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):focus-visible {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values, .tl-button-cover__content > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-select__separator {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values, .tl-button-cover__content > .tl-select__values) > .tl-select__separator {
   margin-inline-start: 0;
 }
 

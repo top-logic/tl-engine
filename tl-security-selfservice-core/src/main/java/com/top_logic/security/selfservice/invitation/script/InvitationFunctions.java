@@ -29,7 +29,7 @@ import com.top_logic.security.selfservice.model.Invitation;
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
  *           {@link #resend(Invitation, boolean)} is called <code>invitationResend</code>.
  *
- * @see SendInvitation
+ * @see SendInvitationFunctions#sendInvitation
  */
 @ScriptPrefix(InvitationFunctions.PREFIX)
 public class InvitationFunctions extends TLScriptFunctions {

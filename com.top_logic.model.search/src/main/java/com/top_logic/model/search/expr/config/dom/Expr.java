@@ -40,7 +40,6 @@ import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.search.expr.CompareKind;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
-import com.top_logic.model.search.expr.config.operations.Count;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
@@ -328,7 +327,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * <code>[en]</code>.</dd>
  * 
  * <dt>count([start], [stop], [step])</dt>
- * <dd>See {@link Count}.</dd>
+ * <dd>See {@link com.top_logic.model.search.expr.config.operations.CollectionFunctions}.</dd>
  * 
  * <dt>concat(l1, l2, ..., ln)</dt>
  * <dd>Concatenates the given lists. Equivalent to <code>list(l1, l2, ..., ln).flatten()</code>. The
@@ -410,18 +409,16 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * <code>[fun]</code> may only be a globally defined function name. To apply a function variable,
  * use <code>[f].apply([a1], ..., [an])</code> with the function-typed expression <code>[f]</code>.
  * An alternative syntax with exactly the same semantics is <code>[a0].fun([a1], ..., [an])</code>.
- * Custom functions can be defined by adding builders to the
- * {@link com.top_logic.model.search.expr.config.SearchBuilder.Config#getMethods()} configuration
- * list.</dd>
+ * Custom functions can be defined as static methods of a class extending
+ * {@link com.top_logic.model.search.expr.config.operations.TLScriptFunctions}.</dd>
  * 
  * <dt>[expr].[fun]([a1], [a2], ..., [an])</dt>
  * <dd>Evaluates the function <code>[fun]</code> passing the result of the evaluations of the
  * expressions <code>[expr]</code>, <code>[a1]</code>, ..., <code>[an]</code> as arguments. The
  * function <code>[fun]</code> can only be a globally defined name. An alternative syntax with
  * exactly the same semantics is <code>fun([expr], [a1], ..., [an])</code>. Custom functions can be
- * defined by adding builders to the
- * {@link com.top_logic.model.search.expr.config.SearchBuilder.Config#getMethods()} configuration
- * list.</dd>
+ * defined as static methods of a class extending
+ * {@link com.top_logic.model.search.expr.config.operations.TLScriptFunctions}.</dd>
  * 
  * <dt>{ [e1]; [e2]; ...; [en] }</dt>
  * <dd>Evaluates the side-effect expressions <code>[e1]</code>, ..., <code>[en]</code> in the given
@@ -512,7 +509,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * <dt>[calendar].dstOffset()</dt>
  * <dd>The corresponding field of the given calendar (see <code>systemCalendar()</code> and
  * <code>userCalendar()</code>). See
- * {@link com.top_logic.model.search.expr.CalendarField.Field}.</dd>
+ * {@link com.top_logic.model.search.expr.config.operations.CalendarFunctions}.</dd>
  * 
  * <dt>[calendar].withYear([value])</dt>
  * <dt>[calendar].withMonth([value])</dt>
@@ -533,7 +530,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * <dt>[calendar].withSstOffset([value])</dt>
  * <dd>Creates a new calendar from the given one with the corresponding field set to the given value
  * (see <code>systemCalendar()</code> and <code>userCalendar()</code>). See
- * {@link com.top_logic.model.search.expr.CalendarField.Field}.</dd>
+ * {@link com.top_logic.model.search.expr.config.operations.CalendarFunctions}.</dd>
  * 
  * <dt>[calendar].withYearAdded([value])</dt>
  * <dt>[calendar].withMonthAdded([value])</dt>
@@ -554,7 +551,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * <dt>[calendar].withSstOffsetAdded([value])</dt>
  * <dd>Creates a new calendar from the given one with the corresponding field incremented by the
  * given value (see <code>systemCalendar()</code> and <code>userCalendar()</code>). See
- * {@link com.top_logic.model.search.expr.CalendarField.Field}.</dd>
+ * {@link com.top_logic.model.search.expr.config.operations.CalendarFunctions}.</dd>
  * 
  * </dl>
  * 

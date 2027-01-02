@@ -136,6 +136,32 @@ public final class CommandErrors {
 	}
 
 	/**
+	 * The given failure as one caused by the given input: it is reported with the same messages, and
+	 * the message is taken back as soon as the input is corrected.
+	 *
+	 * @param ex
+	 *        What terminated the command.
+	 * @param input
+	 *        The input the command failed for.
+	 * @return The exception to throw instead.
+	 */
+	public static CorrectableFailure correctable(RuntimeException ex, CorrectableInput input) {
+		CorrectableFailure result;
+		if (ex instanceof I18NFailure failure) {
+			result = new CorrectableFailure(failure.getErrorKey(), ex, input);
+			result.initSeverity(severity(ex));
+			if (ex instanceof I18NRuntimeException runtime && runtime.getDetails() != null) {
+				result.initDetails(runtime.getDetails());
+			}
+		} else {
+			result = new CorrectableFailure(I18NConstants.ERROR_COMMAND_FAILED, ex, input);
+			result.initSeverity(ErrorSeverity.SYSTEM_FAILURE);
+			result.initDetails(ExceptionUtil.reasonKey(ex));
+		}
+		return result;
+	}
+
+	/**
 	 * The given details as a chain of exceptions, the first detail outermost; {@code null} for no
 	 * details.
 	 */
@@ -302,9 +328,9 @@ public final class CommandErrors {
 	 * </p>
 	 *
 	 * <p>
-	 * The error of a refusal whose {@link InvalidInputException#getScopeControl() scope} is a
-	 * {@link CorrectableInput} is {@link ErrorSink#showRetractableError(HTMLFragment) taken back}
-	 * as soon as the user has corrected the input.
+	 * The error of a {@link CorrectableFailure} naming its {@link CorrectableFailure#getInput()
+	 * input} is {@link ErrorSink#showRetractableError(HTMLFragment) taken back} as soon as the user
+	 * has corrected the input.
 	 * </p>
 	 *
 	 * @param sink
@@ -315,10 +341,20 @@ public final class CommandErrors {
 	 */
 	public static void show(ErrorSink sink, Throwable ex) {
 		List<ResKey> messages = messages(ex);
-		InvalidInputException invalid = invalidInputCause(ex);
-		CorrectableInput correctable =
-			invalid != null && invalid.getScopeControl() instanceof CorrectableInput input ? input : null;
-		display(sink, messages.get(0), messages.subList(1, messages.size()), severity(ex), correctable);
+		display(sink, messages.get(0), messages.subList(1, messages.size()), severity(ex), correctableInput(ex));
+	}
+
+	/**
+	 * The input the given failure is about, {@code null} if there is no {@link CorrectableFailure} in
+	 * the cause chain naming one.
+	 */
+	private static CorrectableInput correctableInput(Throwable ex) {
+		for (Throwable current = ex; current != null; current = current.getCause()) {
+			if (current instanceof CorrectableFailure failure && failure.getInput() != null) {
+				return failure.getInput();
+			}
+		}
+		return null;
 	}
 
 	/**

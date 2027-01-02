@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.table;
 
 import java.awt.Color;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -16,6 +17,7 @@ import java.util.Set;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.base.office.DistinctTimeZones;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
@@ -23,6 +25,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.complex.ColorValueProvider;
@@ -33,6 +36,7 @@ import com.top_logic.layout.view.form.PasswordInputControlProvider;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
+import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
@@ -355,6 +359,43 @@ public class TestColumnFilterDefaults extends TestCase {
 		assertEquals(2, counts.count(morning));
 	}
 
+	/**
+	 * A point in time is listed under the day its cell shows, the day in the time zone of the user, and
+	 * is found by this day. The value for a day is the same for every user.
+	 */
+	public void testDayDisplayedInTheColumn() {
+		LocalDate local = LocalDate.of(2026, 12, 24);
+		DistinctTimeZones.forEachUser(() -> {
+			Date early = DistinctTimeZones.inUserZone(local.atTime(0, 30));
+			Date late = DistinctTimeZones.inUserZone(local.atTime(23, 30));
+			Date nextDay = DistinctTimeZones.inUserZone(local.plusDays(1).atTime(0, 30));
+			Date day = DistinctTimeZones.inSystemZone(local.atStartOfDay());
+			Date following = DistinctTimeZones.inSystemZone(local.plusDays(1).atStartOfDay());
+
+			Column<Object, ?> column = column(_dateTime, false);
+			assertDays(column, day, following, early, late, nextDay);
+			assertDays(column(_date, false), day, following, day, day, following);
+
+			ColumnFilter<?> values = column.filter(ColumnFilter.KIND_VALUES).get();
+			OptionsFilterState state = new OptionsFilterState(Set.of(day));
+			assertEquals(state, values.fromJson(values.toJson(state)));
+			Object label = ((OptionsColumnFilter<?>) values).options(MatchCounts.NONE, state).get(0).label();
+			assertEquals(ResKey.text(HTMLFormatter.getInstance().getDateFormat().format(day)), label);
+		});
+	}
+
+	/** Checks that the first two of the given values are listed and found under the first day. */
+	private static void assertDays(Column<Object, ?> column, Date day, Date following, Object... values) {
+		ListRowSource<Object> source = source(column, values);
+		MatchCounts counts = source.matchCounts(VALUE, ColumnFilter.KIND_VALUES);
+		assertEquals(List.of(day, following), counts.values());
+		assertEquals(2, counts.count(day));
+
+		TableView<Object> view = DefaultTableView.create(List.of(column), source);
+		view.filter(VALUE, new ColumnFilterState(ColumnFilter.KIND_VALUES, new OptionsFilterState(Set.of(day)), false));
+		assertEquals(2, view.rowCount());
+	}
+
 	/** Texts are values by their exact, case-sensitive text. */
 	public void testTextValuesExact() {
 		Column<Object, ?> column = column(_string, false);
@@ -474,6 +515,7 @@ public class TestColumnFilterDefaults extends TestCase {
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestColumnFilterDefaults.class,
+				TimeZones.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				AttributeSettings.Module.INSTANCE));
 	}

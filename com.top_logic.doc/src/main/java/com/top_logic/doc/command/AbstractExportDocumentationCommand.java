@@ -28,6 +28,7 @@ import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.doc.export.ScriptFunctionContent;
 import com.top_logic.doc.model.Page;
 import com.top_logic.doc.model.TLDocFactory;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
@@ -314,7 +315,8 @@ public abstract class AbstractExportDocumentationCommand extends AbstractImportE
 	 *        {@link Path} to export the file to.
 	 * @param page
 	 *        {@link Page} whose content will be exported.
-	 * @return If a file was exported.
+	 * @return Whether the page has content. The {@link ScriptFunctionContent documentation of a TL-Script
+	 *         function} is not written to a file.
 	 */
 	private boolean exportContent(Resources resources, Path path, Page page) {
 		StructuredText translatedContent = translatedContent(resources, page);
@@ -329,12 +331,22 @@ public abstract class AbstractExportDocumentationCommand extends AbstractImportE
 			return false;
 		}
 		createDirectory(path);
+		if (isGenerated(resources, page, translatedSourceCode)) {
+			// The import generates the content again.
+			return true;
+		}
 		write(path, CONTENT_FILE_NAME, translatedSourceCode);
 		Map<String, BinaryData> images = translatedContent.getImages();
 		if (!CollectionUtil.isEmptyOrNull(images)) {
 			write(path, images);
 		}
 		return true;
+	}
+
+	private boolean isGenerated(Resources resources, Page page, String content) {
+		return ScriptFunctionContent.getContent(resources.getLocale(), page.getName())
+			.filter(generated -> generated.strip().equals(content))
+			.isPresent();
 	}
 
 	/**

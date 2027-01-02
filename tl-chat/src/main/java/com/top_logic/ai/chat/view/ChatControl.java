@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -68,6 +69,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -80,6 +82,7 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.control.common.UtcOffsets;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
@@ -284,6 +287,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** State entry of {@link #writeRenderState}: the person's last auto-approve choice. */
 	public static final String STATE_APPROVAL_MODE = "approvalMode";
+
+	/**
+	 * The earliest time a chat shows in the time zone of the account: no conversation with a language
+	 * model is older.
+	 */
+	private static final Instant EARLIEST_TIME = Instant.parse("2020-01-01T00:00:00Z");
 
 	/** The {@link #STATE_USER_NAME} of a window nobody is signed in to. */
 	private static final String DEFAULT_USER_NAME = "User";
@@ -1120,13 +1129,14 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	@Override
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
-		writeRenderState(this::putState);
+		// Only what changed: a state that is changed by writing it is never up to date.
+		writeRenderState(this::putStateIfChanged);
 	}
 
 	/**
 	 * Writes what every chat element needs and has to be read again on every render into the
-	 * control's state: whether somebody is signed in and who, the session's language and the user's
-	 * auto-approve choice.
+	 * control's state: whether somebody is signed in and who, the session's language, the offsets of
+	 * the account's time zone ({@link UtcOffsets#UTC_OFFSETS}) and the user's auto-approve choice.
 	 *
 	 * <p>
 	 * Every chat control calls this from its constructor and from its {@code onBeforeWrite} hook,
@@ -1146,8 +1156,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		put.accept(STATE_WELCOME_NAME, welcome == null ? "" : welcome);
 		// The session's language now, not the one of the first render (Gitea #662).
 		put.accept(STATE_LANGUAGE, currentLanguage());
+		// The time zone of the account: the browser writes the times of messages of any age in it.
+		put.accept(UtcOffsets.UTC_OFFSETS, UtcOffsets.since(ThreadContext.getTimeZone(), EARLIEST_TIME));
 		// The person's last position of the auto-approve switch, which a new chat starts with.
 		put.accept(STATE_APPROVAL_MODE, ApprovalChoice.load().name());
+	}
+
+	/** The offsets only let the browser write times in the time zone of the account. */
+	@Override
+	protected Set<String> scriptingPresentationKeys() {
+		return presentationKeys(super.scriptingPresentationKeys(), UtcOffsets.UTC_OFFSETS);
 	}
 
 	private static String currentLanguage() {

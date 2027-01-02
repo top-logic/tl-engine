@@ -24,6 +24,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ConfigFormScope;
+import com.top_logic.layout.view.command.RetractableFailures;
 import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommandModel;
@@ -102,7 +103,8 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 		// Phase 0: The commands are built before the content, so a configuration form within the
 		// content cannot be handed to the commands saving it; it registers in this scope instead.
 		ViewContext context = outerContext.withScope(ConfigFormScope.class,
-			new ConfigFormScope(outerContext.getScope(ConfigFormScope.class)));
+			new ConfigFormScope(outerContext.getScope(ConfigFormScope.class)))
+			.withScope(RetractableFailures.class, new RetractableFailures());
 		context = TitleScope.titled(context, getContentTitle());
 
 		// Phase 1: Build command models.

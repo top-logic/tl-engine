@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The tickets behind a value of a milestone column of the table columns demo. "clicked" holds the
+	"contact" of the row and the "milestone" of the column.
+-->
+<view>
+	<channels>
+		<channel name="clicked"/>
+		<derived-channel name="contact"
+			expr="$clicked['contact']"
+			inputs="clicked"
+		/>
+		<derived-channel name="milestone"
+			expr="$clicked['milestone']"
+			inputs="clicked"
+		/>
+		<derived-channel name="subject"
+			inputs="contact, milestone"
+		>
+			<expr><![CDATA[#('Tickets of {0} for the milestone {1}'@en, 'Tickets von {0} zum Meilenstein {1}'@de).fill($contact, $milestone)]]></expr>
+		</derived-channel>
+	</channels>
+	<window width="600px">
+		<title>
+			<en>Tickets</en>
+			<de>Tickets</de>
+		</title>
+		<stack
+			direction="column"
+			gap="default"
+		>
+			<inset>
+				<text input="subject"/>
+			</inset>
+			<table types="tl.demo.projectManagement:Ticket">
+				<inputs>
+					<input channel="contact"/>
+					<input channel="milestone"/>
+				</inputs>
+				<columns>
+					<column attribute="number"/>
+					<column
+						attribute="title"
+						width="280"
+					/>
+					<column attribute="status"/>
+				</columns>
+				<rows><![CDATA[$milestone.referers(`tl.demo.projectManagement:Ticket#milestone`)
+	.filter(t -> $t.get(`tl.demo.projectManagement:Ticket#assignee`) == $contact)]]></rows>
+			</table>
+		</stack>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand">
+					<label>
+						<en>Close</en>
+						<de>Schließen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

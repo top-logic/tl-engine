@@ -142,14 +142,14 @@ An import definition is used in one of three ways:
   </button>
   ```
 
-- **A TL-Script function** built by `com.top_logic.xio.importer.expr.ParseXml$Builder` and registered as a `<method>` of the `SearchBuilder`. The definition is the content of the `<method>`. The function takes the arguments `data` (a binary value with the XML), `context` (the context object, optional), `transient` (default `false`) and `logCreations` (default `true`), returns the result of the import and fails with the collected errors. It runs with the access rights of the calling script.
+- **A TL-Script function** defined by a `com.top_logic.xio.importer.expr.ParseXml` among the `<method-resolvers>` of the `SearchBuilder`. The definition is the content of the `<method-resolver>`. The function takes the arguments `data` (a binary value with the XML), `context` (the context object, optional), `transient` (default `false`) and `logCreations` (default `true`), returns the result of the import and fails with the collected errors. It runs with the access rights of the calling script.
 
   ```xml
-  <method name="parseLibrary" class="com.top_logic.xio.importer.expr.ParseXml$Builder">
+  <method-resolver class="com.top_logic.xio.importer.expr.ParseXml" name="parseLibrary">
   	<dispatch>
   		...
   	</dispatch>
-  </method>
+  </method-resolver>
   ```
 
 - **From Java**: `XmlImporter.newInstance(log, content)` reads a definition (`XmlImporter.readImportConfig(...)` reads it alone), `importModel(binding, source, context)` runs it. The `ModelBinding` decides where the objects are created: `ApplicationModelBinding` creates persistent objects in a knowledge base (within a transaction of the caller), `TransientModelBinding` transient ones. Its `usesSecurity` flag decides whether the TL-Script expressions of the definition run with the access rights of the current user. An import passes problems to the `I18NLog` and continues; the caller decides whether errors abort it.

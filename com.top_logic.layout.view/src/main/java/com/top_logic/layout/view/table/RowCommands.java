@@ -14,8 +14,6 @@ import java.util.function.Supplier;
 
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
-import com.top_logic.layout.react.servlet.DeliveryScope;
-import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.table.RowCommandColumn.RowCommand;
 import com.top_logic.table.Column;
@@ -40,29 +38,12 @@ import com.top_logic.tool.execution.ExecutableState;
  */
 public class RowCommands<R> {
 
-	/** The states the buttons of a command were built with, by the row they belong to. */
-	private final Map<String, Map<R, Shown>> _shown = new HashMap<>();
-
 	private final Map<String, RowCommand<R>> _commands = new HashMap<>();
 
 	private final List<Column<R, R>> _columns = new ArrayList<>();
 
-	/**
-	 * Identifies the decisions still up to date: those taken since the last change, in the current
-	 * interaction.
-	 */
-	private int _round;
-
-	/** Whether the commands have to decide again at the end of the interaction. */
-	private boolean _outdated;
-
-	private boolean _scheduled;
-
-	private ReactControl _display;
-
-	private Supplier<? extends TableViewControl<? extends R>> _table;
-
-	private Function<Supplier<ExecutableState>, ExecutableState> _evaluation;
+	private final CellStates<R> _states =
+		new CellStates<>((column, row) -> _commands.get(column).model().executability(row), true);
 
 	/**
 	 * Creates {@link RowCommands}.
@@ -75,8 +56,7 @@ public class RowCommands<R> {
 			RowCommand<R> command = commands.get(n);
 			String name = RowCommandColumn.columnName(n);
 			_commands.put(name, command);
-			_shown.put(name, new HashMap<>());
-			_columns.add(RowCommandColumn.column(name, command, row -> decide(name, row)));
+			_columns.add(RowCommandColumn.column(name, command, row -> _states.decide(name, row)));
 		}
 	}
 
@@ -99,87 +79,10 @@ public class RowCommands<R> {
 	 */
 	public void follow(ReactControl display, Supplier<? extends TableViewControl<? extends R>> table,
 			Function<Supplier<ExecutableState>, ExecutableState> evaluation) {
-		_display = display;
-		_table = table;
-		_evaluation = evaluation;
+		_states.follow(display, table, evaluation);
 		for (RowCommand<R> command : _commands.values()) {
-			command.model().followForRows(display, this::onChange);
+			command.model().followForRows(display, _states::onChange);
 		}
-	}
-
-	private ExecutableState decide(String column, R row) {
-		ExecutableState state = _commands.get(column).model().executability(row);
-		if (_table != null) {
-			_shown.get(column).put(row, new Shown(state, _round));
-			schedule();
-		}
-		return state;
-	}
-
-	private void onChange() {
-		_round++;
-		_outdated = true;
-		schedule();
-	}
-
-	private void schedule() {
-		if (_scheduled) {
-			return;
-		}
-		_scheduled = true;
-		DeliveryScope.afterInteraction(() -> {
-			_scheduled = false;
-			if (_outdated) {
-				_outdated = false;
-				update();
-			}
-			_round++;
-		});
-	}
-
-	private void update() {
-		TableViewControl<? extends R> table = _table.get();
-		if (table == null || !_display.isAttached()) {
-			return;
-		}
-		Map<String, Map<R, Shown>> before = new HashMap<>();
-		for (Map.Entry<String, Map<R, Shown>> entry : _shown.entrySet()) {
-			before.put(entry.getKey(), new HashMap<>(entry.getValue()));
-			// Forgets the rows that have no cells any more.
-			entry.getValue().clear();
-		}
-		table.rebuildCells(_shown.keySet(), (row, column) -> isOutdated(before.get(column), column, row));
-	}
-
-	private boolean isOutdated(Map<R, Shown> before, String column, R row) {
-		Shown shown = before.get(row);
-		if (DeletedObjects.isDeleted(row)) {
-			// The row vanishes with the next update of the table.
-			return false;
-		}
-		if (shown == null) {
-			return true;
-		}
-		if (shown.round() != _round) {
-			ExecutableState state =
-				_evaluation.apply(() -> _commands.get(column).model().executability(row));
-			if (!state.equals(shown.state())) {
-				return true;
-			}
-			shown = new Shown(state, _round);
-		}
-		_shown.get(column).put(row, shown);
-		return false;
-	}
-
-	/**
-	 * The state a button was built with.
-	 *
-	 * @param round
-	 *        The {@link RowCommands#_round} the command decided in.
-	 */
-	private record Shown(ExecutableState state, int round) {
-		// Pure data.
 	}
 
 }

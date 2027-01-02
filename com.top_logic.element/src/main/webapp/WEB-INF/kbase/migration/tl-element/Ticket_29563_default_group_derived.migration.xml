@@ -22,11 +22,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.tool.boundsec.wrap.Group#isDefaultGroup()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.model.storage.GroupDefaultStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>

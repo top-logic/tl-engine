@@ -25,18 +25,20 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
-import com.top_logic.model.search.expr.config.operations.ReferersSupported;
+import com.top_logic.model.search.expr.config.operations.ModelFunctions;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Test of the TL-Script function {@value ReferersSupported#NAME} and of the failure of
+ * Test of the TL-Script function {@link ModelFunctions#referersSupported(Object)} and of the failure of
  * <code>referers()</code> for a reference that cannot be navigated backwards.
  */
 @SuppressWarnings("javadoc")
 public class TestReferersSupported extends AbstractSearchExpressionTest {
+
+	private static final String REFERERS_SUPPORTED = "referersSupported";
 
 	private static final String MODULE = "TestReferersSupported";
 
@@ -68,7 +70,7 @@ public class TestReferersSupported extends AbstractSearchExpressionTest {
 		    .filter(r -> !$r.get(`tl.model:TLReference#multiple`))
 		    .filter(r -> $r.%s())
 		    .foreach(r -> $old.referers($r).foreach(u -> $u.set($r, $new)))
-		""".formatted(ReferersSupported.NAME);
+		""".formatted(REFERERS_SUPPORTED);
 
 	public void testSupported() throws Exception {
 		assertSupported(true, ITEM, PLAIN);
@@ -80,12 +82,12 @@ public class TestReferersSupported extends AbstractSearchExpressionTest {
 	}
 
 	public void testNull() throws Exception {
-		assertEquals(Boolean.FALSE, eval(ReferersSupported.NAME + "(null)"));
+		assertEquals(Boolean.FALSE, eval(REFERERS_SUPPORTED + "(null)"));
 	}
 
 	public void testNotAReference() throws Exception {
 		try {
-			eval(ReferersSupported.NAME + "(`" + ITEM + "#name`)");
+			eval(REFERERS_SUPPORTED + "(`" + ITEM + "#name`)");
 			fail("A property is not a reference.");
 		} catch (TopLogicException ex) {
 			assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_NOT_A_REFERENCE__EXPR_VALUE,
@@ -142,7 +144,7 @@ public class TestReferersSupported extends AbstractSearchExpressionTest {
 			assertNotNull("Unexpected failure: " + ex, failure);
 			String message = Resources.getInstance(Locale.ENGLISH).getString(failure.getErrorKey());
 			assertTrue("The message names the check in advance: " + message,
-				message.contains(ReferersSupported.NAME));
+				message.contains(REFERERS_SUPPORTED));
 		}
 	}
 
@@ -162,7 +164,7 @@ public class TestReferersSupported extends AbstractSearchExpressionTest {
 		TLReference reference = reference(type, name);
 		assertEquals(TLModelUtil.qualifiedName(reference), expected, reference.supportsReferers());
 		assertEquals(TLModelUtil.qualifiedName(reference), Boolean.valueOf(expected),
-			eval("r -> $r." + ReferersSupported.NAME + "()", reference));
+			eval("r -> $r." + REFERERS_SUPPORTED + "()", reference));
 	}
 
 	private static TLReference reference(String type, String name) {

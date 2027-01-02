@@ -71,9 +71,11 @@ function Logo({ encoded, alt }: { encoded: string; alt: string }) {
  * - logoDark: string | null - the encoded theme image of the logo in dark mode; without it the logo is used in both modes
  * - logoAlt: string | null - the alternative text of the logo; the application title when absent
  * - appTitle: string | null - the name of the application, shown as heading where there is no logo
+ * - productUrl: string | null - the address "Powered by TopLogic" links to, opened in a new tab; without it there is no link
+ * - edition: string | null - the edition of TopLogic, shown behind "Powered by TopLogic"; without it none is named
  *
  * Logo or title stand on a plate above the content; at the bottom of the page stands "Powered by" with the TopLogic
- * word mark, drawn in the colour of the text.
+ * word mark, drawn in the colour of the text, and the edition behind it.
  *
  * The dots are largest at the centre and fade out toward the corners. The colours, the grid step, the radius of the
  * highlight and the durations come from the design system tokens and are read again when the density, theme or mode
@@ -295,6 +297,18 @@ const TLLoginBackdrop: React.FC<TLCellProps> = ({ controlId }) => {
   const logoDark = state.logoDark as string | null | undefined;
   const logoAlt = state.logoAlt as string | null | undefined;
   const appTitle = state.appTitle as string | null | undefined;
+  const productUrl = state.productUrl as string | null | undefined;
+  const edition = state.edition as string | null | undefined;
+
+  const poweredBy = (
+    <>
+      <span>{i18n['js.loginBackdrop.poweredBy']}</span>
+      {' '}
+      <svg className="tl-login-backdrop__wordmark" viewBox={WORDMARK_VIEW_BOX} role="img" aria-label="TopLogic">
+        {WORDMARK_PATHS.map((d) => <path key={d} d={d} fill="currentColor" />)}
+      </svg>
+    </>
+  );
 
   return (
     <FillProvider host={fillHost}>
@@ -311,10 +325,15 @@ const TLLoginBackdrop: React.FC<TLCellProps> = ({ controlId }) => {
           {!!state.child && <TLChild control={state.child} />}
         </div>
         <p className="tl-login-backdrop__footer tl-type-label">
-          {i18n['js.loginBackdrop.poweredBy']}
-          <svg className="tl-login-backdrop__wordmark" viewBox={WORDMARK_VIEW_BOX} role="img" aria-label="TopLogic">
-            {WORDMARK_PATHS.map((d) => <path key={d} d={d} fill="currentColor" />)}
-          </svg>
+          {productUrl
+            ? <a className="tl-login-backdrop__product" href={productUrl} target="_blank" rel="noopener noreferrer">{poweredBy}</a>
+            : <span className="tl-login-backdrop__product">{poweredBy}</span>}
+          {!!edition && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="tl-login-backdrop__edition">{edition}</span>
+            </>
+          )}
         </p>
       </div>
     </FillProvider>

@@ -7,6 +7,7 @@ package com.top_logic.basic.sql;
 
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -247,6 +248,13 @@ public class ConnectionPoolRegistry extends ManagedClass {
 			throw new IllegalArgumentException("Connection pool '" + poolName + "' not configured.");
 		}
 		return result;
+	}
+
+	/**
+	 * All {@link ConnectionPool}s of the application by their name.
+	 */
+	public static Map<String, ConnectionPool> getConnectionPools() {
+		return Collections.unmodifiableMap(Module.INSTANCE.getImplementationInstance().instanceByName);
 	}
 
 	private static ConnectionPool initPool(InstantiationContext context, AbstractConnectionPool.Config poolConfig,

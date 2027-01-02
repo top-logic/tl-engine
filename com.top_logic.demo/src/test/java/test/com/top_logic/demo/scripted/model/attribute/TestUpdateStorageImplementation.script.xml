@@ -424,7 +424,7 @@
 						>
 							<selection>
 								<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.ui.table.LabeledTableRowNaming$Name"
-									name="Demo B"
+									name="Demo B (Schnittstelle)"
 								/>
 								<selection-state boolean="true"/>
 							</selection>

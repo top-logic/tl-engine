@@ -21,7 +21,6 @@ import com.top_logic.layout.ProcessingInfo;
 import com.top_logic.layout.ProcessingKind;
 import com.top_logic.layout.URLParser;
 import com.top_logic.layout.URLPathParser;
-import com.top_logic.layout.admin.component.PerformanceMonitor;
 import com.top_logic.layout.basic.ComponentErrorUtil;
 import com.top_logic.layout.servlet.CacheControl;
 import com.top_logic.mig.html.HTMLConstants;
@@ -132,14 +131,12 @@ public class ComponentContentHandler extends AbstractScopedContentHandler {
 
 		LayoutUtils.setContextComponent(context, oldLayout);
 
-		if (PerformanceMonitor.isEnabled()) {
-			ProcessingInfo processingInfo = context.getProcessingInfo();
-			processingInfo.setCommandName(I18NConstants.RENDERING_COMMAND);
-			processingInfo.setCommandID(null);
-			processingInfo.setJSPName(null);
-			processingInfo.setComponentName(getComponent().getName());
-			processingInfo.setProcessingKind(ProcessingKind.COMPONENT_RENDERING);
-		}
+		ProcessingInfo processingInfo = context.getProcessingInfo();
+		processingInfo.setCommandName(I18NConstants.RENDERING_COMMAND);
+		processingInfo.setCommandID(null);
+		processingInfo.setJSPName(null);
+		processingInfo.setComponentName(getComponent().getName());
+		processingInfo.setProcessingKind(ProcessingKind.COMPONENT_RENDERING);
 	}
 
 

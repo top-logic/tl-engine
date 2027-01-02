@@ -5,6 +5,9 @@
  */
 package com.top_logic.model.search.expr.config.operations.binary;
 
+import static com.top_logic.model.search.expr.CallReference.*;
+import static com.top_logic.model.search.expr.SearchExpression.*;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringWriter;
@@ -30,35 +33,25 @@ import com.lowagie.text.pdf.BaseFont;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.FileManager;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.StreamUtilities;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.module.services.ServletContextService;
 import com.top_logic.basic.shared.html.TagUtilShared;
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DummyControlScope;
 import com.top_logic.layout.Renderer;
 import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.mig.html.Media;
-import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
-import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.export.pdf.PDFRenderer;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * A {@link GenericMethod} implementation that generates a PDF from HTML content.
+ * Creates a PDF document from HTML content.
  *
  * <p>
  * This function converts HTML content (given as String, HTML literal, or binary data) into PDF
@@ -100,7 +93,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class PdfFile extends GenericMethod {
+public final class PdfFile {
 
 	/**
 	 * Conversion factor from DPI to points (72 points per inch).
@@ -222,46 +215,24 @@ public class PdfFile extends GenericMethod {
 	}
 
 	/**
-	 * Creates a {@link PdfFile} expression.
+	 * Converts the given content to a PDF document.
 	 */
-	protected PdfFile(String name, SearchExpression[] arguments) {
-		super(name, arguments);
-	}
-
-	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new PdfFile(getName(), arguments);
-	}
-
-	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		return TLModelUtil.findType(TypeSpec.BINARY_TYPE);
-	}
-
-	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
+	static BinaryData create(Object content, Object name, Object pageFormat, boolean landscape, Object width,
+			Object height, Object margin, Object left, Object right, Object top, Object bottom, Object dpi,
+			boolean offline) {
 		// Extract the HTML content from the first argument (can be String or HTMLFragment)
-		Object htmlArg = asSingleElement(arguments[0]);
+		Object htmlArg = asSingleElement(CALL, content);
 
 		// Return null if no HTML content provided
 		if (htmlArg == null) {
 			return null;
 		}
 
-		String filename = asString(arguments[1]);
+		String filename = asString(name);
 
 		// Extract optional rendering parameters
-		PageSize pageSize = asPageSize(arguments[2]);
-		boolean landscape = asBoolean(arguments[3]);
-		Object pageWidthAdjust = arguments[4];
-		Object pageHeightAdjust = arguments[5];
-		Object defaultMarginVal = arguments[6];
-		Object marginLeftVal = arguments[7];
-		Object marginRightVal = arguments[8];
-		Object marginTopVal = arguments[9];
-		Object marginBottomVal = arguments[10];
-		float resolution = asFloat(arguments[11]);
-		boolean offline = asBoolean(arguments[12]);
+		PageSize pageSize = asPageSize(pageFormat);
+		float resolution = asFloat(CALL, dpi);
 
 		// Determine page dimensions: start with pageSize if given, then apply adjustments
 		double pageWidth;
@@ -275,11 +246,11 @@ public class PdfFile extends GenericMethod {
 		}
 
 		// Apply adjustments if provided
-		if (pageWidthAdjust != null) {
-			pageWidth = toPixel(pageWidthAdjust, resolution, pageWidth, pageWidth);
+		if (width != null) {
+			pageWidth = toPixel(width, resolution, pageWidth, pageWidth);
 		}
-		if (pageHeightAdjust != null) {
-			pageHeight = toPixel(pageHeightAdjust, resolution, pageHeight, pageHeight);
+		if (height != null) {
+			pageHeight = toPixel(height, resolution, pageHeight, pageHeight);
 		}
 
 		if (landscape) {
@@ -289,11 +260,11 @@ public class PdfFile extends GenericMethod {
 			pageHeight = tmp;
 		}
 
-		double defaultMargin = toPixel(defaultMarginVal, resolution, 0.0, pageWidth);
-		double marginLeft = toPixel(marginLeftVal, resolution, defaultMargin, pageWidth);
-		double marginRight = toPixel(marginRightVal, resolution, defaultMargin, pageWidth);
-		double marginTop = toPixel(marginTopVal, resolution, defaultMargin, pageHeight);
-		double marginBottom = toPixel(marginBottomVal, resolution, defaultMargin, pageHeight);
+		double defaultMargin = toPixel(margin, resolution, 0.0, pageWidth);
+		double marginLeft = toPixel(left, resolution, defaultMargin, pageWidth);
+		double marginRight = toPixel(right, resolution, defaultMargin, pageWidth);
+		double marginTop = toPixel(top, resolution, defaultMargin, pageHeight);
+		double marginBottom = toPixel(bottom, resolution, defaultMargin, pageHeight);
 
 		// Calculate content area dimensions (page minus margins)
 		double contentWidth = pageWidth - marginLeft - marginRight;
@@ -333,7 +304,7 @@ public class PdfFile extends GenericMethod {
 		}
 	}
 
-	private double toPixel(Object size, float dpi, double defaultValue, double full) {
+	private static double toPixel(Object size, float dpi, double defaultValue, double full) {
 		if (size == null) {
 			return defaultValue;
 		}
@@ -382,7 +353,7 @@ public class PdfFile extends GenericMethod {
 	 *        The argument (can be String, PageSize, or null)
 	 * @return The PageSize enum value, or null if not provided
 	 */
-	private PageSize asPageSize(Object arg) {
+	private static PageSize asPageSize(Object arg) {
 		if (arg == null) {
 			return null;
 		}
@@ -420,7 +391,7 @@ public class PdfFile extends GenericMethod {
 	 * @throws IOException
 	 *         If reading input or rendering fails.
 	 */
-	private String toHtmlString(Object htmlArg, double contentWidth, double contentHeight) throws IOException {
+	private static String toHtmlString(Object htmlArg, double contentWidth, double contentHeight) throws IOException {
 		if (htmlArg instanceof String) {
 			// Direct string input
 			return (String) htmlArg;
@@ -549,7 +520,7 @@ public class PdfFile extends GenericMethod {
 	 * @throws IOException
 	 *         If I/O operations fail.
 	 */
-	private byte[] convertHtmlToPdf(String html, double pageWidth, double pageHeight, float resolution,
+	private static byte[] convertHtmlToPdf(String html, double pageWidth, double pageHeight, float resolution,
 			double marginLeft, double marginRight, double marginTop, double marginBottom, boolean offline)
 			throws DocumentException, IOException {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -635,7 +606,7 @@ public class PdfFile extends GenericMethod {
 	 *        The bottom margin in pixels.
 	 * @return HTML with injected page styles.
 	 */
-	private String injectPageStyles(String html, double pageWidth, double pageHeight,
+	private static String injectPageStyles(String html, double pageWidth, double pageHeight,
 			double marginLeft, double marginRight, double marginTop, double marginBottom) {
 		String pageStyle = "<style>@page {size: " + pageWidth + "px " + pageHeight
 			+ "px; margin-left: " + marginLeft + "px; margin-right: " + marginRight
@@ -655,12 +626,6 @@ public class PdfFile extends GenericMethod {
 		// As a fallback, construct valid HTML from content-only input
 		// This happens when the user provides only content without HTML structure
 		return "<html><head>" + pageStyle + "</head><body>" + html + "</body></html>";
-	}
-
-	@Override
-	public boolean isSideEffectFree() {
-		// PDF generation is a pure function with no side effects
-		return true;
 	}
 
 	/**
@@ -723,48 +688,6 @@ public class PdfFile extends GenericMethod {
 				return super.openConnection(uri);
 			}
 			throw new IOException("Resources are not fetched for this document: " + uri);
-		}
-
-	}
-
-	/**
-	 * {@link AbstractSimpleMethodBuilder} creating a {@link PdfFile} function.
-	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<PdfFile> {
-
-		/** Description of parameters for a {@link PdfFile}. */
-		public static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("html")
-			.optional("name", "document.pdf")
-			.optional("pageSize")
-			.optional("landscape", false)
-			.optional("pageWidth")
-			.optional("pageHeight")
-			.optional("margin", "15mm")
-			.optional("marginLeft")
-			.optional("marginRight")
-			.optional("marginTop")
-			.optional("marginBottom")
-			.optional("resolution", 150f)
-			.optional("offline", false)
-			.build();
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config<?> config) {
-			super(context, config);
-		}
-
-		@Override
-		public ArgumentDescriptor descriptor() {
-			return DESCRIPTOR;
-		}
-
-		@Override
-		public PdfFile build(Expr expr, SearchExpression[] args)
-				throws ConfigurationException {
-			return new PdfFile(getConfig().getName(), args);
 		}
 
 	}

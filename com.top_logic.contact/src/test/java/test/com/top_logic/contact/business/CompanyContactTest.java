@@ -18,6 +18,7 @@ import com.top_logic.contact.business.AbstractContact;
 import com.top_logic.contact.business.AddressHolder;
 import com.top_logic.contact.business.CompanyContact;
 import com.top_logic.contact.business.ContactFactory;
+import com.top_logic.contact.business.PersonContact;
 import com.top_logic.contact.filter.CompanyContactFilter;
 import com.top_logic.contact.layout.ContactResourceProvider;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -78,6 +79,35 @@ public class CompanyContactTest extends BasicTestCase {
             theBase.commit();
         }
     }
+
+	/** The staff of a company are the persons that refer to it. */
+	public void testStaff() throws Exception {
+		ContactFactory factory = ContactFactory.getInstance();
+		CompanyContact company = factory.createNewCompanyContact("Staffed", createAnAddress());
+		CompanyContact other = factory.createNewCompanyContact("Other", createAnAddress());
+		PersonContact anna = factory.createNewPersonContact("Anna", "A");
+		PersonContact ben = factory.createNewPersonContact("Ben", "B");
+		KnowledgeBase kb = company.tKnowledgeBase();
+		try {
+			anna.tUpdateByName(PersonContact.COMPANY, company);
+			ben.tUpdateByName(PersonContact.COMPANY, company);
+			assertTrue(kb.commit());
+			assertEquals(set(anna, ben), toSet(company.getStaff()));
+			assertEquals(set(), toSet(other.getStaff()));
+
+			ben.tUpdateByName(PersonContact.COMPANY, other);
+			assertEquals(set(anna), toSet(company.getStaff()));
+			assertTrue(kb.commit());
+			assertEquals(set(anna), toSet(company.getStaff()));
+			assertEquals(set(ben), toSet(other.getStaff()));
+		} finally {
+			anna.tDelete();
+			ben.tDelete();
+			company.tDelete();
+			other.tDelete();
+			kb.commit();
+		}
+	}
 
 	private ContactResourceProvider newContactResourceProvider() {
 		return TypedConfigUtil.newConfiguredInstance(ContactResourceProvider.class);

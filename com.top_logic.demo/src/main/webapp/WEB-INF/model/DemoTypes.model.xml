@@ -307,11 +307,7 @@
 					<annotations>
 						<search-range value="false"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.model.TLObject#tCreator()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.createRevision().get(`tl.core:Revision#author`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -321,11 +317,7 @@
 					<annotations>
 						<search-range value="false"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.demo.model.types.DemoTypesA#tLastModifier()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.modifiedRevision().get(`tl.core:Revision#author`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -335,11 +327,7 @@
 					<annotations>
 						<search-range value="false"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.model.TLObject#tCreationDate()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.createRevision().get(`tl.core:Revision#date`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -349,11 +337,7 @@
 					<annotations>
 						<search-range/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<method-call method="com.top_logic.model.TLObject#tLastModificationDate()"/>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.modifiedRevision().get(`tl.core:Revision#date`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -552,9 +536,12 @@
 					type="tl.folder:Document"
 				>
 					<annotations>
-						<storage-algorithm>
-							<document-storage folder-path="webFolder"/>
-						</storage-algorithm>
+						<folder>
+							<value
+								locate-attribute-value="x -> $x.get(`DemoTypes:DemoTypes.A#webFolder`)"
+								without-security="true"
+							/>
+						</folder>
 					</annotations>
 				</reference>
 				<property name="encryptedLong"
@@ -1225,16 +1212,6 @@
 				>
 					<annotations>
 						<search-range value="false"/>
-						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<navigate-backwards
-										attribute-name="structure"
-										type="DemoTypes:DemoTypes.A"
-									/>
-								</expression-evaluation>
-							</derived-storage>
-						</storage-algorithm>
 					</annotations>
 				</reference>
 				<reference name="typedWrapperCReverse"
@@ -1245,16 +1222,6 @@
 				>
 					<annotations>
 						<search-range value="false"/>
-						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<navigate-backwards
-										attribute-name="typedWrapperC"
-										type="DemoTypes:DemoTypes.A"
-									/>
-								</expression-evaluation>
-							</derived-storage>
-						</storage-algorithm>
 					</annotations>
 				</reference>
 			</attributes>
@@ -1451,14 +1418,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="boolean"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#boolean`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1467,14 +1427,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="booleanNullable"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#booleanNullable`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1484,14 +1437,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="booleanMandatory"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#booleanMandatory`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1501,14 +1447,7 @@
 					<annotations>
 						<boolean-display presentation="radio"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="booleanRadio"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#booleanRadio`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1518,14 +1457,7 @@
 					<annotations>
 						<boolean-display presentation="radio"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="booleanRadioNullable"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#booleanRadioNullable`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1536,14 +1468,7 @@
 					<annotations>
 						<boolean-display presentation="radio"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="booleanRadioMandatory"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#booleanRadioMandatory`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1553,14 +1478,7 @@
 					<annotations>
 						<boolean-display presentation="select"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="booleanSelect"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#booleanSelect`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1570,14 +1488,7 @@
 					<annotations>
 						<boolean-display presentation="select"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="booleanSelectNullable"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#booleanSelectNullable`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1588,14 +1499,7 @@
 					<annotations>
 						<boolean-display presentation="select"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="booleanSelectMandatory"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#booleanSelectMandatory`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1604,14 +1508,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="booleanWithAttributeSecurity"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#booleanWithAttributeSecurity`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1621,14 +1518,7 @@
 					<annotations>
 						<search-range value="false"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="createdBy"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#createdBy`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1638,14 +1528,7 @@
 					<annotations>
 						<search-range value="false"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="modifiedBy"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#modifiedBy`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1655,14 +1538,7 @@
 					<annotations>
 						<search-range value="false"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="createdDate"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#createdDate`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1672,14 +1548,7 @@
 					<annotations>
 						<search-range/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="modifiedDate"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#modifiedDate`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1689,14 +1558,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="checklist"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#checklist`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1705,14 +1567,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="checklistSingle"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#checklistSingle`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1722,14 +1577,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="checklistMulti"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#checklistMulti`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1738,14 +1586,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationSingle"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationSingle`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1755,14 +1596,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationMulti"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationMulti`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1771,14 +1605,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationSinglePopup"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationSinglePopup`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1788,14 +1615,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationMultiDropdown"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationMultiDropdown`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1805,14 +1625,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationUnorderedMulti"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationUnorderedMulti`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1821,14 +1634,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationUnorderedSingle"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationUnorderedSingle`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1837,14 +1643,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationUnorderedSinglePopup"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationUnorderedSinglePopup`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1854,14 +1653,7 @@
 					<annotations>
 						<classification-display value="radio"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationUnorderedSingleRadio"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationUnorderedSingleRadio`)"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>
@@ -1871,14 +1663,7 @@
 					<annotations>
 						<classification-display value="radio-inline"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationUnorderedSingleRadioInline"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationUnorderedSingleRadioInline`)"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>
@@ -1888,14 +1673,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationUnorderedMultiDropdown"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationUnorderedMultiDropdown`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1906,14 +1684,7 @@
 					<annotations>
 						<classification-display value="radio"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationUnorderedMultiRadio"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationUnorderedMultiRadio`)"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>
@@ -1924,14 +1695,7 @@
 					<annotations>
 						<classification-display value="radio-inline"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="classificationUnorderedMultiRadioInline"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#classificationUnorderedMultiRadioInline`)"/>
 						</storage-algorithm>
 					</annotations>
 				</reference>
@@ -1941,14 +1705,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="collection"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#collection`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1957,14 +1714,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="complexCountry"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#complexCountry`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1973,14 +1723,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="complexLanguage"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#complexLanguage`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -1989,14 +1732,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="complexUnit"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#complexUnit`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2005,14 +1741,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="date"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#date`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2024,14 +1753,7 @@
 							<custom-date pattern="d. MMMMM y"/>
 						</format>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="date2"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#date2`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2040,14 +1762,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="dateTime"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#dateTime`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2056,14 +1771,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="binary"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#binary`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2072,14 +1780,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="document"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#document`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2088,14 +1789,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="encryptedLong"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#encryptedLong`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2107,14 +1801,7 @@
 							<format-ref format-id="decimal"/>
 						</format>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="float"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#float`)"/>
 						</storage-algorithm>
 						<css-class>
 							<dynamic-css-class><![CDATA[object -> attribute -> value -> switch {
@@ -2134,14 +1821,7 @@
 							<format-ref format-id="percent"/>
 						</format>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="floatPercent"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#floatPercent`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2157,14 +1837,7 @@
 							min="-10.0"
 						/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="floatConstraint"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#floatConstraint`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2173,14 +1846,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="floatDefault"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#floatDefault`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2189,14 +1855,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="historicWrapper"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#historicWrapper`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2205,14 +1864,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="html"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#html`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2221,14 +1873,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="inlineReference"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#inlineReference`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2240,14 +1885,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="list"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#list`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2259,14 +1897,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="priorityTable"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#priorityTable`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2275,14 +1906,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="long"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#long`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2291,14 +1915,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="intConstraint"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#intConstraint`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2307,14 +1924,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="longConstraint"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#longConstraint`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2323,14 +1933,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="responsible"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#responsible`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2341,14 +1944,7 @@
 					<annotations>
 						<config-type value="STRING_SET"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="stringSet"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#stringSet`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2357,14 +1953,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="string"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#string`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2373,14 +1962,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="stringWithAttributeSecurity"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#stringWithAttributeSecurity`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2390,14 +1972,7 @@
 					<annotations>
 						<size-constraint upper-bound="128000"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="text"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#text`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2407,14 +1982,7 @@
 					<annotations>
 						<size-constraint upper-bound="10"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="stringLengthConstraint"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#stringLengthConstraint`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2424,14 +1992,7 @@
 					<annotations>
 						<visibility value="hidden"/>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="stringHidden"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#stringHidden`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2441,14 +2002,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="structure"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#structure`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2457,15 +2011,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<type-of type="DemoTypes:DemoTypes.A"/>
-										<get-value attribute="singleStructure"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#singleStructure`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2476,14 +2022,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="typedSetOrdered"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#typedSetOrdered`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2493,14 +2032,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="typedSetUnordered"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#typedSetUnordered`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2509,14 +2041,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="webFolder"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#webFolder`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2525,14 +2050,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="typedWrapperC"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#typedWrapperC`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2541,14 +2059,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="typedWrapper"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#typedWrapper`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2560,14 +2071,7 @@
 							<config-reference name="IsAssignable"/>
 						</constraint>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="typedWrapperFiltered"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#typedWrapperFiltered`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2576,14 +2080,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="typedWrapperGenerated"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#typedWrapperGenerated`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2592,14 +2089,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="untypedWrapper"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#untypedWrapper`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2608,14 +2098,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="account"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#account`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2624,14 +2107,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="contact"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#contact`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2643,14 +2119,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="gallery"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#gallery`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2659,14 +2128,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="i18NStringNormal"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#i18NStringNormal`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2675,14 +2137,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="i18NStringShortLength"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#i18NStringShortLength`)"/>
 						</storage-algorithm>
 						<size-constraint upper-bound="10"/>
 					</annotations>
@@ -2692,14 +2147,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="i18NStringMultiLine"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#i18NStringMultiLine`)"/>
 						</storage-algorithm>
 						<multi-line/>
 					</annotations>
@@ -2709,14 +2157,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="i18NHTMLNormal"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#i18NHTMLNormal`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>
@@ -2725,14 +2166,7 @@
 				>
 					<annotations>
 						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="time"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
+							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#time`)"/>
 						</storage-algorithm>
 					</annotations>
 				</property>

@@ -6,34 +6,28 @@
 package com.top_logic.model.search.expr.config;
 
 import java.util.Collection;
-import java.util.Optional;
 
 import com.top_logic.basic.module.BasicRuntimeModule;
-import com.top_logic.basic.treexf.FactoryResolver;
-import com.top_logic.layout.DisplayContext;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
 /**
  * Plug-in to the TL-Script function registry.
  * 
  * <p>
- * A {@link MethodResolver} provides implementation details for TL-Script functions.
+ * A {@link MethodResolver} delivers the descriptions of TL-Script functions.
  * </p>
  * 
  * @see SearchBuilder.Config#getMethodResolvers()
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public interface MethodResolver extends FactoryResolver {
+public interface MethodResolver {
 
 	/**
-	 * Find a {@link MethodBuilder} for a function with the given name.
-	 * 
-	 * @return The {@link MethodBuilder} for the TL-Script function with the given name, or
-	 *         <code>null</code>, if this resolver does not provide a builder for funtions with the
-	 *         given name.
+	 * The TL-Script function with the given name, or <code>null</code>, if this resolver does not
+	 * define it.
 	 */
-	MethodBuilder<?> getMethodBuilder(String functionName);
+	ScriptFunction getFunction(String functionName);
 
 	/**
 	 * Whether the functions of this resolver are defined.
@@ -70,19 +64,5 @@ public interface MethodResolver extends FactoryResolver {
 	 * All function names of functions defined by this resolver.
 	 */
 	Collection<String> getMethodNames();
-
-	/**
-	 * Retrieved the documentation for the given method with the given function. The returned value
-	 * is an HTML snipplet describing the function and its parameters.
-	 * 
-	 * @param context
-	 *        Rendering context.
-	 * @param functionName
-	 *        Name of the function to get documentation for.
-	 * 
-	 * @return Documentation for the specified function, if any, regardless of whether there is no
-	 *         function with that name or the function exists but has no documentation.
-	 */
-	Optional<String> getDocumentation(DisplayContext context, String functionName);
 
 }

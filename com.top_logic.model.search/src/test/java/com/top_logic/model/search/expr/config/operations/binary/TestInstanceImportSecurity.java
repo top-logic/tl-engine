@@ -51,7 +51,7 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
  * role of the {@link #_keeper} in addition. The {@link #_other} has no role at all.
  * </p>
  *
- * @see InstanceImport
+ * @see DataFormatFunctions#instanceImport
  */
 @SuppressWarnings("javadoc")
 public class TestInstanceImportSecurity extends AbstractSearchExpressionTest {

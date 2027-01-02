@@ -23,11 +23,11 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.export.PreloadOperation;
-import com.top_logic.model.search.expr.config.operations.cache.Preload;
+import com.top_logic.model.search.expr.config.operations.ModelFunctions;
 
 /**
- * Test of the TL-Script function {@link Preload} for an attribute that has another storage in a
- * subtype.
+ * Test of the TL-Script function {@link ModelFunctions#preload} for an attribute that has another
+ * storage in a subtype.
  */
 @SuppressWarnings("javadoc")
 public class TestPreload extends AbstractSearchExpressionTest {

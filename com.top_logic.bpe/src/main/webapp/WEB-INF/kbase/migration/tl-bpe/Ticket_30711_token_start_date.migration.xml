@@ -39,11 +39,7 @@
 		<add-annotations name="tl.bpe.execution:Token#startDate">
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<method-call method="com.top_logic.bpe.execution.model.impl.TokenImpl#tCreationDate()"/>
-						</expression-evaluation>
-					</derived-storage>
+					<implementation class="com.top_logic.element.meta.kbbased.storage.CreationDateStorage"/>
 				</storage-algorithm>
 			</annotations>
 		</add-annotations>

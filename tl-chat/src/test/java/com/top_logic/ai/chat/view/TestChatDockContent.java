@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.view;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,8 +32,11 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.state.Badge;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.responsive.DisplayClass;
+import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -195,6 +199,62 @@ public class TestChatDockContent extends BasicTestCase {
 
 		_dock.detach();
 		assertEquals("An open dock that is not displayed offers nothing.", Set.of(), presentableNames());
+	}
+
+	/**
+	 * The content of a dock that fills the browser window is laid out as on a phone, whatever the
+	 * window is, and otherwise as the window. The page behind follows the window in both cases, and so
+	 * does a dialog opened from the dock.
+	 */
+	public void testDisplayClassOfContent() throws Exception {
+		ReactWindowRegistry registry = _window.registry();
+		String window = "dockWindow";
+		DefaultViewContext page = new DefaultViewContext(
+			new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry));
+		DisplayClassModel windowDisplay = page.getDisplayClassModel();
+		DisplayClass before = windowDisplay.getDisplayClass();
+		List<ViewContext> contexts = new ArrayList<>();
+		UIElement content = context -> {
+			contexts.add(context);
+			return new ReactControl(context, null, "TLText");
+		};
+		windowDisplay.setDisplayClass(DisplayClass.REGULAR);
+		ChatDockControl dock = new ChatDockControl(page, page, (ChatDockElement.Config) parse(
+			"<chat-dock xmlns:config='http://www.top-logic.com/ns/config/6.0'"
+				+ " config:interface='" + ChatDockElement.Config.class.getName() + "'/>"),
+			List.of(content));
+		try {
+			dock.attach();
+			ViewContext inDock = contexts.get(0);
+			DisplayClassModel contentDisplay = inDock.getDisplayClassModel();
+			assertEquals(DisplayClass.REGULAR, contentDisplay.getDisplayClass());
+
+			dock.setFilling(Map.of(ChatDockControl.ARG_FILLING, Boolean.TRUE));
+			assertEquals("The content of a dock filling the window.", DisplayClass.COMPACT,
+				contentDisplay.getDisplayClass());
+			assertEquals("The page behind it.", DisplayClass.REGULAR, page.getDisplayClassModel().getDisplayClass());
+			assertSame("A context created within the dock, e.g. the frame of a tile stack.", contentDisplay,
+				new DefaultViewContext(inDock).getDisplayClassModel());
+			assertSame("A dialog opened from the dock lies over the window.", windowDisplay,
+				new DefaultViewContext(inDock).withScope(DisplayClassModel.class, null).getDisplayClassModel());
+			assertSame("What is shown in a window of its own.", windowDisplay,
+				inDock.inWindow(page).getDisplayClassModel());
+
+			dock.setFilling(Map.of(ChatDockControl.ARG_FILLING, Boolean.FALSE));
+			assertEquals("The content of a card.", DisplayClass.REGULAR, contentDisplay.getDisplayClass());
+
+			windowDisplay.setDisplayClass(DisplayClass.COMPACT);
+			assertEquals("The content follows the window.", DisplayClass.COMPACT, contentDisplay.getDisplayClass());
+
+			dock.detach();
+			windowDisplay.setDisplayClass(DisplayClass.REGULAR);
+			dock.attach();
+			assertEquals("The window changed while the dock was not displayed.", DisplayClass.REGULAR,
+				contentDisplay.getDisplayClass());
+		} finally {
+			dock.cleanupTree();
+			windowDisplay.setDisplayClass(before);
+		}
 	}
 
 	/** The conversation the dock frames. */

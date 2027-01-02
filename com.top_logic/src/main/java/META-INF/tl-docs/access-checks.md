@@ -1,5 +1,5 @@
 ---
-description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, GenericMethodWithSecurity, WithSecurityCheck, UpdateSecurityVisitor), and when the database alone answers a secured all(...).filter(...), also with size, sort, subList, sum, average, min, max and groupBy.
+description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, @UsesSecurity, @Unfiltered, WithSecurityCheck, UpdateSecurity), and when the database alone answers a secured all(...).filter(...), also with size, sort, subList, sum, average, min, max and groupBy.
 order: 23
 ---
 
@@ -74,7 +74,7 @@ Special cases (`isAllowedCreate(person, type, context)`):
 
 Where the creation checks are applied: the TL-Script function `new(type, context)` checks
 condition 1 for a persistent object (not for `transient=true`), a persistent `copy()` checks
-`Create` on the copied type, and instantiating a process (`CreateProcessInstance` of the BPE)
+`Create` on the copied type, and instantiating a process (`createProcessInstance` of the BPE)
 checks `Create` on the security root. The view layer checks both conditions for its create
 commands, see the section "Creating objects" of the article `view-layer/access-control` of the
 module `com.top_logic.layout.view`.
@@ -94,10 +94,8 @@ denied `set` or `delete`:
 | `filterSecurity($value)` | removes from the value every object the user may not discover: a single such object becomes `null`, collection elements are dropped, primitive values stay |
 
 A `null` object answers `false`. The functions are never evaluated at compile time, since their
-result depends on the user. A further `canXxx` function for another operation needs no code: a
-`<method>` registration of `CanAccess$Builder` (object level) or `CanAccessAttribute$Builder`
-(attribute level) with another `command-group`, like the registrations of `canRead` in
-`modelSearchConf.config.xml` of `com.top_logic.model.search`.
+result depends on the user. An operation without a function of its own is checked with `canExecute`
+and the id of its command group.
 
 `filterSecurity` is a safety net for values assembled from unsecured sources within a script: the
 object sources of a secured script already deliver only discoverable objects, and the final result
@@ -125,8 +123,9 @@ result filter removed (opt-in; without a report nothing is recorded).
 - Code that executes a script on behalf of the **system** (an internal computation, a derived
   value, a maintenance job) calls `disableSecurity()` on the executor after compiling it;
   otherwise objects the current user may not read are missing, and a script executed without a
-  logged-in user sees nothing. `UpdateSecurityVisitor.disableSecurity(expr)` does the same on a
-  compiled `SearchExpression` tree.
+  logged-in user sees nothing. For a compiled `SearchExpression` tree,
+  `UpdateSecurity.disableSecurity(expr)` returns the tree without security; the given tree does not
+  change.
 - Which engine extension points run unsecured and which secured is listed in rule R12 of [the
   Discover specification](doc:access-discover-spec#r12---secured-and-unsecured-script-kinds). A
   definer's-rights computation (a derived attribute) sees everything; reading its value is
@@ -134,19 +133,23 @@ result filter removed (opt-in; without a report nothing is recorded).
   discloses (a `salaryBand` derived from `salary` needs a grant at least as restricted as
   `salary`).
 
-A custom TL-Script function (`GenericMethod`) that reads or modifies the model must take part in
-this:
+A custom TL-Script function (a static method of a `TLScriptFunctions` class) that reads or modifies
+the model must take part in this:
 
-- Extend `GenericMethodWithSecurity` (or `SearchExpressionWithSecurity` for a plain
-  `SearchExpression`), which implement `WithSecurityCheck`. The `usesSecurity` flag is a
-  constructor argument: forward it from the constructor and reproduce it in `copy(...)`, else a
-  rewritten expression loses it.
-- In `eval`, apply security only when `usesSecurity()` answers `true`: filter what is read with
-  `SearchExpression.filterSecurity(value)`, check writes with `ModelAccessRights` and throw a
-  `TopLogicException` on a denied operation. A plain `GenericMethod` touching the model bypasses
-  the model security.
-- A function whose result depends on the user or the session overrides
-  `canEvaluateAtCompileTime(...)` to return `false`.
+- **The result is filtered.** Objects the user must not discover are removed from the result of a
+  call in a secured script, unless the method is annotated with `@Unfiltered`. Only annotate a method
+  that delivers what the script has passed to it, values that are no business objects, or objects it
+  has checked itself.
+- **Reads and writes are checked by the method.** A `boolean` parameter annotated with
+  `@UsesSecurity` receives whether the script is evaluated with the rights of the user. If it is
+  `true`, filter what is read with `SearchExpression.filterSecurity(value)`, check writes with
+  `ModelAccessRights` and throw a `TopLogicException` on a denied operation. A method that modifies
+  the model without such a check bypasses the model security.
+- **No result of one user for another.** Do not annotate a method whose result depends on the user or
+  the session with `@SideEffectFree(canEvaluateAtCompileTime = true)`: the compiled script with the
+  result of the user who compiled it is also executed by others. A method with a `@UsesSecurity`
+  parameter is never evaluated at compile time, unless its `@CallDependent` class decides
+  otherwise.
 - A function that reads the configuration of the application or has an effect outside of it
   declares the operation its caller must hold with `@RequiresOperation`, see [TL-Script functions
   requiring an operation](doc:access-script-functions#giving-an-own-function-a-required-operation).

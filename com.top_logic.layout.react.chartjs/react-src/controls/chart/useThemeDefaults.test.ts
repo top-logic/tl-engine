@@ -84,4 +84,29 @@ describe('useThemeDefaults', () => {
     const [bars] = themed({ type: 'bar', data: { datasets: [{ data: [1], backgroundColor: '#ff0000', colorRole: 'error' }] } });
     expect(bars.backgroundColor).toBe('#ff0000');
   });
+
+  it('keeps the alpha of a translucent separator and text', () => {
+    const style = document.documentElement.style;
+    style.setProperty('--tl-border-separator', 'rgba(0, 0, 0, 0.12)');
+    style.setProperty('--tl-text-secondary', 'rgb(255 255 255 / 60%)');
+
+    const config = useThemeDefaults({ type: 'line', data: { datasets: [{ data: [1] }] } });
+    expect(config.options.color).toBe('#ffffff99');
+
+    const scale: any = { id: 'y', axis: 'y' };
+    const options: any = { scales: { y: {} } };
+    config.plugins[0].beforeUpdate({ config: { options }, scales: { y: scale } });
+    expect(options.scales.y.grid.color).toBe('#0000001f');
+    expect(options.scales.y.ticks.color).toBe('#ffffff99');
+  });
+
+  it('gives a series without a readable colour the separator without its alpha', () => {
+    const style = document.documentElement.style;
+    style.setProperty('--tl-border-separator', 'rgba(0, 0, 0, 0.12)');
+    style.removeProperty('--tl-category-1-mark');
+
+    const [line] = themed({ type: 'line', data: { datasets: [{ data: [1] }] } });
+    expect(line.borderColor).toBe('#000000');
+    expect(line.backgroundColor).toBe('#00000033');
+  });
 });

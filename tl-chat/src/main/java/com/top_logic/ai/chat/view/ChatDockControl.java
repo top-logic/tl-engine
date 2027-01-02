@@ -19,6 +19,9 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.ai.chat.view.ChatDockElement.Config;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
+import com.top_logic.layout.responsive.DisplayClass;
+import com.top_logic.layout.responsive.DisplayClassModel;
+import com.top_logic.layout.responsive.DisplayClassModel.DisplayClassListener;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
@@ -65,6 +68,13 @@ import com.top_logic.util.Resources;
  * position is remembered per account like the size, but independently of it: a dock built later, also
  * one in another window, shows the launcher where it was moved last, a dock already displayed in
  * another window keeps it where it is.
+ * </p>
+ *
+ * <p>
+ * Where the browser window is too small for a card, the open panel fills it. The browser decides that and
+ * reports it ({@link #CMD_SET_FILLING}): the elements inside then have the display class
+ * {@link DisplayClass#COMPACT}, whatever the one of the window is - one after the other on a phone held
+ * sideways, too -, and the one of the window while the panel is a card.
  * </p>
  *
  * <p>
@@ -179,6 +189,18 @@ public class ChatDockControl extends ChatControl {
 	 */
 	public static final String STATE_SAVED_POSITION = "dockSavedPosition";
 
+	/**
+	 * Command: reports whether the panel fills the browser window when it is open, with
+	 * {@link #ARG_FILLING}. The browser sends it when that changes, also while the panel is closed.
+	 */
+	public static final String CMD_SET_FILLING = "setFilling";
+
+	/** Argument of {@link #CMD_SET_FILLING}: whether the open panel fills the browser window. */
+	public static final String ARG_FILLING = "filling";
+
+	/** State key: what the browser reported last with {@link #CMD_SET_FILLING}. */
+	public static final String STATE_FILLING = "dockFilling";
+
 	/** Suffix of the personalization key the position of the launcher is remembered under. */
 	public static final String POSITION_KEY_SUFFIX = ".position";
 
@@ -199,6 +221,15 @@ public class ChatDockControl extends ChatControl {
 	 * except while the dock stands down.
 	 */
 	private final ReactControl _content;
+
+	/** The display class of the browser window. */
+	private final DisplayClassModel _windowDisplay;
+
+	/** The display class of the content, see {@link #updateContentDisplay()}. */
+	private final DisplayClassModel _contentDisplay = new DisplayClassModel();
+
+	private final DisplayClassListener _windowDisplayListener =
+		(sender, oldValue, newValue) -> updateContentDisplay();
 
 	/** The browser window of the dock, in which a conversation outside it makes it stand down. */
 	private final Object _window;
@@ -254,6 +285,17 @@ public class ChatDockControl extends ChatControl {
 			addCleanupAction(_openChannel.addListener(listener)::dispose);
 		}
 
+		putState(STATE_FILLING, Boolean.FALSE);
+		_windowDisplay = context.getDisplayClassModel();
+		updateContentDisplay();
+		// The content attached after the dock finds the display class of the window as it is then.
+		addFirstAttachListener(() -> {
+			_windowDisplay.addListener(DisplayClassModel.DISPLAY_CLASS, _windowDisplayListener);
+			updateContentDisplay();
+		});
+		addDetachListener(this::unobserveWindowDisplay);
+		addCleanupAction(this::unobserveWindowDisplay);
+
 		_window = ReactWindowRegistry.windowSubSession(TLContextManager.getSubSession());
 		putState(STATE_SHOWN_OUTSIDE, Boolean.FALSE);
 
@@ -268,9 +310,24 @@ public class ChatDockControl extends ChatControl {
 		} else {
 			// Scoped, so a <chat-conversation/> in here knows it is the dock's own: it does not make the
 			// dock stand down for itself, and it offers the agent something only while the dock is open.
-			_content = ContentControls.toControl(content, contentContext.withScope(ChatDockScope.class, _scope));
+			_content = ContentControls.toControl(content, contentContext
+				.withScope(ChatDockScope.class, _scope)
+				.withScope(DisplayClassModel.class, _contentDisplay));
 			putState(STATE_CONTENT, _content);
 		}
+	}
+
+	private void unobserveWindowDisplay() {
+		_windowDisplay.removeListener(DisplayClassModel.DISPLAY_CLASS, _windowDisplayListener);
+	}
+
+	/**
+	 * Gives the content its display class: {@link DisplayClass#COMPACT} where the panel fills the
+	 * browser window, else the one of the window.
+	 */
+	private void updateContentDisplay() {
+		boolean filling = Boolean.TRUE.equals(getState(STATE_FILLING));
+		_contentDisplay.setDisplayClass(filling ? DisplayClass.COMPACT : _windowDisplay.getDisplayClass());
 	}
 
 	@Override
@@ -419,6 +476,25 @@ public class ChatDockControl extends ChatControl {
 		}
 		putState(STATE_OPEN, Boolean.valueOf(open));
 		_scope.setOpen(open);
+	}
+
+	/**
+	 * Takes over whether the open panel fills the browser window, see {@link #CMD_SET_FILLING}.
+	 *
+	 * <p>
+	 * It follows from the size of the window, so it is neither recorded in a script nor offered to an
+	 * agent.
+	 * </p>
+	 */
+	@ReactCommandHandler(value = CMD_SET_FILLING, technical = true, params = {
+		@ReactParam(name = ARG_FILLING, type = "boolean", required = true,
+			description = "Whether the open panel fills the browser window.")
+	})
+	public void setFilling(Map<String, Object> args) {
+		boolean filling = Boolean.TRUE.equals(args == null ? null : args.get(ARG_FILLING));
+		// The browser knows it already; it needs no echo.
+		updateStateSilently(() -> putState(STATE_FILLING, Boolean.valueOf(filling)));
+		updateContentDisplay();
 	}
 
 	/**

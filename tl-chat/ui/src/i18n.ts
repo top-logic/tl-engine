@@ -6,7 +6,33 @@
  * Anything the framework renders is already localized by the framework; only the strings this
  * bundle owns live here.
  */
+import { useTLState, wallClock, type UtcOffsetJson } from 'tl-react-bridge'
+
 export type Language = 'en' | 'de'
+
+/** The locale dates and times are written in. */
+const LOCALES: Record<Language, string> = { en: 'en-GB', de: 'de-DE' }
+
+/** The time zone a {@link wallClock} is written in. */
+const WALL_TIMEZONE = 'UTC'
+
+const NO_OFFSETS: readonly UtcOffsetJson[] = []
+
+/**
+ * The offsets of the account's time zone, which every chat control carries in its state: they cover the time of every
+ * message, however old it is, and the time now.
+ */
+export function useUtcOffsets(): readonly UtcOffsetJson[] {
+  return (useTLState().utcOffsets as UtcOffsetJson[] | undefined) ?? NO_OFFSETS
+}
+
+/** The day of the given ISO-8601 time in the time zone of the given offsets; empty for a text that is no time. */
+function formatDay(at: string, language: Language, offsets: readonly UtcOffsetJson[]): string {
+  const timestamp = Date.parse(at)
+  return Number.isNaN(timestamp)
+    ? ''
+    : new Date(wallClock(offsets, timestamp)).toLocaleDateString(LOCALES[language], { timeZone: WALL_TIMEZONE })
+}
 
 const EN = {
   chats: 'Chats',
@@ -379,12 +405,10 @@ const EN = {
   sourcesFilter: 'Filter sources',
   sourcesPill: (count: number) => `Sources · ${count === 1 ? '1 cited' : `${count} cited`}`,
   openSource: 'Open source →',
-  /** The copy of a web page kept when the agent read it (#617); `at` is ISO-8601. */
-  archivedCopy: (at: string) => {
-    const date = at ? new Date(at) : null
-    return date && !Number.isNaN(date.getTime())
-      ? `Archived copy of ${date.toLocaleDateString('en-GB')}`
-      : 'Archived copy'
+  /** The copy of a web page kept when the agent read it (#617): the day of `at` (ISO-8601) in the account's time zone. */
+  archivedCopy: (at: string, offsets: readonly UtcOffsetJson[]) => {
+    const day = formatDay(at, 'en', offsets)
+    return day ? `Archived copy of ${day}` : 'Archived copy'
   },
   goToAnswer: (marker: number) => `Go to marker ${marker}`,
   citationMarker: (n: number) => `Source ${n}`,
@@ -717,11 +741,9 @@ const DE: Bundle = {
   sourcesFilter: 'Quellen filtern',
   sourcesPill: (count: number) => `Quellen · ${count === 1 ? '1 zitiert' : `${count} zitiert`}`,
   openSource: 'Quelle öffnen →',
-  archivedCopy: (at: string) => {
-    const date = at ? new Date(at) : null
-    return date && !Number.isNaN(date.getTime())
-      ? `Archivierte Kopie vom ${date.toLocaleDateString('de-DE')}`
-      : 'Archivierte Kopie'
+  archivedCopy: (at: string, offsets: readonly UtcOffsetJson[]) => {
+    const day = formatDay(at, 'de', offsets)
+    return day ? `Archivierte Kopie vom ${day}` : 'Archivierte Kopie'
   },
   goToAnswer: (marker: number) => `Zu Markierung ${marker} springen`,
   citationMarker: (n: number) => `Quelle ${n}`,
@@ -752,19 +774,28 @@ export function bundle(language: Language): Bundle {
 /**
  * Formats a timestamp the way the user's locale writes it: the time alone for today, the date and
  * the time otherwise, because a time without a date is ambiguous the moment it is not today.
+ *
+ * Both, the time and what is today, are those of the account's time zone.
+ *
+ * @param offsets The offsets of that time zone, see {@link useUtcOffsets}.
  */
-export function formatTimestamp(timestamp: number, language: Language): string {
-  const date = new Date(timestamp)
-  const locale = language === 'de' ? 'de-DE' : 'en-GB'
-  const now = new Date()
+export function formatTimestamp(
+  timestamp: number,
+  language: Language,
+  offsets: readonly UtcOffsetJson[],
+): string {
+  const date = new Date(wallClock(offsets, timestamp))
+  const locale = LOCALES[language]
+  const now = new Date(wallClock(offsets, Date.now()))
   const sameDay =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
+    date.getUTCFullYear() === now.getUTCFullYear() &&
+    date.getUTCMonth() === now.getUTCMonth() &&
+    date.getUTCDate() === now.getUTCDate()
   if (sameDay) {
-    return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+    return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', timeZone: WALL_TIMEZONE })
   }
   return date.toLocaleString(locale, {
+    timeZone: WALL_TIMEZONE,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

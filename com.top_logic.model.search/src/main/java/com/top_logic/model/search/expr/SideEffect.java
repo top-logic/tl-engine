@@ -10,7 +10,7 @@ import com.top_logic.basic.thread.DryRun;
 /**
  * What a call of a TL-Script function does besides computing its result.
  *
- * @see GenericMethod#getSideEffect()
+ * @see FunctionCall#getSideEffect()
  */
 public enum SideEffect {
 

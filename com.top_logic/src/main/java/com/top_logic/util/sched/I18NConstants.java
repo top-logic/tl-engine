@@ -18,8 +18,6 @@ import com.top_logic.util.sched.task.Task;
 @SuppressWarnings("javadoc")
 public class I18NConstants extends I18NConstantsBase {
 
-	public static ResPrefix MEMORY_OBSERVER = legacyPrefix("admin.sys.memoryObserver.");
-
 	/** The task did not write an end result. */
 	public static ResKey TASK_DONE_WITHOUT_RESULT;
 
@@ -34,15 +32,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey NOTHING_TO_CLEANUP;
 
 	public static ResKey1 CLEANUP_SUCCESS__COUNT;
-
-	@CustomKey("admin.sys.memoryObserver.chart.labelX")
-	public static ResKey MEMORY_CHART_AXIS_TIME;
-
-	@CustomKey("admin.sys.memoryObserver.chart.labelY")
-	public static ResKey MEMORY_CHART_AXIS_VALUE;
-
-	@CustomKey("admin.sys.memoryObserver.chart.title")
-	public static ResKey MEMORY_CHART_TITLE;
 
 	/**
 	 * @en Cleaned task log: {0}

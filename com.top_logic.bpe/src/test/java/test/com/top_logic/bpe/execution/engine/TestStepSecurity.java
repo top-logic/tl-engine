@@ -31,8 +31,7 @@ import com.top_logic.bpe.execution.engine.ProcessExecutions;
 import com.top_logic.bpe.execution.model.ExecutionState;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.bpe.execution.model.Token;
-import com.top_logic.bpe.execution.script.ExecuteTransition;
-import com.top_logic.bpe.execution.script.ForceTransition;
+import com.top_logic.bpe.execution.script.ProcessFunctions;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
@@ -40,6 +39,7 @@ import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.Group;
@@ -47,7 +47,7 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Test that TL-Script executed with security moves a process execution only as the user interface
- * allows it ({@link ExecuteTransition}, {@link ForceTransition}), and that the state the engine
+ * allows it ({@link ProcessFunctions#executeTransition}, {@link ProcessFunctions#forceTransition}), and that the state the engine
  * owns cannot be written through secured access.
  *
  * <p>
@@ -64,6 +64,8 @@ public class TestStepSecurity extends BasicTestCase {
 	private static final String NOTE = MODULE + ":" + CASE + "#note";
 
 	private static final String EXECUTE_TRANSITION = "t -> n -> executeTransition($t, $n)";
+
+	private static final String REACHABLE_NODES = "t -> reachableNodes($t)";
 
 	private static final String FORCE_TRANSITION = "e -> n -> forceTransition($e, $n)";
 
@@ -158,6 +160,20 @@ public class TestStepSecurity extends BasicTestCase {
 		assertDenied(I18NConstants.ERROR_TASK_NOT_ACTIVE__TASK,
 			() -> as(_author, () -> secured(EXECUTE_TRANSITION, write, _review)));
 		assertTrue("Nothing changed.", review.getActive());
+	}
+
+	/**
+	 * The nodes of a workflow are delivered to a user who may see them, and to a script without
+	 * security.
+	 */
+	public void testReachableNodesAreFiltered() {
+		Token write = start();
+		Person root = PersonManager.getManager().getRoot();
+
+		assertEquals(set(_review), as(root, () -> secured(REACHABLE_NODES, write)));
+		assertFalse(as(_author, () -> DiscoverRight.isDiscoverable(_review)));
+		assertEquals(set(), as(_author, () -> secured(REACHABLE_NODES, write)));
+		assertEquals(set(_review), as(_author, () -> unsecured(REACHABLE_NODES, write)));
 	}
 
 	public void testForceTransitionByNonAdministratorDenied() {

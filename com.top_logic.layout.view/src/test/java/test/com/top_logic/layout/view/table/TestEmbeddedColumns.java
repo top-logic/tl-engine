@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.table;
 
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -23,8 +24,11 @@ import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.view.I18NConstants;
+import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.table.AttributeColumn;
+import com.top_logic.layout.view.table.CellCommandConfig;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -32,21 +36,25 @@ import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.layout.view.table.EmbeddedColumns;
+import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.TLI18NKey;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortDirection;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.CompatibilityService;
 
 /**
@@ -106,6 +114,36 @@ public class TestEmbeddedColumns extends TestCase {
 			setup.label());
 		assertEquals("The value is read from the object the row points to.", "Alice",
 			setup.value().apply(row(person("Alice", null))));
+	}
+
+	/**
+	 * Where several row types hold unrelated references of the name embedded, the label of the
+	 * embedded columns starts with the labels of all of them.
+	 */
+	public void testReferenceOfSeveralRowTypesIsLabelledByAll() {
+		TLClass other = TLModelUtil.addClass(_rowType.getModule(), "Other");
+		TLModelUtil.addReference(other, "assignee", _personType, null);
+		label(_rowType.getPart("assignee"), com.top_logic.layout.I18NConstants.SUBSESSION_LOAD);
+		label(other.getPart("assignee"), com.top_logic.layout.I18NConstants.SUBSESSION_CANCEL);
+
+		List<ColumnSetup> setups = ColumnDeclarations.resolve(
+			instantiate(embedded("assignee", attributeColumn("name"))),
+			new ColumnResolution(List.of(_rowType, other), null));
+
+		Resources resources = Resources.getInstance(Locale.ENGLISH);
+		String steps = resources.getString(com.top_logic.layout.I18NConstants.SUBSESSION_LOAD) + TLModelI18N.LABEL_SEPARATOR
+			+ resources.getString(com.top_logic.layout.I18NConstants.SUBSESSION_CANCEL);
+		assertEquals(
+			resources.getString(prefixed(ResKey.text(steps),
+				TLModelNamingConvention.getTypePartLabelKey(_personType.getPart("name")))),
+			resources.getString(setups.get(0).label()));
+	}
+
+	/** Annotates the given attribute with the given label. */
+	private static void label(TLStructuredTypePart part, ResKey label) {
+		TLI18NKey annotation = TypedConfiguration.newConfigItem(TLI18NKey.class);
+		annotation.setValue(label);
+		part.setAnnotation(annotation);
 	}
 
 	/**
@@ -195,6 +233,16 @@ public class TestEmbeddedColumns extends TestCase {
 		assertEquals(List.of("assignee.contact.email", "assignee.contact.phone"), names(columns));
 		assertEquals("The column declared not to be visible starts out hidden, too.",
 			List.of("assignee.contact.email", "assignee.contact.phone"), hidden(columns));
+	}
+
+	/** The command on the values of an embedded column sees the embedded object as its row. */
+	public void testCommandSeesEmbeddedObject() {
+		AttributeColumn.Config name = attributeColumn("name");
+		set(name, CellCommandConfig.ON_ACTIVATE, TypedConfiguration.newConfigItem(GenericViewCommand.Config.class));
+		TLObject alice = person("Alice", null);
+
+		assertSame(alice, column(embedded("assignee", name), "assignee.name").onActivate()
+			.arguments(row(alice)).get(RowAsConfig.DEFAULT_ROW_AS));
 	}
 
 	/**
@@ -568,15 +616,17 @@ public class TestEmbeddedColumns extends TestCase {
 
 	/**
 	 * Test suite requiring the {@link ColumnProviderService} every column is built through, the
-	 * {@link AttributeSettings} the test model is built with, and the {@link CompatibilityService}
-	 * the transient objects read and write their values through.
+	 * {@link AttributeSettings} the test model is built with, the {@link CompatibilityService}
+	 * the transient objects read and write their values through, and the {@link ResourcesModule}
+	 * with the labels of the attributes.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestEmbeddedColumns.class,
 				ColumnProviderService.Module.INSTANCE,
 				AttributeSettings.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE));
+				CompatibilityService.Module.INSTANCE,
+				ResourcesModule.Module.INSTANCE));
 	}
 
 }

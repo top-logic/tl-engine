@@ -28,25 +28,25 @@ record SortKey(Access access, boolean descending, NullOrder nullOrder) {
 	static SortKey of(SearchExpression comparator) {
 		if (comparator instanceof Desc desc) {
 			// The whole order is reversed, including the position of the objects without a value.
-			SortKey key = of(desc.getArgument());
+			SortKey key = of(desc.argument());
 			return key == null ? null
 				: new SortKey(key.access(), !key.descending(),
 					key.nullOrder() == NullOrder.LAST ? NullOrder.FIRST : NullOrder.LAST);
 		}
-		if (!(comparator instanceof Lambda first && first.getBody() instanceof Lambda second)) {
+		if (!(comparator instanceof Lambda first && first.body() instanceof Lambda second)) {
 			return null;
 		}
 		BoundExpression left = BoundExpression.object();
 		BoundExpression right = BoundExpression.object();
 		BoundExpression comparison =
-			BoundExpression.of(second.getBody()).with(first, left).with(second, right).reduce();
+			BoundExpression.of(second.body()).with(first, left).with(second, right).reduce();
 		if (!(comparison.expr() instanceof Compare compare)) {
 			return null;
 		}
-		SortKey leftKey = keyOf(comparison.at(compare.getLeft()), left);
-		SortKey rightKey = keyOf(comparison.at(compare.getRight()), right);
+		SortKey leftKey = keyOf(comparison.at(compare.left()), left);
+		SortKey rightKey = keyOf(comparison.at(compare.right()), right);
 		if (leftKey == null || rightKey == null || leftKey.descending() != rightKey.descending()
-			|| leftKey.access().getPart() != rightKey.access().getPart()
+			|| leftKey.access().part() != rightKey.access().part()
 			|| leftKey.access().usesSecurity() != rightKey.access().usesSecurity()) {
 			return null;
 		}
@@ -60,7 +60,7 @@ record SortKey(Access access, boolean descending, NullOrder nullOrder) {
 		BoundExpression value = expr.reduce();
 		boolean descending = value.expr() instanceof Desc;
 		if (descending) {
-			value = value.at(((Desc) value.expr()).getArgument());
+			value = value.at(((Desc) value.expr()).argument());
 		}
 		Access access = value.accessTo(object);
 		return access == null ? null : new SortKey(access, descending, NullOrder.LAST);

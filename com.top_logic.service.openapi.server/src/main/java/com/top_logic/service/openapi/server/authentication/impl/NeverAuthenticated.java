@@ -52,7 +52,7 @@ public class NeverAuthenticated implements Authenticator {
 
 	@Override
 	public Person authenticate(HttpServletRequest req, HttpServletResponse resp) throws AuthenticationFailure {
-		AuthenticationFailure failure = new AuthenticationFailure(_externalReason);
+		AuthenticationFailure failure = new AuthenticationFailure(_externalReason).withoutCredentials();
 		failure.setResponseEnhancer((response, authEx, requestedPath) -> {
 			String message = authEx.getMessage();
 			response.sendError(_errorCode, message);

@@ -52,14 +52,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<chain>
-								<config-reference name="parent"/>
-								<get-value attribute="account"/>
-							</chain>
-						</expression-evaluation>
-					</derived-storage>
+					<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#account`)"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>
@@ -68,14 +61,7 @@
 		>
 			<annotations>
 				<storage-algorithm>
-					<derived-storage>
-						<expression-evaluation>
-							<chain>
-								<config-reference name="parent"/>
-								<get-value attribute="contact"/>
-							</chain>
-						</expression-evaluation>
-					</derived-storage>
+					<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#contact`)"/>
 				</storage-algorithm>
 			</annotations>
 		</create-property>

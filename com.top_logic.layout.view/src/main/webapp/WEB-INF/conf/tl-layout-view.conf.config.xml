@@ -10,6 +10,22 @@
 			</instance>
 		</config>
 
+		<config service-class="com.top_logic.util.metrics.MetricsService">
+			<instance>
+				<recordings>
+					<recording name="tl.commands"
+						detail-tags="view,command"
+						display="seconds"
+						label="class.com.top_logic.layout.view.command.I18NConstants.COMMANDS"
+						tags="result"
+					/>
+					<recording name="tl.commands.running"
+						label="class.com.top_logic.layout.view.command.I18NConstants.COMMANDS_RUNNING"
+					/>
+				</recordings>
+			</instance>
+		</config>
+
 		<!--
 			The login model holds the transient form objects of the login views (credentials,
 			password change, one-time password, forgotten password, password reset, account

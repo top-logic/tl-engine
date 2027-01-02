@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.Collections;
 
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.Argument;
 
@@ -49,34 +50,30 @@ public class ArgumentDescriptorImpl implements ArgumentDescriptor {
 			String name = arg.getName();
 			if (name == null) {
 				if (named) {
-					throw AbstractMethodBuilder.error(I18NConstants.ERROR_INVALID_NAMED_ARGUMENT_ORDER__FUN.fill(fun));
+					throw error(I18NConstants.ERROR_INVALID_NAMED_ARGUMENT_ORDER__FUN.fill(fun));
 				}
 				if (pos >= result.length) {
-					throw AbstractMethodBuilder
-						.error(I18NConstants.ERROR_UNEXPECTED_ARGUMENT__FUN_CNT.fill(fun, result.length));
+					throw error(I18NConstants.ERROR_UNEXPECTED_ARGUMENT__FUN_CNT.fill(fun, result.length));
 				}
 				result[pos++] = arg.getValue();
 			} else {
 				if (varArg) {
-					throw AbstractMethodBuilder
-						.error(I18NConstants.ERROR_NO_NAMED_ARGUMENTS__FUN_NAME.fill(fun, arg.getName()));
+					throw error(I18NConstants.ERROR_NO_NAMED_ARGUMENTS__FUN_NAME.fill(fun, arg.getName()));
 				}
 
 				int position = getArgumentIndex(name);
 				if (position < 0) {
 					Collection<String> argumentNames = getArgumentNames();
 					if (argumentNames.isEmpty()) {
-						throw AbstractMethodBuilder
-							.error(I18NConstants.ERROR_NO_NAMED_ARGUMENTS__FUN_NAME.fill(fun, arg.getName()));
+						throw error(I18NConstants.ERROR_NO_NAMED_ARGUMENTS__FUN_NAME.fill(fun, arg.getName()));
 					} else {
-						throw AbstractMethodBuilder
-							.error(I18NConstants.ERROR_NO_SUCH_NAMED_ARGUMENT__FUN_NAME_AVAIL.fill(fun, name,
+						throw error(I18NConstants.ERROR_NO_SUCH_NAMED_ARGUMENT__FUN_NAME_AVAIL.fill(fun, name,
 								argumentNames));
 					}
 				}
 
 				if (result[position] != null) {
-					throw AbstractMethodBuilder.error(I18NConstants.ERROR_AMBIGUOUS_ARGUMENT__FUN_NAME.fill(fun, name));
+					throw error(I18NConstants.ERROR_AMBIGUOUS_ARGUMENT__FUN_NAME.fill(fun, name));
 				}
 
 				result[position] = arg.getValue();
@@ -88,14 +85,20 @@ public class ArgumentDescriptorImpl implements ArgumentDescriptor {
 			if (result[n] == null) {
 				SearchExpression defaultValue = getDefaultValue(n);
 				if (defaultValue == null) {
-					throw AbstractMethodBuilder
-						.error(I18NConstants.ERROR_MANDATORY_ARGUMENT__ARG_EXPR.fill(getArgumentName(n), fun));
+					throw error(I18NConstants.ERROR_MANDATORY_ARGUMENT__ARG_EXPR.fill(getArgumentName(n), fun));
 				}
 				result[n] = defaultValue;
 			}
 		}
 
 		return result;
+	}
+
+	/**
+	 * The failure of a call with invalid arguments.
+	 */
+	static ConfigurationException error(ResKey problem) {
+		return new ConfigurationException(problem, null, null);
 	}
 
 	/**

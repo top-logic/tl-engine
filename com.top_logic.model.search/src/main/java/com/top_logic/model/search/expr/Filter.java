@@ -8,80 +8,38 @@ package com.top_logic.model.search.expr;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
- * {@link SearchExpression} filtering a {@link #getBase() collection} based on a boolean
- * {@link #getFunction() decision function}.
+ * {@link SearchExpression} filtering a {@link #base() collection} based on a boolean
+ * {@link #function() decision function}.
  * 
  * <p>
  * The result of a {@link Filter} is the collection that only contains those elements from the
- * {@link #getBase()} collection that match the filter {@link #getFunction()}. Conceptually, the
- * filter {@link #getFunction()} is evaluated for each element of the {@link #getBase()} collection
+ * {@link #base()} collection that match the filter {@link #function()}. Conceptually, the
+ * filter {@link #function()} is evaluated for each element of the {@link #base()} collection
  * by passing the element as argument. The element is added to the result set, if the function
- * {@link #getFunction()} evaluates to <code>true</code>.
+ * {@link #function()} evaluates to <code>true</code>.
  * </p>
  * 
+ * @param base
+ *        The base collection whose elements are filtered.
+ * @param function
+ *        A {@link Boolean} {@link Lambda function} expression that is evaluated for each element of
+ *        the {@link #base()} collection by passing it as argument.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Filter extends SearchExpression {
-	private SearchExpression _base;
-
-	private SearchExpression _function;
-
-	/**
-	 * Creates a {@link Filter}.
-	 * 
-	 * @param base
-	 *        See {@link #getBase()}.
-	 * @param function
-	 *        See {@link #getFunction()}.
-	 */
-	Filter(SearchExpression base, SearchExpression function) {
-		_base = base;
-		_function = function;
-	}
-
-	/**
-	 * The base collection whose elements are filtered.
-	 */
-	public SearchExpression getBase() {
-		return _base;
-	}
-
-	/**
-	 * @see #getBase()
-	 */
-	public void setBase(SearchExpression base) {
-		_base = base;
-	}
-
-	/**
-	 * A {@link Boolean} {@link Lambda function} expression that is evaluated for each element of
-	 * the {@link #getBase()} collection by passing it as argument.
-	 */
-	public SearchExpression getFunction() {
-		return _function;
-	}
-
-	/**
-	 * @see #getFunction()
-	 */
-	public void setFunction(SearchExpression function) {
-		_function = function;
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitFilter(this, arg);
-	}
+public record Filter(SearchExpression base, SearchExpression function)
+		implements SearchExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Collection<?> base = asCollection(_base.evalWith(definitions, args));
-		SearchExpression function = _function.evalFunction(definitions);
+		Collection<?> base = SearchExpression.asCollection(base().evalWith(definitions, args));
+		SearchExpression function = function().evalFunction(definitions);
 		List<Object> result = new ArrayList<>();
 		for (Object value : base) {
 			if (matches(function, definitions, value)) {
@@ -108,7 +66,7 @@ public class Filter extends SearchExpression {
 	 *
 	 * @param function
 	 *        The filter function resolved with {@link SearchExpression#evalFunction(EvalContext)},
-	 *        see {@link #getFunction()}.
+	 *        see {@link #function()}.
 	 * @param definitions
 	 *        The context to evaluate the function in.
 	 * @param value
@@ -122,4 +80,18 @@ public class Filter extends SearchExpression {
 			return false;
 		}
 	}
+
+	@Override
+	public Filter mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newBase = mapping.apply(base);
+		SearchExpression newFunction = mapping.apply(function);
+		return newBase == base && newFunction == function ? this
+			: new Filter(newBase, newFunction);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
+	}
+
 }

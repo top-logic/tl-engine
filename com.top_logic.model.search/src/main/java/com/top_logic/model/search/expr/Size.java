@@ -10,52 +10,53 @@ import java.util.Map;
 import java.util.OptionalLong;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} computing the size of a {@link Collection}.
  *
+ * @param argument
+ *        The single operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Size extends UnaryOperation {
-
-
-	/**
-	 * Creates a {@link Size}.
-	 */
-	public Size(SearchExpression list) {
-		super(list);
-	}
+public record Size(SearchExpression argument)
+		implements UnaryOperation {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		OptionalLong count = ResultCount.of(getArgument(), definitions);
+		OptionalLong count = ResultCount.of(argument(), definitions);
 		if (count.isPresent()) {
-			return toNumber(count.getAsLong());
+			return SearchExpression.toNumber(count.getAsLong());
 		}
-		return compute(getArgument().evalWith(definitions, args));
+		return compute(argument().evalWith(definitions, args));
 	}
 
 	/**
 	 * Performs the computation on concrete arguments.
 	 */
-	public final Object compute(Object list) {
+	public Object compute(Object list) {
 		if (list == null) {
 			// Identify null and the empty list.
-			return toNumber(0);
+			return SearchExpression.toNumber(0);
 		} else if (list instanceof Collection<?>) {
-			return toNumber(((Collection<?>) list).size());
+			return SearchExpression.toNumber(((Collection<?>) list).size());
 		} else if (list instanceof Map<?, ?>) {
-			return toNumber(((Map<?, ?>) list).size());
+			return SearchExpression.toNumber(((Map<?, ?>) list).size());
 		} else {
 			// Identify an object and the singleton list containing only this object.
-			return toNumber(1);
+			return SearchExpression.toNumber(1);
 		}
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitSize(this, arg);
+	public Size withArgument(SearchExpression newArgument) {
+		return new Size(newArgument);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

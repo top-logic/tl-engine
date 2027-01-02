@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLTypingField, useI18N, rootClassName, useFieldLabelProps, useFieldOffersReset, fieldInputId, usePart,
-  usePopupTrigger, ICON_CALENDAR, ICON_CLOCK,
+  usePopupTrigger, wallClock, ICON_CALENDAR, ICON_CLOCK,
 } from 'tl-react-bridge';
 import type { TLCellProps, DatePickerStateJson, MenuTriggerPartProps } from 'tl-react-bridge';
 import { showsValueOnly, validationOf } from './form/fieldState';
@@ -46,6 +46,9 @@ const PopoverButton: React.FC<MenuTriggerPartProps> = props => {
  * on Enter - with a 'commit' command after it while state.commitEdits is set, as useTLTypingField
  * does for every typed field. A choice applied in the popover is a finished edit of its own and is sent
  * at once, in the ISO form; until then the popover holds it.
+ *
+ * What the popover takes for today and for the current time is what a clock shows in the time zone the
+ * field edits in (`utcOffsets`), whatever the time zone of the browser is.
  *
  * The popover is opened by the button - a calendar, or a clock for a time of day - and from the input
  * with Alt+ArrowDown. Opening it finishes the edit of a typed text first and waits for the answer, so
@@ -191,6 +194,7 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
           value={readIso(kind, value)}
           seconds={state.precision === 'seconds'}
           hourCycle={state.hourCycle ?? 'h23'}
+          clock={() => wallClock(state.utcOffsets ?? [], Date.now())}
           locale={state.locale ?? 'en'}
           firstDayOfWeek={state.firstDayOfWeek ?? 0}
           onPick={handlePick}

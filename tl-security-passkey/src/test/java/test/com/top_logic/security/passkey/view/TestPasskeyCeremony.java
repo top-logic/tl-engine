@@ -14,6 +14,7 @@ import java.util.Map;
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import test.com.top_logic.base.accesscontrol.FailedLoginCounts;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
@@ -21,6 +22,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import test.com.top_logic.security.passkey.PasskeyTestHost;
 import test.com.top_logic.security.passkey.SoftwareAuthenticator;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.json.JSON;
@@ -84,6 +86,8 @@ public class TestPasskeyCeremony extends BasicTestCase {
 
 	private ReactContext _context;
 
+	private FailedLoginCounts _failedLogins;
+
 	/**
 	 * Keeps the events handed to the queue, as the client would receive them.
 	 */
@@ -114,6 +118,7 @@ public class TestPasskeyCeremony extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		PasskeyTestHost.useDefault();
+		_failedLogins = new FailedLoginCounts();
 		_queue = new RecordingQueue();
 		_context = new DefaultReactContext("", "test", _queue, new ReactWindowRegistry("test"));
 		_log = new CollectingLogListener(EnumSet.of(Level.WARN), true);
@@ -122,6 +127,7 @@ public class TestPasskeyCeremony extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		_log.deactivate();
+		_failedLogins.close();
 		for (Person account : _accounts) {
 			if (account.isAlive()) {
 				TestPerson.deletePersonAndUser(account);
@@ -151,6 +157,7 @@ public class TestPasskeyCeremony extends BasicTestCase {
 		assertEquals(List.of(account), _successes);
 		assertEquals(List.of(), _reports);
 		assertNull(control.getTooltip());
+		_failedLogins.assertNone();
 		assertNotNull("Fresh options for a further login.", control.getOptions());
 		assertFalse(options.equals(control.getOptions()));
 	}
@@ -175,6 +182,7 @@ public class TestPasskeyCeremony extends BasicTestCase {
 			List.of(text(com.top_logic.security.passkey.I18NConstants.ERROR_OTHER_ACCOUNT__ACCOUNT.fill(other.getName()))),
 			_reports);
 		assertEquals("A passkey of another account is not forgotten.", List.of(), _queue.signals());
+		_failedLogins.assertOne(FailedLoginMetric.SECOND_FACTOR);
 		assertNotNull("Fresh options after a refusal.", control.getOptions());
 		assertFalse(options.equals(control.getOptions()));
 
@@ -446,6 +454,7 @@ public class TestPasskeyCeremony extends BasicTestCase {
 
 		assertEquals(List.of(), _successes);
 		assertEquals(List.of(text(com.top_logic.security.passkey.I18NConstants.ERROR_USER_NOT_VERIFIED)), _reports);
+		_failedLogins.assertOne(FailedLoginMetric.PASSKEY);
 		assertEquals(List.of(), _queue.signals());
 	}
 

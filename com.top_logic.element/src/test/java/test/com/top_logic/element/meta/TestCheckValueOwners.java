@@ -76,10 +76,16 @@ public class TestCheckValueOwners extends TestWithModelExtension {
 				withMandatoryAttribute(person.tType(), () -> {
 					// Creates the configuration.
 					storePersonalConfiguration(person, "first");
-					// Replaces the configuration, deletes the link to the old one.
+					// Changes the existing configuration.
 					storePersonalConfiguration(person, "second");
+					// Deletes the link to the configuration and creates another one.
+					try (Transaction tx = beginTX()) {
+						PersonalConfigurationWrapper.getPersonalConfiguration(person).tDelete();
+						PersonalConfigurationWrapper.createPersonalConfiguration(person).setValue("key", "third");
+						tx.commit();
+					}
 				});
-				assertEquals("second", PersonalConfigurationWrapper.getPersonalConfiguration(person).getValue("key"));
+				assertEquals("third", PersonalConfigurationWrapper.getPersonalConfiguration(person).getValue("key"));
 			} finally {
 				try (Transaction tx = beginTX()) {
 					person.tDelete();
@@ -91,16 +97,9 @@ public class TestCheckValueOwners extends TestWithModelExtension {
 	}
 
 	private void storePersonalConfiguration(Person person, String value) {
-		try (Transaction tx = beginTX()) {
-			// Same operations as TransientPersonalConfiguration#storeConfiguration(..).
-			PersonalConfigurationWrapper old = PersonalConfigurationWrapper.getPersonalConfiguration(person);
-			if (old != null) {
-				old.tDelete();
-			}
-			PersonalConfigurationWrapper config = PersonalConfigurationWrapper.createPersonalConfiguration(person);
-			config.setValue("key", value);
-			tx.commit();
-		}
+		// Same operation as TransientPersonalConfiguration#storeConfiguration(..).
+		PersonalConfigurationWrapper.updatePersonalConfiguration(person, com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE, true,
+			configuration -> configuration.setValue("key", value));
 	}
 
 	/**

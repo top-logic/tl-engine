@@ -12,6 +12,7 @@ import {
   useElementHeight,
   usePart,
 } from 'tl-react-bridge'
+import { ConversationHead } from './conversation-head'
 import {
   cardsForTurn,
   REVEAL_CARD_EVENT,
@@ -33,7 +34,7 @@ import { AnswerSources, citedSources } from './sources'
 import { parseDraft, referenceSummary, withoutContextPrefix, type ReferenceToken } from './reference'
 import { TokenInput, type TokenInputHandle } from './token-input'
 import { groupTurns, type RunTurn } from './turns'
-import { bundle, formatTimestamp, providerErrorText, type Language } from './i18n'
+import { bundle, formatTimestamp, providerErrorText, useUtcOffsets, type Language } from './i18n'
 import { effortLabel } from './models'
 import { approvalChange, approvalOutcomeText, approvalReason, parseArguments, ToolArguments, valueText } from './prompts'
 import { WorkingIndicator, type WorkingIndicatorForm } from './working-indicator'
@@ -414,6 +415,7 @@ function AnswerFooter({
 }) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [draft, setDraft] = useState(note ?? '')
+  const offsets = useUtcOffsets()
   const Button = usePart('Button')
   const CopyButton = usePart('CopyButton')
   if (!text.trim()) return null
@@ -475,7 +477,7 @@ function AnswerFooter({
           : null}
         {showTime ? (
           <time className="answer-time" dateTime={new Date(timestamp).toISOString()}>
-            {formatTimestamp(timestamp, language)}
+            {formatTimestamp(timestamp, language, offsets)}
           </time>
         ) : null}
       </div>
@@ -1495,6 +1497,7 @@ function showsEnd(scroller: HTMLElement): boolean {
 }
 
 export const Thread = React.memo(function Thread({
+  controlId = '',
   conversationId,
   messages,
   traceMode,
@@ -1530,6 +1533,8 @@ export const Thread = React.memo(function Thread({
   onCancelSubagent,
   leadName,
 }: {
+  /** The control of the conversation, see {@link ConversationHead}; absent: the head stands above the transcript. */
+  controlId?: string
   /** The conversation shown, empty for a new one. */
   conversationId?: string | null
   messages: ChatMessage[]
@@ -1692,13 +1697,12 @@ export const Thread = React.memo(function Thread({
 
   return (
     <div className="thread-shell">
-      <div className="thread-bar">
-        <h1 title={visibleString(title || labels.newChat)}>
-          <VisibleText text={title || labels.newChat} />
-        </h1>
-        {headerCaption ? <div className="thread-bar-caption">{headerCaption}</div> : null}
-        {headerEnd ? <div className="thread-bar-end">{headerEnd}</div> : null}
-      </div>
+      <ConversationHead
+        controlId={controlId}
+        title={title || labels.newChat}
+        caption={headerCaption}
+        end={headerEnd}
+      />
       <div className="thread-room">
         <div
           className="thread"

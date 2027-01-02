@@ -33,7 +33,6 @@ import com.top_logic.dob.schema.config.MetaObjectName;
 import com.top_logic.dob.schema.config.MetaObjectsConfig;
 import com.top_logic.dsa.DataAccessService;
 import com.top_logic.element.meta.AttributeSettings;
-import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
@@ -77,7 +76,6 @@ public class ModelResourceUpgrade extends XMain implements ComputationEx2<Void, 
 		setupModuleContext(
 			ModelService.Module.INSTANCE,
 			AttributeSettings.Module.INSTANCE,
-			AttributeValueLocatorFactory.Module.INSTANCE,
 			Settings.Module.INSTANCE,
 			ThreadContextManager.Module.INSTANCE,
 			DataAccessService.Module.INSTANCE,

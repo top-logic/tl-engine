@@ -42,7 +42,7 @@ public abstract class AbstractValue extends Value {
 
 	@Override
 	public Value processOr(Or orig, Value other) {
-		return new InterpretedExpression(orig);
+		return CombinedAndValue.or(orig, this, other);
 	}
 
 }

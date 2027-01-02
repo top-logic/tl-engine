@@ -6,31 +6,41 @@
 package com.top_logic.model.search.configured;
 
 import java.util.List;
+import java.util.function.Function;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
-import com.top_logic.basic.config.AbstractConfiguredInstance;
-import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.basic.thread.DryRun;
+import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SideEffect;
+import com.top_logic.model.search.expr.compile.SearchExpressionCompiler;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.dom.Expr.Define;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptorBuilder;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.model.ModelService;
 
 /**
- * {@link MethodBuilder} that creates {@link SearchExpression} based on a configured {@link Expr}.
+ * {@link ScriptFunction} evaluating a script that is stored in the configuration.
+ *
+ * @implNote The script is compiled into a separate {@link QueryExecutor} that is shared by all callers.
+ *           The caller's {@link FunctionCall#usesSecurity() security setting} can therefore not be
+ *           applied by mutating that shared tree; instead the executor is resolved separately for the
+ *           secured and the unsecured variant at each call. A secured call of a {@link PrivilegedScript}
+ *           runs the unsecured variant after the check of
+ *           {@link ConfiguredTLScriptFunctions#call(String, boolean, Object[], Function)}.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class ConfiguredScript extends AbstractConfiguredInstance<ConfiguredScript.Config>
-		implements MethodBuilder<SearchExpression> {
+public class ConfiguredScript extends ScriptFunction implements ConfiguredInstance<ConfiguredScript.Config> {
 
 	/**
 	 * Configuration for {@link ConfiguredScript}.
@@ -41,6 +51,8 @@ public class ConfiguredScript extends AbstractConfiguredInstance<ConfiguredScrip
 	public interface Config extends PolymorphicConfiguration<ConfiguredScript>, ScriptConfiguration {
 		// sum interface
 	}
+
+	private final Config _config;
 
 	private final ArgumentDescriptor _descriptor;
 
@@ -53,8 +65,14 @@ public class ConfiguredScript extends AbstractConfiguredInstance<ConfiguredScrip
 	 *        the configuration object to be used for instantiation
 	 */
 	public ConfiguredScript(InstantiationContext context, Config config) {
-		super(context, config);
+		super(config.getName());
+		_config = config;
 		_descriptor = createArgumentDescriptor();
+	}
+
+	@Override
+	public Config getConfig() {
+		return _config;
 	}
 
 	private ArgumentDescriptor createArgumentDescriptor() {
@@ -79,8 +97,7 @@ public class ConfiguredScript extends AbstractConfiguredInstance<ConfiguredScrip
 	}
 
 	/**
-	 * Creates the {@link QueryExecutor} to call when executing the {@link GenericMethod} returned
-	 * by {@link #build(com.top_logic.model.search.expr.config.dom.Expr, SearchExpression[])}.
+	 * Creates the {@link QueryExecutor} to call when evaluating a call of this function.
 	 */
 	public QueryExecutor createExecutor() {
 		Expr expr = createBaseExpression();
@@ -102,23 +119,63 @@ public class ConfiguredScript extends AbstractConfiguredInstance<ConfiguredScrip
 		return Define.withVariables(names, body);
 	}
 
+	/**
+	 * A call of a configured function counts as having a side effect, whatever its body does.
+	 *
+	 * <p>
+	 * The compiler decides on transformations that require freedom of side effects once, when compiling
+	 * an expression, see {@link SearchExpressionCompiler#compile(SearchExpression)}. The configured
+	 * function can be changed afterwards, without the compiled expressions calling it being compiled
+	 * again. Whether the configured function is free of side effects at the current point in time is
+	 * answered by {@link ConfiguredTLScriptFunctions#isSideEffectFree(String)}.
+	 * </p>
+	 */
 	@Override
-	public SearchExpression build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-		/* Note: The executor must not be used direct, because SearchExpression may be accessed,
-		 * before the Executor is resolved. */
-		/* Note: "sideeffectfree" must not be used direct, because it needs the ModelService which
-		 * is eventually not yet started. */
-		return new QueryExecutorMethod(this::getExecutor, getConfig().getName(), args, true);
+	public boolean isSideEffectFree(SearchExpression[] arguments) {
+		return false;
 	}
 
-	private QueryExecutor getExecutor(String functionName, boolean usesSecurity) {
-		return ConfiguredTLScriptFunctions.Module.INSTANCE.getImplementationInstance()
-			.getExecutor(functionName, usesSecurity);
+	/**
+	 * The call itself does nothing but executing the body of the configured function.
+	 *
+	 * <p>
+	 * Each function called in the body decides for itself, so the body is also executed in a
+	 * {@link DryRun}. What the body does is answered by
+	 * {@link ConfiguredTLScriptFunctions#getSideEffect(String)}.
+	 * </p>
+	 */
+	@Override
+	public SideEffect getSideEffect(SearchExpression[] arguments) {
+		return SideEffect.NONE;
 	}
 
+	/**
+	 * The script may change, therefore it must not be evaluated at compile time.
+	 */
 	@Override
-	public Object getId() {
-		return getConfig().getName();
+	public boolean canEvaluateAtCompileTime(Object[] arguments) {
+		return false;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @implNote The configured function is called from within an ongoing script evaluation, so its
+	 *           result is an intermediate result of the calling script and must not be filtered for
+	 *           the current user's read rights, see
+	 *           {@link QueryExecutor#executeIntermediate(Object...)}. The result of the calling script is
+	 *           secured by the execution that started it. A secured call of a
+	 *           {@link PrivilegedScript} is checked and filtered by
+	 *           {@link ConfiguredTLScriptFunctions#call(String, boolean, Object[], Function)}. The
+	 *           script is looked up by name, since a compiled call survives a change of the
+	 *           configuration.
+	 */
+	@Override
+	public Object eval(FunctionCall call, Object[] arguments, EvalContext definitions) {
+		ConfiguredTLScriptFunctions<?> functions =
+			ConfiguredTLScriptFunctions.Module.INSTANCE.getImplementationInstance();
+		return functions.call(getName(), call.usesSecurity(), arguments,
+			secured -> functions.getExecutor(getName(), secured).executeIntermediate(arguments));
 	}
 
 	@Override
@@ -126,12 +183,7 @@ public class ConfiguredScript extends AbstractConfiguredInstance<ConfiguredScrip
 		return _descriptor;
 	}
 
-	/**
-	 * Determines an {@link HTMLFragment} that is offered the user to describe the created
-	 * {@link SearchExpression}.
-	 *
-	 * @return May be <code>null</code>, when no documentation is available.
-	 */
+	@Override
 	public HTMLFragment documentation() {
 		return new ConfiguredScriptDocumentation(getConfig());
 	}

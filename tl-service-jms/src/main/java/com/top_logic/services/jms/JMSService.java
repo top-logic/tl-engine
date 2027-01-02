@@ -192,10 +192,11 @@ public class JMSService extends ConfiguredManagedClass<JMSService.Config> {
 	 * 
 	 * @param name
 	 *        Name of the Consumer
-	 * @return The requested Consumer
+	 * @return The requested Consumer, <code>null</code> if there is none with the given name.
 	 */
 	public Consumer getConsumer(String name) {
-		return _consumers.get(name).getFirst();
+		Pair<Consumer, Thread> consumer = _consumers.get(name);
+		return consumer == null ? null : consumer.getFirst();
 	}
 
 	/**

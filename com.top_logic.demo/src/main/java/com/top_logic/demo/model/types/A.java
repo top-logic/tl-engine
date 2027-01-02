@@ -5,12 +5,10 @@
  */
 package com.top_logic.demo.model.types;
 
-import com.top_logic.basic.CalledByReflection;
 import com.top_logic.demo.model.types.wrap.ABase;
 import com.top_logic.element.meta.kbbased.PersistentTLScope;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.knowledge.gui.layout.webfolder.WebFolderAware;
-import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.mail.base.MailFolder;
 import com.top_logic.mail.base.MailFolderAware;
@@ -30,12 +28,6 @@ public interface A extends ABase, WebFolderAware, MailFolderAware, PersistentTLS
 	@Override
 	default WebFolder getWebFolder() {
 		return ABase.super.getWebFolder();
-	}
-
-	/** This method is called by the attribute "DemoTypes:DemoTypes.A#toString". */
-	@CalledByReflection
-	default String getFullTextString() {
-		return FullTexts.getFullText(this);
 	}
 
 	@Override

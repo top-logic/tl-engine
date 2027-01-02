@@ -22,7 +22,7 @@ import { archivedPageHref, screenshotHref } from './api'
 import { excerptFields, kindIcon, sourceDetail, sourceHref, sourceOrigin } from './citations'
 import { highlight, languageLabel } from './highlight'
 import { ImagePreview, previewHook, previewOf, previewTarget, type PreviewImage } from './image-preview'
-import type { bundle } from './i18n'
+import { useUtcOffsets, type bundle } from './i18n'
 import type { CitationRender } from './extensions'
 import type { ChatMessage, Citation } from './types'
 import { CHAT_POPUP_CLASS } from './popup'
@@ -970,6 +970,7 @@ export function SourcePopover({
   const passage = citation.passage ?? ''
   const detail = sourceDetail(citation)
   const fields = excerptFields(citation.excerpt ?? '', passage)
+  const offsets = useUtcOffsets()
   const archive = archivedPageHref(useTLDataUrl(), citation.archiveUrl)
   return (
     <div className="cite-popover" role="dialog" aria-label={citation.label || citation.id}>
@@ -1025,7 +1026,7 @@ export function SourcePopover({
               target={LINK_TARGET}
               rel={LINK_REL}
             >
-              {labels.archivedCopy(citation.archivedAt ?? '')}
+              {labels.archivedCopy(citation.archivedAt ?? '', offsets)}
             </a>
           ) : null}
         </div>

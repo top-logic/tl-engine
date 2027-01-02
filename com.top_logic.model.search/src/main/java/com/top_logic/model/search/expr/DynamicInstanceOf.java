@@ -7,33 +7,35 @@ package com.top_logic.model.search.expr;
 
 import java.util.List;
 
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Test for type compatibility with a variable type computed at runtime.
- * 
+ * The function <code>instanceOf</code> testing for a type that is computed when the script runs.
+ *
  * @see InstanceOf
  */
-public class DynamicInstanceOf extends GenericMethod {
+public final class DynamicInstanceOf extends ScriptFunction {
 
-	/**
-	 * Creates a {@link DynamicInstanceOf}.
-	 */
-	public DynamicInstanceOf(String name, SearchExpression[] arguments) {
-		super(name, arguments);
+	/** Singleton {@link DynamicInstanceOf} instance. */
+	public static final DynamicInstanceOf INSTANCE = new DynamicInstanceOf();
+
+	private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
+		.mandatory("object")
+		.mandatory("class")
+		.build();
+
+	private DynamicInstanceOf() {
+		super("instanceOf");
 	}
 
 	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new DynamicInstanceOf(getName(), arguments);
+	public ArgumentDescriptor descriptor() {
+		return DESCRIPTOR;
 	}
 
 	@Override
@@ -42,43 +44,26 @@ public class DynamicInstanceOf extends GenericMethod {
 	}
 
 	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
-		Object input = arguments[0];
-		TLStructuredType expectedType = asStructuredTypeNonNull(arguments[1], getArguments()[1]);
-
-		return InstanceOf.isInstanceOf(input, expectedType);
+	public boolean isSideEffectFree(SearchExpression[] arguments) {
+		return true;
 	}
 
-	/**
-	 * {@link AbstractSimpleMethodBuilder} creating {@link DynamicInstanceOf}.
-	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<DynamicInstanceOf> {
+	@Override
+	public boolean canEvaluateAtCompileTime(Object[] arguments) {
+		return true;
+	}
 
-		/**
-		 * Configuration for the {@link Builder}.
-		 */
-		public interface Config extends AbstractSimpleMethodBuilder.Config<Builder> {
+	@Override
+	public boolean dependsOnSecurity() {
+		return false;
+	}
 
-			@StringDefault("dynamicInstanceOf")
-			@Override
-			String getName();
+	@Override
+	public Object eval(FunctionCall call, Object[] arguments, EvalContext definitions) {
+		TLStructuredType expectedType =
+			SearchExpression.asStructuredTypeNonNull(arguments[1], call.arguments().get(1));
 
-		}
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config config) {
-			super(context, config);
-		}
-
-		@Override
-		public DynamicInstanceOf build(Expr expr, SearchExpression[] args)
-				throws ConfigurationException {
-			checkTwoArgs(expr, args);
-			return new DynamicInstanceOf(getConfig().getName(), args);
-		}
-
+		return InstanceOf.isInstanceOf(arguments[0], expectedType);
 	}
 
 }

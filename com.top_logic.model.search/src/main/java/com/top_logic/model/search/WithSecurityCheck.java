@@ -23,12 +23,11 @@ import com.top_logic.model.search.expr.SearchExpression;
  * applying the user's access rights (e.g. for an internal query that must operate on all elements
  * regardless of the current user) has to switch it off explicitly. This is normally not done on a
  * single expression but recursively on a whole expression tree, see
- * {@link com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor}.
+ * {@link com.top_logic.model.search.expr.interpreter.UpdateSecurity}.
  * </p>
  *
- * @see com.top_logic.model.search.expr.SearchExpressionWithSecurity
- * @see com.top_logic.model.search.expr.GenericMethodWithSecurity
- * @see com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor
+ * @see com.top_logic.model.search.expr.FunctionCall
+ * @see com.top_logic.model.search.expr.interpreter.UpdateSecurity
  *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -38,17 +37,18 @@ public interface WithSecurityCheck {
 	 * Whether this expression applies the current user's access rights when it is evaluated.
 	 *
 	 * @implSpec Returns <code>true</code> by default. The security check has to be switched off
-	 *           explicitly by calling {@link #setUsesSecurity(boolean)}.
+	 *           explicitly, see {@link #withSecurity(boolean)}.
 	 */
 	boolean usesSecurity();
 
 	/**
-	 * Enables or disables the {@link #usesSecurity() security check} for this expression.
+	 * This expression with or without the {@link #usesSecurity() security check}.
 	 *
 	 * @param value
 	 *        <code>true</code> to apply the user's access rights during evaluation,
 	 *        <code>false</code> to evaluate without any security check.
+	 * @return This expression, if nothing changes.
 	 */
-	void setUsesSecurity(boolean value);
+	SearchExpression withSecurity(boolean value);
 
 }

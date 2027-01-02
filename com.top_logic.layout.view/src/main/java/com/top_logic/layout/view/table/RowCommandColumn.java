@@ -12,13 +12,11 @@ import java.util.function.Function;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
-import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonAppearance;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.ButtonSize;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
-import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
@@ -183,24 +181,21 @@ public class RowCommandColumn {
 		if (state.isHidden()) {
 			return CellContent.EMPTY;
 		}
-		return new CellContent.Raw(
-			(CellControlFactory) cellContext -> button(cellContext, command, row, state));
+		return new CellContent.Raw(CellCommandButton.<R> factory(command, row, command.action(),
+			(button, shown) -> display(button, command, shown, state)));
 	}
 
 	/**
-	 * The button of one cell.
+	 * Lets the button of one cell show the command for the given row.
 	 *
-	 * @param cellContext
-	 *        The context the cell control is created in.
 	 * @param state
 	 *        The command's executability for {@code row}, already known to be visible.
 	 */
-	private static <R> ReactButtonControl button(ReactContext cellContext, RowCommand<R> command, R row,
+	private static <R> void display(ReactButtonControl button, RowCommand<R> command, R row,
 			ExecutableState state) {
 		ViewCommandModel model = command.model();
 		String label = label(command, row);
-		Consumer<? super R> action = command.action();
-		ReactButtonControl button = new ReactButtonControl(cellContext, label, unused -> action.accept(row));
+		button.setLabel(label);
 		ThemeImage image = model.image(row);
 		button.setImage(image != null ? image : command.image());
 		button.setTooltip(tooltip(command, row, state, label));
@@ -209,7 +204,6 @@ public class RowCommandColumn {
 		button.setSize(ButtonSize.SMALL);
 		button.setDisabled(!state.isExecutable());
 		button.setFileChooser(FileChooserDisplay.of(model));
-		return button;
 	}
 
 	/**

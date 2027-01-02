@@ -7,7 +7,6 @@ package com.top_logic.element.version.intf;
 
 import java.util.Date;
 
-import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.TLID;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -35,7 +34,6 @@ public interface Tag extends com.top_logic.element.version.TagBase {
 	 * 
 	 * @return The date this tag has been created.
 	 */
-	@CalledByReflection
 	default Date getRevisionDate() {
         return new Date(this.getRevision().getDate());
     }

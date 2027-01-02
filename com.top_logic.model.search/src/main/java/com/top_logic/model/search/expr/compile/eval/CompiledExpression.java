@@ -80,7 +80,7 @@ public abstract class CompiledExpression extends CompiledValue {
 				// collation, which may differ from the in-memory comparison. Keep it interpreted.
 				return new InterpretedExpression(orig);
 			}
-			return new CompiledCompareOp(this, otherCompiled, orig.getKind());
+			return new CompiledCompareOp(this, otherCompiled, orig.kind());
 		} else if (other instanceof NullLiteral) {
 			// Comparison with null always leads to null
 			return other;
@@ -200,7 +200,7 @@ public abstract class CompiledExpression extends CompiledValue {
 			}
 			return new CompiledOr(this, otherCompiled);
 		}
-		return new InterpretedExpression(orig);
+		return CombinedAndValue.or(orig, this, other);
 	}
 
 	@Override

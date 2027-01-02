@@ -9,11 +9,11 @@ import static com.top_logic.layout.basic.fragments.Fragments.*;
 import static com.top_logic.mig.html.HTMLConstants.*;
 
 import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -191,22 +191,39 @@ public class ImportDocumentationAsZipCommand extends AbstractImportExportDocumen
 		InfoService.showInfo(message);
 	}
 
-	private File unzipToTmpFolder(InputStream input) throws IOException, FileNotFoundException {
+	private File unzipToTmpFolder(InputStream input) throws IOException {
 		File folder = new File(Settings.getInstance().getTempDir(), StringServices.randomUUID());
 		folder.mkdir();
 		unzipToFolder(input, folder);
 		return folder;
 	}
 
-	private void unzipToFolder(InputStream input, File target) throws IOException, FileNotFoundException {
+	/**
+	 * Extracts the given archive into the given folder.
+	 *
+	 * <p>
+	 * The folders of the files are created, also if the archive has no entries for them.
+	 * </p>
+	 *
+	 * @throws IOException
+	 *         If the archive cannot be extracted, or if an entry would be written outside the given
+	 *         folder.
+	 */
+	static void unzipToFolder(InputStream input, File target) throws IOException {
+		Path root = target.toPath().toAbsolutePath().normalize();
 		try (ZipInputStream zipStream = new ZipInputStream(input)) {
 			ZipEntry zipEntry;
 			while ((zipEntry = zipStream.getNextEntry()) != null) {
 				try {
+					Path path = new File(target, zipEntry.getName()).toPath().toAbsolutePath().normalize();
+					if (!path.startsWith(root)) {
+						throw new IOException("Entry outside of the archive: " + zipEntry.getName());
+					}
 					if (zipEntry.isDirectory()) {
-						new File(target, zipEntry.getName()).mkdirs();
+						Files.createDirectories(path);
 					} else {
-						try (OutputStream out = new FileOutputStream(new File(target, zipEntry.getName()))) {
+						Files.createDirectories(path.getParent());
+						try (OutputStream out = Files.newOutputStream(path)) {
 							StreamUtilities.copyStreamContents(zipStream, out);
 						}
 					}

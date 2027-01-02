@@ -907,8 +907,14 @@ slot of an unsent message (`unsent.ts`).
 A browser reload does **not** rebuild the control tree: `ViewServlet` re-renders the tree the window
 already holds, deliberately, so that a table keeps its selection. A control constructor therefore
 runs once per window, not once per page load. Everything the chat wants a reload to restore has to
-be read at **render** time, and every chat control reads who is signed in, the language and the
-auto-approve choice in `onBeforeWrite` (`ChatControl.writeRenderState`).
+be read at **render** time, and every chat control reads who is signed in, the language, the time
+zone and the auto-approve choice in `onBeforeWrite` (`ChatControl.writeRenderState`).
+
+The browser writes the time of an answer and the day of an archived copy in the time zone of the
+account, not in its own: `writeRenderState` sends the offsets of that zone from UTC as `utcOffsets`
+(`UtcOffsets.since(...)`, all changes since 2020 and the next ones, so an old message gets the offset
+it had), and `formatTimestamp` and `archivedCopy` in `ui/src/i18n.ts` read them with `wallClock` of
+`tl-react-bridge`. A component gets the offsets from `useUtcOffsets()`.
 
 The layout around the chat is not the chat's: whether the side rail is open, which of its sections
 are expanded and the width the user dragged are stored by the engine's `<side-rail>` per user under
@@ -1668,6 +1674,13 @@ Three things are load-bearing:
   stack (`KeyboardScopeProvider` with `EscapeToClose`, active while the focus is in the panel), so
   a layer opened inside - the rail's drawer, a popover - answers Escape first, and closing it does
   not close the dock with it. The panel is positioned and clips, so such a drawer stays inside it.
+- **In a window too small for a card the panel fills it** (`fills` in `chat-dock.tsx`): on a compact
+  display, and where the largest card is lower than `--chat-dock-min-height` (a phone held sideways). The
+  panel then is modal and has a head (`HeadBar`) with the close button, into which the content puts its
+  title and commands: the conversation with `ConversationHead`, the list with its panel. The content has the
+  compact display class on both sides, through `DisplayClassProvider` in the browser and a
+  `DisplayClassModel` of the dock's own on the server, which follows the command `setFilling`. The panel's
+  `max-height` stays that of the card, because the dock reads there when a card fits again.
 
 Everything a theme would restyle is a token on `.tl-chat-dock` - `--chat-dock-width`, `-height`,
 `-offset`, `-launcher`, `-gap`, `-radius`, `-shadow`, `-z`.

@@ -16,17 +16,17 @@ import com.top_logic.layout.I18NConstantsBase;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * @en The action can only be used inside an &lt;object-list&gt; template.
+	 * @en The action can only be used inside an {@literal <object-list>} template.
 	 */
 	public static ResKey ERROR_NO_OBJECT_LIST_SCOPE;
 
 	/**
-	 * @en The &lt;object-list&gt; has no link function configured.
+	 * @en The {@literal <object-list>} has no link function configured.
 	 */
 	public static ResKey ERROR_NO_LINK_FUNCTION;
 
 	/**
-	 * @en The &lt;object-list&gt; has no remove function configured.
+	 * @en The {@literal <object-list>} has no remove function configured.
 	 */
 	public static ResKey ERROR_NO_REMOVE_FUNCTION;
 

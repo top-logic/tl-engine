@@ -11,6 +11,7 @@ import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.WithSecurityCheck;
+import com.top_logic.model.search.expr.interpreter.SearchExpressionPart;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelUtil;
 
@@ -23,31 +24,32 @@ public interface AccessLike extends WithFlatMapSemantics<TLStructuredTypePart>, 
 
 	@Override
 	default Object evalDirect(EvalContext definitions, Object base, TLStructuredTypePart part) {
-		if (base == null) {
-			return null;
-		}
-		TLObject self = SearchExpression.asTLObject(this, base);
-		Object value = lookupValue(definitions, self, part);
-		if (value instanceof KnowledgeItem) {
-			// Convert to TLObject for later processing
-			value = SearchExpression.asTLObject(this, value);
-		}
-		return value;
+		return access(this, base, part, usesSecurity());
 	}
 
 	/**
-	 * Looks up the given attribute from the given object.
-	 * 
-	 * @param definitions
-	 *        The {@link EvalContext}.
-	 * @param self
-	 *        The object to access.
+	 * Reads the given attribute of a single value.
+	 *
+	 * @param context
+	 *        The accessing expression for error messages.
+	 * @param base
+	 *        The object to access, <code>null</code> has the value <code>null</code>.
 	 * @param part
 	 *        The attribute to look up.
-	 * @return The value of the given attribute.
+	 * @param withSecurity
+	 *        See {@link #lookupValue(TLObject, TLStructuredTypePart, boolean)}.
 	 */
-	default Object lookupValue(EvalContext definitions, TLObject self, TLStructuredTypePart part) {
-		return lookupValue(self, part, usesSecurity());
+	static Object access(SearchExpressionPart context, Object base, TLStructuredTypePart part, boolean withSecurity) {
+		if (base == null) {
+			return null;
+		}
+		TLObject self = SearchExpression.asTLObject(context, base);
+		Object value = lookupValue(self, part, withSecurity);
+		if (value instanceof KnowledgeItem) {
+			// Convert to TLObject for later processing
+			value = SearchExpression.asTLObject(context, value);
+		}
+		return value;
 	}
 
 	/**

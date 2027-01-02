@@ -61,7 +61,7 @@ public interface KnowledgeBaseConfiguration extends NamedConfiguration {
 	 * The interval between two refetch operations, in milliseconds.
 	 * 
 	 * <p>
-	 * A value <= 0 means no automatic refetch.
+	 * A value {@code <= 0} means no automatic refetch.
 	 * </p>
 	 */
 	@Name(REFETCH_INTERVAL_PROPERTY)

@@ -63,13 +63,13 @@ public class EncryptedLongMapping extends AbstractConfiguredStorageMapping<Encry
 		if (aBusinessObject == null) {
 			return null;
 		}
-		String message = Long.toString(((Long)aBusinessObject).longValue());
+		String message = Long.toString(((Number) aBusinessObject).longValue());
 		return Base64.encodeBase64String(message.getBytes(StringServices.CHARSET_UTF_8));
 	}
 
 	@Override
 	public boolean isCompatible(Object businessObject) {
-		return businessObject == null || businessObject instanceof Long;
+		return businessObject == null || businessObject instanceof Number;
 	}
 }
 

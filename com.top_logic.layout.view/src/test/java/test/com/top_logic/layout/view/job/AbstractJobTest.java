@@ -37,7 +37,6 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.interpreter.DefResolver;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
@@ -157,8 +156,7 @@ public abstract class AbstractJobTest extends TestCase {
 	 * @return The compiled script, ready to be run as the body of a job.
 	 */
 	protected static QueryExecutor compile(String source) {
-		SearchExpression search = SearchBuilder.toSearchExpression(null, expr(source));
-		search.visit(new DefResolver(), null);
+		SearchExpression search = QueryExecutor.resolve(SearchBuilder.toSearchExpression(null, expr(source)));
 		return QueryExecutor.executor(null, null, search);
 	}
 

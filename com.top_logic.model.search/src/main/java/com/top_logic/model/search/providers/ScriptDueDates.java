@@ -26,6 +26,7 @@ import com.top_logic.model.search.expr.interpreter.ResultTypes;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.script.ScriptImplementation;
+import com.top_logic.util.model.ModelService;
 
 /**
  * {@link DueDateSource} whose objects and dates are determined by <i>TL-Script</i> expressions.
@@ -157,7 +158,8 @@ public class ScriptDueDates implements DueDateSource<TLObject> {
 	 * </p>
 	 */
 	public Collection<TLStructuredType> getTypes() {
-		Set<TLStructuredType> result = new LinkedHashSet<>(ResultTypes.of(_objects.getSearch()));
+		Set<TLStructuredType> result = new LinkedHashSet<>(
+			ResultTypes.of(ModelService.getApplicationModel(), _objects.getSearch()));
 		result.addAll(_foundTypes);
 		return result;
 	}

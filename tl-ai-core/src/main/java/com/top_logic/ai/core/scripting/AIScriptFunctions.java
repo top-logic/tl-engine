@@ -431,11 +431,14 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * The function answers in each run about an object: of {@code aiChat}, {@code aiAgentChat} and
-	 * {@code aiAgentChatAsync} with the argument {@code subject}, of a chat about an object, of a
-	 * scheduled task with a subject, of a request of another application about an object, and in a tool
-	 * that {@code aiCallTool} calls with the argument {@code subject}. A delegate, a subagent and a run
-	 * that the script of a tool starts have the object of the run that starts them, unless the script
+	 * The function answers in each run about an object: of
+	 * {@link #chat(List, String, Object, Collection, Integer, String, TLObject)},
+	 * {@link #agentChat(String, Object, TLObject)} and
+	 * {@link #agentChatAsync(String, Object, TLObject)} with the argument {@code subject}, of a chat
+	 * about an object, of a scheduled task with a subject, of a request of another application about
+	 * an object, and in a tool that {@link #callTool(String, Map, TLObject)} calls with the argument
+	 * {@code subject}. A delegate, a subagent and a run that the script of a tool starts have the
+	 * object of the run that starts them, unless the script
 	 * names another one.
 	 * </p>
 	 *
@@ -486,7 +489,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        A map of parameter names to values, or null if the tool has no parameters.
 	 * @param subject
 	 *        The object the call is about; optional. The script of the tool reads it with
-	 *        {@code aiRunSubject()}. Without Read on it, the call has no subject. In a script of an
+	 *        {@link #runSubject()}. Without Read on it, the call has no subject. In a script of an
 	 *        agent run, the call has the subject of that run if the script names none, and the named
 	 *        object only if that run may read it.
 	 * @return The result of the tool execution as a string.
@@ -560,7 +563,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * A call about an object names it as {@code subject}. The script of a tool reads it with
-	 * {@code aiRunSubject()}, for example to offer only the categories of the project of a ticket. The
+	 * {@link #runSubject()}, for example to offer only the categories of the project of a ticket. The
 	 * model is not told the object: what it must know stands in the messages. In a script of an agent
 	 * run, for example the script of a tool, the call has the subject of that run if the script names
 	 * none, and the named object only if that run may read it.
@@ -1020,7 +1023,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * A run about an object names it as {@code subject}. The agent reads it in the environment block
 	 * of its run, as {@code - Subject:} with the identity of the object, if the account may read it.
-	 * The script of a tool reads it with {@code aiRunSubject()}.
+	 * The script of a tool reads it with {@link #runSubject()}.
 	 * The session of the run gets no subject. Started by a script of an agent run, the run has the
 	 * subject of that run if the script names none, and the named object only if that run may read
 	 * it.
@@ -1309,20 +1312,20 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
+	 * A research about an object names it as {@code subject}. Albert reads it in the environment block
+	 * of the run, if the owner may read it, and the script of a tool reads it with
+	 * {@link #runSubject()}. The chat of the research gets no subject. Started by a script of an agent
+	 * run, for example the script of a tool, the research keeps every limit of that run, and has the
+	 * subject of that run if the script names none, and the named object only if that run may read it.
+	 * </p>
+	 *
+	 * <p>
 	 * Example usage in TL-Script:
 	 * </p>
 	 *
 	 * <pre>
 	 * aiResearch("What did our three main competitors announce this month?", "deep")
 	 * </pre>
-	 *
-	 * <p>
-	 * A research about an object names it as {@code subject}. Albert reads it in the environment block
-	 * of the run, if the owner may read it, and the script of a tool reads it with
-	 * {@code aiRunSubject()}. The chat of the research gets no subject. Started by a script of an agent
-	 * run, for example the script of a tool, the research keeps every limit of that run, and has the
-	 * subject of that run if the script names none, and the named object only if that run may read it.
-	 * </p>
 	 *
 	 * <p>
 	 * From a scheduled {@code ScriptTask}, which runs without an account, name the owner:

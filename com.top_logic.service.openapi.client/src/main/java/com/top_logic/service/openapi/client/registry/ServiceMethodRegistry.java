@@ -5,9 +5,7 @@
  */
 package com.top_logic.service.openapi.client.registry;
 
-import java.io.IOError;
 import java.io.IOException;
-import java.io.StringWriter;
 import java.lang.reflect.Array;
 import java.net.URI;
 import java.util.ArrayList;
@@ -19,7 +17,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -60,14 +57,11 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.InterfacesCategory;
-import com.top_logic.basic.treexf.TreeMaterializer.Factory;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.element.meta.TypeSpec;
-import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.search.expr.config.MethodResolver;
 import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.service.openapi.client.authentication.ClientSecret;
 import com.top_logic.service.openapi.client.authentication.NoSecurityEnhancement;
@@ -79,7 +73,7 @@ import com.top_logic.service.openapi.client.registry.conf.ParameterDefinition;
 import com.top_logic.service.openapi.client.registry.conf.ResponseForStatusCodes;
 import com.top_logic.service.openapi.client.registry.impl.CallHandler;
 import com.top_logic.service.openapi.client.registry.impl.I18NConstants;
-import com.top_logic.service.openapi.client.registry.impl.MethodDefinitionDocumentation;
+import com.top_logic.service.openapi.client.registry.impl.RPCMethod;
 import com.top_logic.service.openapi.client.registry.impl.call.Call;
 import com.top_logic.service.openapi.client.registry.impl.call.CallBuilder;
 import com.top_logic.service.openapi.client.registry.impl.call.CallBuilderFactory;
@@ -110,7 +104,7 @@ import com.top_logic.util.error.TopLogicException;
 public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodRegistry.Config<?>>
 		implements MethodResolver {
 
-	private Map<String, ServiceMethodBuilder> _builders;
+	private Map<String, RPCMethod> _functions;
 
 	private HttpContext _requestContext;
 
@@ -198,12 +192,12 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 	protected void startUp() {
 		super.startUp();
 
-		HashMap<String, ServiceMethodBuilder> builders = new HashMap<>();
+		HashMap<String, RPCMethod> functions = new HashMap<>();
 		Map<String, SecurityEnhancer> enhancers = new HashMap<>();
 		for (Entry<String, MethodDefinition> method : getConfig().getMethodDefinitions().entrySet()) {
 			MethodDefinition definition = method.getValue();
 			try {
-				builders.put(method.getKey(), createBuilder(definition, enhancers));
+				functions.put(method.getKey(), createFunction(definition, enhancers));
 			} catch (RuntimeException ex) {
 				ResKey problem = ex instanceof I18NFailure failure ? failure.getErrorKey() : ResKey.text(ex.getMessage());
 				throw new TopLogicException(
@@ -212,8 +206,8 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 					ex);
 			}
 		}
-		_builders = builders;
-		_builders.values().forEach(ServiceMethodBuilder::init);
+		_functions = functions;
+		_functions.values().forEach(RPCMethod::init);
 
 		_requestContext = createContext();
 
@@ -222,7 +216,7 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 
 	@Override
 	protected void shutDown() {
-		_builders = null;
+		_functions = null;
 		_requestContext = null;
 		super.shutDown();
 	}
@@ -256,7 +250,7 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 		return builder;
 	}
 
-	private ServiceMethodBuilder createBuilder(MethodDefinition method, Map<String, SecurityEnhancer> enhancers) {
+	private RPCMethod createFunction(MethodDefinition method, Map<String, SecurityEnhancer> enhancers) {
 		String methodName = method.getName();
 		String baseUrl = method.getBaseUrl();
 		List<ParameterDefinition> parameters = method.getParameters();
@@ -479,7 +473,7 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 			}
 		};
 
-		return new ServiceMethodBuilder(method, handler);
+		return new RPCMethod(method, handler);
 	}
 
 	static void logError(String message) {
@@ -519,33 +513,13 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 	}
 
 	@Override
-	public Factory getFactory(Object type) {
-		return _builders.get(type);
-	}
-
-	@Override
 	public Collection<String> getMethodNames() {
-		return Collections.unmodifiableCollection(_builders.keySet());
+		return Collections.unmodifiableCollection(_functions.keySet());
 	}
 
 	@Override
-	public MethodBuilder<?> getMethodBuilder(String functionName) {
-		return _builders.get(functionName);
-	}
-
-	@Override
-	public Optional<String> getDocumentation(DisplayContext context, String functionName) {
-		MethodDefinition methodDefinition = getConfig().getMethodDefinitions().get(functionName);
-		if (methodDefinition == null) {
-			return Optional.empty();
-		}
-		StringWriter sw = new StringWriter();
-		try (TagWriter out = new TagWriter(sw)) {
-			new MethodDefinitionDocumentation(methodDefinition).write(context, out);
-		} catch (IOException ex) {
-			throw new IOError(ex);
-		}
-		return Optional.of(sw.toString());
+	public ScriptFunction getFunction(String functionName) {
+		return _functions.get(functionName);
 	}
 
 	/**
@@ -553,7 +527,7 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 	 * APIs.
 	 * 
 	 * <p>
-	 * This class is registered in the {@link ServiceMethodBuilder} configuration.
+	 * This class is registered in the configuration of the {@link SearchBuilder}.
 	 * </p>
 	 */
 	public static final class ServiceMethodResolver implements MethodResolver {
@@ -582,27 +556,11 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 		}
 
 		@Override
-		public Factory getFactory(Object type) {
+		public ScriptFunction getFunction(String functionName) {
 			if (!isActive()) {
 				return null;
 			}
-			return getInstance().getFactory(type);
-		}
-
-		@Override
-		public MethodBuilder<?> getMethodBuilder(String functionName) {
-			if (!isActive()) {
-				return null;
-			}
-			return getInstance().getMethodBuilder(functionName);
-		}
-
-		@Override
-		public Optional<String> getDocumentation(DisplayContext context, String functionName) {
-			if (!isActive()) {
-				return Optional.empty();
-			}
-			return getInstance().getDocumentation(context, functionName);
+			return getInstance().getFunction(functionName);
 		}
 
 	}

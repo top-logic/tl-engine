@@ -11,23 +11,22 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 
 /**
  * The side effects of the configured TL-Script functions, read from their compiled bodies.
  *
  * <p>
  * The {@link SideEffect} of a configured function is the strongest one of the built-in functions its
- * body contains ({@link GenericMethod#getSideEffect()}) and of the configured functions it calls. The
+ * body contains ({@link FunctionCall#getSideEffect()}) and of the configured functions it calls. The
  * analysis computes the least fixpoint of this property over the call graph of the configured
  * functions: a function whose body directly contains an effect is marked, and the mark is propagated
  * backwards along the calls until nothing changes. Functions that call each other or themselves
@@ -149,7 +148,7 @@ final class ConfiguredFunctionSideEffects {
 	 * Finds the effects of the built-in functions in every part of a configured function's body, and
 	 * collects the calls of configured functions instead of deciding on them.
 	 */
-	private static final class BodyEffects extends DefaultDescendingVisitor<Void, Void> {
+	private static final class BodyEffects {
 
 		private final Set<String> _callees = new LinkedHashSet<>();
 
@@ -164,7 +163,7 @@ final class ConfiguredFunctionSideEffects {
 				return result;
 			}
 			try {
-				executor.getSearch().visit(result, null);
+				result.add(executor.getSearch());
 			} catch (RuntimeException ex) {
 				result._sideEffect = SideEffect.OUTSIDE;
 			}
@@ -193,24 +192,24 @@ final class ConfiguredFunctionSideEffects {
 			return _callees;
 		}
 
-		@Override
-		protected Void composeUpdate(Update expr, Void arg, Void selfResult, Void valueResult) {
-			_sideEffect = _sideEffect.max(SideEffect.DATABASE);
-			return null;
-		}
+		private void add(SearchExpression expr) {
+			expr.parts().forEach(this::add);
 
-		@Override
-		protected Void composeGenericMethod(GenericMethod expr, Void arg, List<Void> argumentsResult) {
-			if (expr instanceof QueryExecutorMethod call) {
-				_callees.add(call.getName());
-				return null;
+			switch (expr) {
+				case Update update -> _sideEffect = _sideEffect.max(SideEffect.DATABASE);
+				case FunctionCall call when call.function() instanceof ConfiguredScript function ->
+					_callees.add(function.getName());
+				case FunctionCall call -> {
+					SideEffect effect = call.getSideEffect();
+					if (effect == SideEffect.OUTSIDE && _outsideFunction == null) {
+						_outsideFunction = call.getName();
+					}
+					_sideEffect = _sideEffect.max(effect);
+				}
+				default -> {
+					// No effect.
+				}
 			}
-			SideEffect effect = expr.getSideEffect();
-			if (effect == SideEffect.OUTSIDE && _outsideFunction == null) {
-				_outsideFunction = expr.getName();
-			}
-			_sideEffect = _sideEffect.max(effect);
-			return null;
 		}
 
 	}

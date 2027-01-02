@@ -6,13 +6,17 @@
 package com.top_logic.layout.view.command;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.Location;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.InputRef;
 
 /**
  * Turns configured {@link ViewCommand}s into the {@link ViewCommandModel}s a display builds its
@@ -66,6 +70,36 @@ public class ViewCommands {
 			return null;
 		}
 		return trigger.bind(context).getInstance(config);
+	}
+
+	/**
+	 * Reports two values of a command with the same name: among those its trigger supplies and the
+	 * inputs and parameters of the command.
+	 *
+	 * @param context
+	 *        Where problems are reported.
+	 * @param owner
+	 *        What runs the command, for the message.
+	 * @param triggerNames
+	 *        The names of the values the trigger supplies.
+	 * @param config
+	 *        The configuration of the command.
+	 * @param location
+	 *        Where the trigger is configured.
+	 */
+	public static void checkNames(InstantiationContext context, String owner, List<String> triggerNames,
+			ViewCommand.Config config, Location location) {
+		List<String> names = new ArrayList<>(triggerNames);
+		names.addAll(InputRef.names(config.getInputs()));
+		names.addAll(config.parameterNames());
+
+		Set<String> seen = new HashSet<>();
+		for (String name : names) {
+			if (!seen.add(name)) {
+				context.error(owner + " gives two of the values its command uses the name '" + name + "' (at "
+					+ location + ").");
+			}
+		}
 	}
 
 	/**

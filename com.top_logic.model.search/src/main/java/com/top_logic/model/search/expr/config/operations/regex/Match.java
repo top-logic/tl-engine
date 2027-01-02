@@ -6,13 +6,15 @@
 package com.top_logic.model.search.expr.config.operations.regex;
 
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import com.top_logic.model.search.expr.config.operations.StringFunctions;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * A match of a {@link Regex} pattern expression.
+ * A match of a {@link Pattern} in a text.
  * 
- * @see RegexSearch
+ * @see StringFunctions#regexSearch(Pattern, String)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

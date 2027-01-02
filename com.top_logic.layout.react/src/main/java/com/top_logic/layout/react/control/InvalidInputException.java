@@ -19,7 +19,7 @@ import com.top_logic.util.error.TopLogicException;
  * {@link CommandErrors#invalidInput(ResKey, java.util.List, ReactControl)}.
  * </p>
  */
-public class InvalidInputException extends TopLogicException {
+public class InvalidInputException extends CorrectableFailure {
 
 	private final String _scope;
 
@@ -34,7 +34,7 @@ public class InvalidInputException extends TopLogicException {
 	 *        See {@link #getScopeControl()}.
 	 */
 	InvalidInputException(ResKey message, ReactControl scope) {
-		super(message);
+		super(message, correctable(scope));
 		_scopeControl = scope;
 		_scope = scope == null ? null : scope.getID();
 	}
@@ -50,9 +50,13 @@ public class InvalidInputException extends TopLogicException {
 	 *        See {@link #getScopeControl()}.
 	 */
 	InvalidInputException(ResKey message, Throwable cause, ReactControl scope) {
-		super(message, cause);
+		super(message, cause, correctable(scope));
 		_scopeControl = scope;
 		_scope = scope == null ? null : scope.getID();
+	}
+
+	private static CorrectableInput correctable(ReactControl scope) {
+		return scope instanceof CorrectableInput input ? input : null;
 	}
 
 	/**

@@ -87,4 +87,9 @@ public class BasicAuthenticationServlet extends ExternalAuthenticationServlet {
 		Login.getInstance().checkLoginByPassword(credentials);
 	}
 
+	@Override
+	protected FailedLoginMetric getFailedLoginMetric() {
+		return FailedLoginMetric.PASSWORD;
+	}
+
 }

@@ -6,6 +6,7 @@
 package com.top_logic.model.search.expr.compile;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -124,6 +125,52 @@ public class TestConditionGrowth extends AbstractSearchExpressionTest {
 	 * completely or not.
 	 */
 	public void testResults() throws Exception {
+		createObjects();
+
+		assertSameResult(true, groups(4, 2, TestConditionGrowth::condition));
+		assertSameResult(true, groups(6, 2, TestConditionGrowth::condition));
+		assertSameResult(true, groups(8, 2, TestConditionGrowth::condition));
+		assertSameResult(true, groups(11, 2, TestConditionGrowth::condition));
+		assertSameResult(false, groups(12, 2, TestConditionGrowth::condition));
+		assertSameResult(false, groups(9, 4, TestConditionGrowth::condition));
+	}
+
+	/** The database evaluates conditions that are passed to it completely, whatever their size. */
+	public void testCompletelyInDatabase() throws Exception {
+		createObjects();
+
+		for (int count : new int[] { 5, 8, 15, 30 }) {
+			assertDatabaseResult(join(" or ", count, TestConditionGrowth::range));
+			assertDatabaseResult(join(" and ", count, n -> "!" + range(n)));
+			assertDatabaseResult("!(" + join(" and ", count, n -> "!" + range(n)) + ")");
+			assertDatabaseResult(join(" and ", count, TestConditionGrowth::alternative));
+		}
+	}
+
+	/** <code>(int > n and int < m)</code>, each range contains a single number. */
+	private static String range(int n) {
+		return "(" + value(INT) + " > " + n + " and " + value(INT) + " < " + (n + 2) + ")";
+	}
+
+	/** <code>(int < n or double > m)</code> */
+	private static String alternative(int n) {
+		return "(" + value(INT) + " < " + (OBJECTS - 5 - n) + " or " + value(DOUBLE) + " > " + (10 + n) + ")";
+	}
+
+	private void assertDatabaseResult(String condition) throws Exception {
+		KBQuery query = (KBQuery) compileFilter(condition);
+		assertEquals(List.of(), query.unrestricted().filters());
+		assertSameResult(filter(condition));
+	}
+
+	private static void assertSameResult(String script) throws Exception {
+		Object expected = executeInterpretedAsSet(search(script));
+		int matches = ((Collection<?>) expected).size();
+		assertTrue("The condition must decide: " + matches, matches > 0 && matches < OBJECTS);
+		assertEquals(expected, executeAsSet(search(script)));
+	}
+
+	private void createObjects() throws Exception {
 		for (int n = 0; n < OBJECTS; n++) {
 			TLObject object = newObject(TYPE, name(n));
 			try (Transaction tx = kb().beginTransaction()) {
@@ -132,11 +179,6 @@ public class TestConditionGrowth extends AbstractSearchExpressionTest {
 				tx.commit();
 			}
 		}
-
-		assertSameResult(true, groups(4, 2, TestConditionGrowth::condition));
-		assertSameResult(true, groups(6, 2, TestConditionGrowth::condition));
-		assertSameResult(false, groups(12, 2, TestConditionGrowth::condition));
-		assertSameResult(false, groups(9, 4, TestConditionGrowth::condition));
 	}
 
 	/**
@@ -145,11 +187,7 @@ public class TestConditionGrowth extends AbstractSearchExpressionTest {
 	 */
 	private void assertSameResult(boolean distributed, String condition) throws Exception {
 		assertEquals(distributed, query(condition).contains(attribute(INT)));
-
-		Object expected = executeInterpretedAsSet(search(filter(condition)));
-		int matches = ((Collection<?>) expected).size();
-		assertTrue("The condition must decide: " + matches, matches > 0 && matches < OBJECTS);
-		assertEquals(expected, executeAsSet(search(filter(condition))));
+		assertSameResult(filter(condition));
 	}
 
 	private static void assertKept(SearchExpression compiled) {

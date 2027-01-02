@@ -261,8 +261,8 @@ value -> { text = $value; all(`TestSearchExpression:WithDatabaseColumns`).filter
 # Filter in the database with a number of another type than the column
 number -> all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > $number)
   => (number -> query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> $p.budget > $number), unrestricted: query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project)))
-  dynamic: incompatible types
-  dynamic: incompatible types
+  dynamic: (attribute(context(), TLSecProject.budget) > 150)
+  dynamic: (attribute(context(), TLSecProject.budget) > 150)
   secured: 3 of 3
 
 # Filter in the database with a variable without a value

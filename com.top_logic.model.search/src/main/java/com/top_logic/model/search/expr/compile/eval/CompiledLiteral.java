@@ -29,7 +29,7 @@ public class CompiledLiteral extends CompiledExpression {
 	 * TL-Script integer literals are {@code double}s and the interpreted comparison against a
 	 * {@code long} column happens in {@code double}. Only within this range do a {@code long} and a
 	 * {@code double} comparison agree for every column value, so only here may a {@code long} literal
-	 * be adapted for SQL delegation (see {@link #adaptNumber(double, MOPrimitive)}).
+	 * be adapted for SQL delegation (see {@link #adaptNumber(Object, MetaObject)}).
 	 * </p>
 	 */
 	private static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
@@ -128,13 +128,13 @@ public class CompiledLiteral extends CompiledExpression {
 	 */
 	@Override
 	public boolean notifyExpectedCompiledType(MetaObject type) {
+		if (isSpecialNumber(_literal)) {
+			return false;
+		}
 		if (super.notifyExpectedCompiledType(type)) {
 			return true;
 		}
-		if (!(_literal instanceof Number) || !(type instanceof MOPrimitive)) {
-			return false;
-		}
-		Object adapted = adaptNumber(((Number) _literal).doubleValue(), (MOPrimitive) type);
+		Object adapted = adaptNumber(_literal, type);
 		if (adapted == null) {
 			return false;
 		}
@@ -144,9 +144,31 @@ public class CompiledLiteral extends CompiledExpression {
 	}
 
 	/**
-	 * Value-preserving conversion of the given numeric value to the boxed type matching the given
-	 * target column type, or {@code null} if the value cannot be represented without loss.
+	 * Whether the database compares the given value with another result than a script: in memory, a
+	 * negative zero is smaller than zero, and not every database has a representation for an infinite
+	 * value or for {@link Double#NaN}.
 	 */
+	static boolean isSpecialNumber(Object value) {
+		if (!(value instanceof Double || value instanceof Float)) {
+			return false;
+		}
+		double number = ((Number) value).doubleValue();
+		return !Double.isFinite(number) || Double.compare(number, -0.0) == 0;
+	}
+
+	/**
+	 * Value-preserving conversion of the given value to the boxed type matching the given target
+	 * column type.
+	 * 
+	 * @return {@code null} if the value is no number, or cannot be represented without loss.
+	 */
+	static Object adaptNumber(Object value, MetaObject targetType) {
+		if (!(value instanceof Number number) || !(targetType instanceof MOPrimitive primitive)) {
+			return null;
+		}
+		return adaptNumber(number.doubleValue(), primitive);
+	}
+
 	private static Object adaptNumber(double value, MOPrimitive targetType) {
 		switch (targetType.getDefaultSQLType()) {
 			case BYTE:

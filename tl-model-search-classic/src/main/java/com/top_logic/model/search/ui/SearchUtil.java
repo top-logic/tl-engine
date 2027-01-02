@@ -13,6 +13,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.layout.meta.search.AttributedSearchResultSet;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.form.model.FormContext;
@@ -21,6 +23,7 @@ import com.top_logic.model.TLClassProperty;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
+import com.top_logic.model.annotate.TLI18NKey;
 import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.impl.TLUnionType;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -128,6 +131,7 @@ public class SearchUtil {
 						resultsPart = TransientModelFactory.addClassProperty(multiResultType, "results",
 							TLModelUtil.findType(TypeSpec.OBJECT_TYPE));
 						resultsPart.setMultiple(true);
+						setLabel(resultsPart, I18NConstants.RESULTS_COLUMN);
 						types.add(multiResultType);
 					}
 					TLObject obj = TransientModelFactory.createTransientObject(multiResultType);
@@ -139,6 +143,7 @@ public class SearchUtil {
 							"SearchResult");
 						resultPart = TransientModelFactory.addClassProperty(resultType, "result",
 							TLModelUtil.findType(TypeSpec.OBJECT_TYPE));
+						setLabel(resultPart, I18NConstants.RESULT_COLUMN);
 						types.add(resultType);
 					}
 					TLObject obj = TransientModelFactory.createTransientObject(resultType);
@@ -149,6 +154,12 @@ public class SearchUtil {
 			}
 		}
 		return new AttributedSearchResultSet(resultObjects, types, null, null);
+	}
+
+	private static void setLabel(TLClassProperty property, ResKey label) {
+		TLI18NKey annotation = TypedConfiguration.newConfigItem(TLI18NKey.class);
+		annotation.setValue(label);
+		property.setAnnotation(annotation);
 	}
 
 }

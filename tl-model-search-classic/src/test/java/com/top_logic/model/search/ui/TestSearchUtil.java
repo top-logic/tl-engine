@@ -15,12 +15,15 @@ import junit.framework.Test;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 import test.com.top_logic.model.search.providers.TableFieldRows;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.layout.meta.search.AttributedSearchResultSet;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 
 /**
  * Test case for {@link SearchUtil}.
@@ -91,6 +94,19 @@ public class TestSearchUtil extends AbstractSearchExpressionTest {
 	public void testUnknownType() throws Exception {
 		assertValue("3", 3.0);
 		assertEquals(Set.of(), resultOf("none()").getTypes());
+	}
+
+	/** The columns of values that are no objects have a translated label. */
+	public void testValueLabel() throws Exception {
+		assertLabel(I18NConstants.RESULT_COLUMN, "result", List.of(3.0));
+		assertLabel(I18NConstants.RESULTS_COLUMN, "results", List.of(List.of(1.0, 2.0)));
+	}
+
+	private void assertLabel(ResKey expected, String column, List<?> values) throws Exception {
+		TLClass type = SearchUtil.createResultSet(compile("3"), values).getTypes().iterator().next();
+		ResKey label = TLModelI18N.getI18NKey(type.getPart(column));
+		assertEquals(expected, TLModelI18N.getI18nKeyWithoutFallback(type.getPart(column)));
+		assertEquals(Resources.getInstance().getString(expected), Resources.getInstance().getString(label));
 	}
 
 	private void assertValue(String script, Object expected) throws Exception {

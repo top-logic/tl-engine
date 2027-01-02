@@ -2745,7 +2745,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	private static void assertFoldsTo(Object expected, String script) throws ParseException {
 		SearchExpression compiled = compileExpr(search(script));
 		assertInstanceof(compiled, Literal.class);
-		assertEquals(expected, ((Literal) compiled).getValue());
+		assertEquals(expected, ((Literal) compiled).value());
 	}
 
 	public void testReduce() throws ParseException {

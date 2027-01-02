@@ -5,38 +5,29 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.function.UnaryOperator;
+
 /**
- * Base class for {@link SearchExpression} models implementing operators that take a single
- * {@link #getArgument()}.
+ * {@link SearchExpression} implementing an operator that takes a single {@link #argument()}.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public abstract class UnaryOperation extends SearchExpression {
-
-	private SearchExpression _argument;
-
-	/**
-	 * Creates a {@link UnaryOperation}.
-	 * 
-	 * @param argument
-	 *        See {@link #getArgument()}.
-	 */
-	UnaryOperation(SearchExpression argument) {
-		_argument = argument;
-	}
+public interface UnaryOperation extends SearchExpression {
 
 	/**
 	 * The single operand to this {@link UnaryOperation}.
 	 */
-	public SearchExpression getArgument() {
-		return _argument;
-	}
+	SearchExpression argument();
 
 	/**
-	 * @see #getArgument()
+	 * An operation of the same kind with the given {@link #argument()}.
 	 */
-	public void setArgument(SearchExpression argument) {
-		_argument = argument;
+	UnaryOperation withArgument(SearchExpression newArgument);
+
+	@Override
+	default UnaryOperation mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newArgument = mapping.apply(argument());
+		return newArgument == argument() ? this : withArgument(newArgument);
 	}
 
 }

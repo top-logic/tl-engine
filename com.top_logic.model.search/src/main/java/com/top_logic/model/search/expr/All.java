@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.model.TLClass;
@@ -14,59 +15,32 @@ import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLInstanceAccess;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.search.WithSecurityCheck;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * {@link SearchExpression} conceptually looking up all instances of a certain {@link #getInstanceType()}.
+ * {@link SearchExpression} conceptually looking up all instances of a certain {@link #instanceType()}.
  * 
  * <p>
  * When the expression {@link #usesSecurity() uses security}, only instances the current user may
  * discover are delivered.
  * </p>
  * 
+ * @param instanceType
+ *        The model {@link TLStructuredType} to load instances from.
+ * @param usesSecurity
+ *        See {@link #usesSecurity()}.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class All extends SearchExpressionWithSecurity {
-
-	private TLStructuredType _type;
-
-	/**
-	 * Creates a {@link All}.
-	 * 
-	 * @param type
-	 *        See {@link #getInstanceType()}
-	 * @param usesSecurity
-	 *        See {@link #usesSecurity()}.
-	 */
-	All(TLStructuredType type, boolean usesSecurity) {
-		super(usesSecurity);
-		_type = type;
-	}
-
-	/**
-	 * The model {@link TLStructuredType} to load instances from.
-	 */
-	public TLStructuredType getInstanceType() {
-		return _type;
-	}
-
-	/**
-	 * @see #getInstanceType()
-	 */
-	public void setClassType(TLStructuredType classType) {
-		_type = classType;
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitAll(this, arg);
-	}
+public record All(TLStructuredType instanceType, boolean usesSecurity)
+		implements SearchExpression, WithSecurityCheck {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		return all(this, _type, usesSecurity());
+		return all(this, instanceType(), usesSecurity());
 	}
 
 	/**
@@ -106,7 +80,23 @@ public class All extends SearchExpressionWithSecurity {
 
 	@SuppressWarnings("unchecked")
 	static List<TLObject> filterDiscoverable(List<TLObject> instances) {
-		return (List<TLObject>) filterSecurity(instances);
+		return (List<TLObject>) SearchExpression.filterSecurity(instances);
+	}
+
+	@Override
+	public All mapParts(UnaryOperator<SearchExpression> mapping) {
+		return this;
+	}
+
+	@Override
+	public All withSecurity(boolean newUsesSecurity) {
+		return newUsesSecurity == usesSecurity ? this
+			: new All(instanceType, newUsesSecurity);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

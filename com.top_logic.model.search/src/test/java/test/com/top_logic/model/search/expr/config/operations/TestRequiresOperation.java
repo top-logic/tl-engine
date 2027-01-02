@@ -287,8 +287,8 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		FunctionCall call = build(ADMINISTRATION);
 		assertFalse("A function requiring an operation must be checked when the script runs.",
 			call.canEvaluateAtCompileTime(new Object[] { "a" }));
-		assertFalse("A copy must keep the check.",
-			call.copy(call.getArguments()).canEvaluateAtCompileTime(new Object[] { "a" }));
+		assertFalse("A call with other arguments must keep the check.",
+			call.mapParts(argument -> SearchExpressionFactory.literal("b")).canEvaluateAtCompileTime(new Object[] { "a" }));
 		assertTrue(build(OPEN).canEvaluateAtCompileTime(new Object[] { "a" }));
 	}
 
@@ -472,9 +472,9 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 	public void testAssignedOperationPreventsCompileTimeEvaluation() throws Exception {
 		FunctionCall call = build(RESTRICTED);
 		assertEquals(TEST_OPERATION, call.getRequiredOperation());
-		assertNull(call.getFunction().getDeclaredOperation());
+		assertNull(call.function().getDeclaredOperation());
 		assertFalse(call.canEvaluateAtCompileTime(new Object[] { "a" }));
-		assertFalse(call.copy(call.getArguments()).canEvaluateAtCompileTime(new Object[] { "a" }));
+		assertFalse(call.mapParts(argument -> SearchExpressionFactory.literal("b")).canEvaluateAtCompileTime(new Object[] { "a" }));
 	}
 
 	public void testAssignmentToUnknownFunctionIsConfigurationError() {

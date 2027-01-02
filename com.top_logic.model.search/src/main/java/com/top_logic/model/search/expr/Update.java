@@ -5,13 +5,16 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.function.UnaryOperator;
+
 
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.WithSecurityCheck;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
@@ -22,71 +25,26 @@ import com.top_logic.util.error.TopLogicException;
 /**
  * Updating the value of a model property as side-effect.
  * 
+ * @param self
+ *        The object on which the {@link #part()} is updated.
+ * @param part
+ *        The updated attribute.
+ * @param value
+ *        The expression delivering the value to which the {@link #part()} of {@link #self()} is
+ *        updated.
+ * @param usesSecurity
+ *        See {@link #usesSecurity()}.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Update extends SearchExpressionWithSecurity {
-
-	private SearchExpression _self;
-
-	private TLStructuredTypePart _part;
-
-	private SearchExpression _value;
-
-	Update(SearchExpression self, TLStructuredTypePart part, SearchExpression value, boolean usesSecurity) {
-		super(usesSecurity);
-		_self = self;
-		_part = part;
-		_value = value;
-	}
-
-	/**
-	 * The object on which the {@link #getPart()} is updated.
-	 */
-	public SearchExpression getSelf() {
-		return _self;
-	}
-
-	/**
-	 * @see #getSelf()
-	 */
-	public void setSelf(SearchExpression self) {
-		_self = self;
-	}
-
-	/**
-	 * The updated attribute.
-	 */
-	public TLStructuredTypePart getPart() {
-		return _part;
-	}
-
-	/**
-	 * @see #getPart()
-	 */
-	public void setPart(TLStructuredTypePart part) {
-		_part = part;
-	}
-
-	/**
-	 * The expression delivering the value to which the {@link #getPart()} of {@link #getSelf()} is
-	 * updated.
-	 */
-	public SearchExpression getValue() {
-		return _value;
-	}
-
-	/**
-	 * @see #getValue()
-	 */
-	public void setValue(SearchExpression value) {
-		_value = value;
-	}
+public record Update(SearchExpression self, TLStructuredTypePart part, SearchExpression value, boolean usesSecurity)
+		implements SearchExpression, WithSecurityCheck {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		TLObject self = asTLObjectNonNull(getSelf().evalWith(definitions, args));
-		Object value = getValue().evalWith(definitions, args);
-		TLStructuredTypePart part = getPart();
+		TLObject self = asTLObjectNonNull(self().evalWith(definitions, args));
+		Object value = value().evalWith(definitions, args);
+		TLStructuredTypePart part = part();
 
 		if (usesSecurity()) {
 			checkWritePermission(self, part);
@@ -141,8 +99,22 @@ public class Update extends SearchExpressionWithSecurity {
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitUpdate(this, arg);
+	public Update mapParts(UnaryOperator<SearchExpression> mapping) {
+		SearchExpression newSelf = mapping.apply(self);
+		SearchExpression newValue = mapping.apply(value);
+		return newSelf == self && newValue == value ? this
+			: new Update(newSelf, part, newValue, usesSecurity);
+	}
+
+	@Override
+	public Update withSecurity(boolean newUsesSecurity) {
+		return newUsesSecurity == usesSecurity ? this
+			: new Update(self, part, value, newUsesSecurity);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

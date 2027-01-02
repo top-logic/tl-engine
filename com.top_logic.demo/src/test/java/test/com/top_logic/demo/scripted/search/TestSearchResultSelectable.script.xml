@@ -48,7 +48,7 @@
 			<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
 				<values>
 					<value config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.OptionByLabelNaming$Name"
-						label="Demo A"
+						label="Demo A (Schnittstelle)"
 					/>
 				</values>
 			</value>

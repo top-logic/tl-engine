@@ -7,7 +7,6 @@ package com.top_logic.model.search.expr;
 
 import java.util.Arrays;
 
-import com.top_logic.basic.col.LazyTypedAnnotatable;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.model.search.expr.interpreter.SearchExpressionPart;
@@ -25,7 +24,7 @@ import com.top_logic.util.error.TopLogicException;
  * @see TLScriptFunctions#CALL
  * @see TLScriptFunctions#argument(int)
  */
-public final class CallReference extends LazyTypedAnnotatable implements SearchExpressionPart {
+public final class CallReference implements SearchExpressionPart {
 
 	private static final int WHOLE_CALL = -1;
 
@@ -46,7 +45,7 @@ public final class CallReference extends LazyTypedAnnotatable implements SearchE
 	}
 
 	private Object resolve(FunctionCall call) {
-		return _argument == WHOLE_CALL ? call : call.getArguments()[_argument];
+		return _argument == WHOLE_CALL ? call : call.arguments().get(_argument);
 	}
 
 	/**

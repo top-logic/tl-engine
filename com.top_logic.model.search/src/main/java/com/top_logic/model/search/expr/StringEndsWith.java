@@ -7,44 +7,43 @@ package com.top_logic.model.search.expr;
 
 import java.util.Locale;
 
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.util.TLContext;
 
 /**
- * {@link SearchExpression} representing {@link #getLeft()} "ends with" {@link #getRight()}
+ * {@link SearchExpression} representing {@link #left()} "ends with" {@link #right()}
  * operation.
  * 
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ * @param caseSensitive
+ *        Whether the comparison is case sensitive.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class StringEndsWith extends StringOperation {
-
-	/**
-	 * Creates a {@link StringEndsWith}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 * @param caseSensitive
-	 *        See {@link #isCaseSensitive()}
-	 */
-	StringEndsWith(SearchExpression left, SearchExpression right, boolean caseSensitive) {
-		super(left, right, caseSensitive);
-	}
+public record StringEndsWith(SearchExpression left, SearchExpression right, boolean caseSensitive)
+		implements StringOperation {
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitStringEndsWith(this, arg);
-	}
-
-	@Override
-	protected Boolean evalInternal(String left, String right, boolean caseSensitive) {
+	public Boolean evalInternal(String left, String right, boolean caseSensitive) {
 		if (caseSensitive) {
 			return left.endsWith(right);
 		} else {
 			Locale locale = TLContext.getLocale();
 			return left.toLowerCase(locale).endsWith(right.toLowerCase(locale));
 		}
+	}
+
+	@Override
+	public StringEndsWith withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new StringEndsWith(newLeft, newRight, caseSensitive);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

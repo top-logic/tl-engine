@@ -545,7 +545,8 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	 * A step naming something the type at hand does not hold, or holds as something other than a
 	 * reference, is reported: such a path would show empty cells and nothing would say why. The
 	 * first step is taken at the first row type holding it, see
-	 * {@link ColumnResolution#typeHolding(String)}.
+	 * {@link ColumnResolution#typeHolding(String)}, and labelled for all of them, see
+	 * {@link ColumnDeclarations#attributeLabel(Collection, String)}.
 	 * </p>
 	 */
 	private Target navigatedTarget(ColumnResolution scope) {
@@ -572,7 +573,8 @@ public class EmbeddedColumns implements ColumnDeclaration {
 				}
 				multiple |= reference.isMultiple();
 				type = referencedType;
-				stepLabel = TLModelNamingConvention.getTypePartLabelKey(reference);
+				stepLabel = prefix == null ? ColumnDeclarations.attributeLabel(scope.rowTypes(), step)
+					: TLModelNamingConvention.getTypePartLabelKey(reference);
 			}
 			prefix = prefix == null ? stepLabel
 				: I18NConstants.EMBEDDED_COLUMN_LABEL__PREFIX_COLUMN.fill(prefix, stepLabel);

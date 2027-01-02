@@ -25,7 +25,7 @@ import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.tool.export.pdf.PDFRenderer;
 
 /**
- * Base class for {@link SearchExpression}s that produce page output as side-effect to their
+ * {@link SearchExpression} that produces page output as side-effect to its
  * {@link #evalWith(EvalContext, Args) evaluation}.
  * 
  * <p>
@@ -35,10 +35,10 @@ import com.top_logic.tool.export.pdf.PDFRenderer;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public abstract class RenderExpression extends SearchExpression {
+public interface RenderExpression extends SearchExpression {
 
 	@Override
-	public Object internalEval(EvalContext definitions, Args args) {
+	default Object internalEval(EvalContext definitions, Args args) {
 		DisplayContext context = definitions.getDisplayContext();
 		TagWriter out = definitions.getOut();
 
@@ -57,7 +57,7 @@ public abstract class RenderExpression extends SearchExpression {
 		return null;
 	}
 
-	void internalWrite(DisplayContext context, TagWriter out, Args args, EvalContext definitions) {
+	private void internalWrite(DisplayContext context, TagWriter out, Args args, EvalContext definitions) {
 		int tagDepth = out.getDepth();
 		try {
 			write(context, out, args, definitions);
@@ -90,7 +90,7 @@ public abstract class RenderExpression extends SearchExpression {
 	/**
 	 * Writes the macro contents as side-effect of {@link #evalWith(EvalContext, Args)}.
 	 */
-	protected abstract void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions)
+	void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions)
 			throws IOException;
 
 	/**
@@ -102,7 +102,7 @@ public abstract class RenderExpression extends SearchExpression {
 	 * CSS class attribute, nothing is written, since a class cannot show the placeholder.
 	 * </p>
 	 */
-	protected static void writeReadDenied(TagWriter out) {
+	static void writeReadDenied(TagWriter out) {
 		State state = out.getState();
 		if (state == State.CLASS_ATTRIBUTE_START || state == State.CLASS_ATTRIBUTE) {
 			return;
@@ -124,7 +124,7 @@ public abstract class RenderExpression extends SearchExpression {
 	 * @param tagDepth
 	 *        The {@link TagWriter#getDepth() depth} of the writer before the rendering started.
 	 */
-	public static void writeReadDeniedRest(TagWriter out, int tagDepth) throws IOException {
+	static void writeReadDeniedRest(TagWriter out, int tagDepth) throws IOException {
 		writeReadDenied(out);
 		out.endAll(tagDepth);
 	}
@@ -132,7 +132,7 @@ public abstract class RenderExpression extends SearchExpression {
 	/**
 	 * Utility to write the given value to the page.
 	 */
-	protected static void writeValue(DisplayContext context, TagWriter out, Object value)
+	static void writeValue(DisplayContext context, TagWriter out, Object value)
 			throws IOException {
 		if (value == null) {
 			// Skip.

@@ -8,36 +8,25 @@ package com.top_logic.model.search.expr;
 import static com.top_logic.basic.util.NumberUtil.*;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} rounding a floating point value to a given number of digits.
  * 
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Round extends BinaryOperation {
-
-	/**
-	 * Creates a {@link Round}.
-	 * 
-	 * @param left
-	 *        The value to round, see {@link #getLeft()}.
-	 * @param right
-	 *        The number of digits to round to, see {@link #getRight()}.
-	 */
-	Round(SearchExpression left, SearchExpression right) {
-		super(left, right);
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitRound(this, arg);
-	}
+public record Round(SearchExpression left, SearchExpression right)
+		implements BinaryOperation {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		Object value = getLeft().evalWith(definitions, args);
-		Object precision = getRight().evalWith(definitions, args);
+		Object value = left().evalWith(definitions, args);
+		Object precision = right().evalWith(definitions, args);
 
 		return compute(value, precision);
 	}
@@ -45,7 +34,7 @@ public class Round extends BinaryOperation {
 	/**
 	 * Performs the actual {@link Round} computation with the given values.
 	 */
-	public final Double compute(Object value, Object precision) {
+	public Double compute(Object value, Object precision) {
 		if (value == null) {
 			return Double.valueOf(0.0);
 		}
@@ -54,6 +43,16 @@ public class Round extends BinaryOperation {
 
 		double rounded = round(((Number) value).doubleValue(), precisionValue);
 		return Double.valueOf(rounded);
+	}
+
+	@Override
+	public Round withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new Round(newLeft, newRight);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

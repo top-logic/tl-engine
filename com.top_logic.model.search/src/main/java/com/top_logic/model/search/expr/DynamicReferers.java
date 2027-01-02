@@ -57,7 +57,7 @@ public final class DynamicReferers extends ScriptFunction {
 			// Not yet set
 			return null;
 		}
-		TLReference reference = SearchExpression.asReference(call.getArguments()[1], attribute);
+		TLReference reference = SearchExpression.asReference(call.arguments().get(1), attribute);
 		return WithFlatMapSemantics.evalPotentialFlatMap(arguments[0],
 			value -> Referers.lookupReferrers(call.usesSecurity(), value, reference));
 	}

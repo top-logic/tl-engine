@@ -13,6 +13,7 @@ import static java.util.stream.Collectors.*;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -34,6 +35,7 @@ import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.export.EmptyPreloadContribution;
 import com.top_logic.model.export.PreloadContribution;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.model.util.TLTypeContext;
 import com.top_logic.model.util.TypePartContext;
@@ -47,6 +49,8 @@ import com.top_logic.util.model.CompatibilityService;
 public class TableConfigModelInfoImpl extends ColumnInfoFactory implements TableConfigModelInfo {
 
 	private final Set<TLClass> _contentTypes;
+
+	private final List<TLClass> _contentTypesOrdered;
 
 	private final Set<TLClass> _commonSuperClasses;
 
@@ -67,13 +71,30 @@ public class TableConfigModelInfoImpl extends ColumnInfoFactory implements Table
 		_contentTypes = unmodifiableSet(set(classes));
 		_commonSuperClasses = unmodifiableSet(getCommonGeneralizations(classes));
 
-		Map<TLClass, List<TLStructuredTypePart>> partsByType = partCalculator().calcLocalPartsByType(classes);
+		_contentTypesOrdered = typesOrdered(classes);
+
+		Map<TLClass, List<TLStructuredTypePart>> partsByType =
+			partCalculator().calcLocalPartsByType(_contentTypesOrdered);
 		LinkedHashMap<String, ColumnInfo> columnInfos = createColumnInfos(partsByType);
-		List<String> mainColumns = new ArrayList<>(mainColumnCalculator(classes, partsByType).calcMainColumns());
+		List<String> mainColumns =
+			new ArrayList<>(mainColumnCalculator(_contentTypesOrdered, partsByType).calcMainColumns());
 		LinkedHashMap<String, ColumnInfo> columnInfosOrdered = sortToFront(columnInfos, mainColumns);
 
 		_mainColumns = unmodifiableSet(new LinkedHashSet<>(mainColumns));
 		_columnInfos = unmodifiableMap(columnInfosOrdered);
+	}
+
+	/**
+	 * The given types in a stable order: by module and name, those without a module (e.g. a type
+	 * created for the values in a search result) last.
+	 */
+	static List<TLClass> typesOrdered(Collection<? extends TLClass> types) {
+		List<TLClass> result = new ArrayList<>(new LinkedHashSet<>(types));
+		result.sort(Comparator
+			.comparing((TLClass type) -> type.getModule() == null ? null : type.getModule().getName(),
+				Comparator.nullsLast(Comparator.naturalOrder()))
+			.thenComparing(TLClass::getName));
+		return result;
 	}
 
 	/**
@@ -262,35 +283,66 @@ public class TableConfigModelInfoImpl extends ColumnInfoFactory implements Table
 		/**
 		 * Calculate the "common main columns".
 		 * 
+		 * <p>
+		 * These are the main columns all types have in common. Types that have none in common are split into
+		 * groups of types with common main columns, and the result contains those of each group. Therefore,
+		 * an object of each of the types has at least one visible column, as long as its type has
+		 * properties.
+		 * </p>
+		 * 
 		 * @return Never null. The order is the order in which they should be displayed, initially.
 		 */
 		public LinkedHashSet<String> calcMainColumns() {
 			Map<TLClass, List<String>> mainColumnsByType = calcMainColumnsByType();
 
-			LinkedHashSet<String> result = linkedSet();
-			for (TLClass tlClass : _contentTypes) {
-				if (result.isEmpty()) {
-					result.addAll(mainColumnsByType.get(tlClass));
-				} else {
-					result.retainAll(mainColumnsByType.get(tlClass));
+			List<ColumnGroup> groups = list();
+			for (TLClass type : typesOrdered(_contentTypes)) {
+				List<String> mainColumns = mainColumnsByType.get(type);
+				if (!mainColumns.isEmpty()) {
+					addToGroup(groups, type, mainColumns);
 				}
 			}
-			checkStableMainColumnsOrder(mainColumnsByType, result);
 
+			LinkedHashSet<String> result = linkedSet();
+			for (ColumnGroup group : groups) {
+				checkStableMainColumnsOrder(mainColumnsByType, group.commonColumns(), group.types());
+				result.addAll(group.commonColumns());
+			}
 			return result;
 		}
 
+		/**
+		 * Types with common main columns.
+		 */
+		private record ColumnGroup(List<TLClass> types, LinkedHashSet<String> commonColumns) {
+			// Pure data.
+		}
+
+		/**
+		 * Adds the given type to the first group that has main columns in common with it.
+		 */
+		private static void addToGroup(List<ColumnGroup> groups, TLClass type, List<String> mainColumns) {
+			for (ColumnGroup group : groups) {
+				if (!disjoint(group.commonColumns(), mainColumns)) {
+					group.types().add(type);
+					group.commonColumns().retainAll(mainColumns);
+					return;
+				}
+			}
+			groups.add(new ColumnGroup(list(type), new LinkedHashSet<>(mainColumns)));
+		}
+
 		private void checkStableMainColumnsOrder(Map<TLClass, List<String>> mainColumnsByType,
-				LinkedHashSet<String> commonMainColumns) {
+				LinkedHashSet<String> commonMainColumns, List<TLClass> types) {
 			if (commonMainColumns.size() < 2) {
 				return;
 			}
-			if (_contentTypes.size() < 2) {
+			if (types.size() < 2) {
 				return;
 			}
-			for (TLClass tlClass : _contentTypes) {
+			for (TLClass tlClass : types) {
 				if (!CollectionUtil.haveCommonElementsSameOrder(commonMainColumns, mainColumnsByType.get(tlClass))) {
-					errorInconsistentMainColumnOrder(commonMainColumns, _contentTypes);
+					errorInconsistentMainColumnOrder(commonMainColumns, types);
 				}
 			}
 		}
@@ -299,8 +351,7 @@ public class TableConfigModelInfoImpl extends ColumnInfoFactory implements Table
 				Collection<? extends TLClass> contentTypes) {
 			String message = "The common main properties of the following types have inconsistent orders."
 				+ " Types: " + qualifiedNames(contentTypes) + ". Common main properties: " + commonMainColumns
-				+ ". Which of these orders is picked is pure luck."
-				+ " That means, each user might see another column order in those tables.";
+				+ ". The order of the first type is used.";
 			logError(message, new RuntimeException(message));
 		}
 	}
@@ -345,7 +396,7 @@ public class TableConfigModelInfoImpl extends ColumnInfoFactory implements Table
 			result.put(columnName, info);
 			if (clash != null) {
 				// Note: The order is important here. the existing column `clash` is joined with the
-				// new one keeping core attributes like the label. In case of an overridden
+				// new one keeping core attributes like the accessor. In case of an overridden
 				// attribute, the overriding part is considered first therefore is the `clash` the
 				// most specific attribute.
 				info = clash.join(info);
@@ -452,10 +503,52 @@ public class TableConfigModelInfoImpl extends ColumnInfoFactory implements Table
 	}
 
 	/**
-	 * The {@link ResKey} for the column header.
+	 * The {@link ResKey} for the header of the column displaying the given part.
+	 * 
+	 * <p>
+	 * The header describes the values of all rows. If the {@link #getContentTypes() content types}
+	 * have different parts of this name, it is their {@link TLModelI18N#getCommonI18NKey(Collection)
+	 * common label}.
+	 * </p>
 	 */
 	protected ResKey headerI18N(TLStructuredTypePart typePart) {
-		return CompatibilityService.getInstance().i18nKey(typePart);
+		Set<TLStructuredTypePart> displayedParts = displayedParts(typePart.getName());
+		if (displayedParts.size() > 1) {
+			return TLModelI18N.getCommonI18NKey(displayedParts);
+		}
+		TLStructuredTypePart displayedPart = displayedParts.isEmpty() ? typePart : displayedParts.iterator().next();
+		return CompatibilityService.getInstance().i18nKey(displayedPart);
+	}
+
+	/**
+	 * The parts of the given name that the {@link #getContentTypes() content types} have.
+	 * 
+	 * <p>
+	 * For a content type without such a part, the parts of its specializations are used.
+	 * </p>
+	 */
+	private Set<TLStructuredTypePart> displayedParts(String partName) {
+		Set<TLStructuredTypePart> result = linkedSet();
+		Set<TLClass> seen = set();
+		for (TLClass contentType : _contentTypesOrdered) {
+			addDisplayedParts(result, seen, contentType, partName);
+		}
+		return result;
+	}
+
+	private static void addDisplayedParts(Set<TLStructuredTypePart> result, Set<TLClass> seen, TLClass type,
+			String partName) {
+		if (!seen.add(type)) {
+			return;
+		}
+		TLStructuredTypePart part = type.getPart(partName);
+		if (part != null) {
+			result.add(part);
+			return;
+		}
+		for (TLClass specialization : typesOrdered(type.getSpecializations())) {
+			addDisplayedParts(result, seen, specialization, partName);
+		}
 	}
 
 	private void assignPreloadOperations(ColumnInfo info, TLStructuredTypePart typePart) {

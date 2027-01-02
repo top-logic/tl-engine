@@ -104,7 +104,7 @@ public class TestSideEffectFree extends AbstractSearchExpressionTest {
 	private void assertFolded(Object expected, String script) throws Exception {
 		SearchExpression compiled = compileExpr(search(script));
 		assertInstanceof(compiled, Literal.class);
-		assertEquals(expected, ((Literal) compiled).getValue());
+		assertEquals(expected, ((Literal) compiled).value());
 	}
 
 	private void assertNotFolded(Object expected, String script) throws Exception {

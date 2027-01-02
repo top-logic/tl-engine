@@ -5,7 +5,8 @@
  */
 package com.top_logic.model.search.readonly;
 
-import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
 
 import com.top_logic.model.search.configured.ConfiguredScript;
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
@@ -14,7 +15,6 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
-import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 
 /**
  * What a script does besides computing its value, read from its compiled expression.
@@ -67,7 +67,11 @@ public final class SideEffects {
 	 * </p>
 	 */
 	public static String firstEffect(SearchExpression expression) {
-		return expression.visit(FirstEffect.INSTANCE, null);
+		return switch (expression) {
+			case Update update -> SET;
+			case FunctionCall call when effectOf(call) != SideEffect.NONE -> call.getName();
+			default -> firstInParts(expression, SideEffects::firstEffect);
+		};
 	}
 
 	/**
@@ -89,7 +93,14 @@ public final class SideEffects {
 	 *         function, the text also names the configured function called in the expression.
 	 */
 	public static String outsideKnowledgeBase(SearchExpression expression) {
-		return expression.visit(OutsideKnowledgeBase.INSTANCE, null);
+		return switch (expression) {
+			case FunctionCall call when effectOf(call) == SideEffect.OUTSIDE -> outsideName(call);
+			default -> firstInParts(expression, SideEffects::outsideKnowledgeBase);
+		};
+	}
+
+	private static String firstInParts(SearchExpression expression, Function<SearchExpression, String> effect) {
+		return expression.parts().stream().map(effect).filter(Objects::nonNull).findFirst().orElse(null);
 	}
 
 	/**
@@ -102,7 +113,7 @@ public final class SideEffects {
 	 * </p>
 	 */
 	private static SideEffect effectOf(FunctionCall call) {
-		if (call.getFunction() instanceof ConfiguredScript) {
+		if (call.function() instanceof ConfiguredScript) {
 			ConfiguredTLScriptFunctions<?> functions = configuredFunctions();
 			return functions == null ? SideEffect.OUTSIDE : functions.getSideEffect(call.getName());
 		}
@@ -119,7 +130,7 @@ public final class SideEffects {
 	 */
 	private static String outsideName(FunctionCall call) {
 		String name = call.getName();
-		if (call.getFunction() instanceof ConfiguredScript) {
+		if (call.function() instanceof ConfiguredScript) {
 			ConfiguredTLScriptFunctions<?> functions = configuredFunctions();
 			String builtIn = functions == null ? null : functions.getOutsideFunction(name);
 			if (builtIn != null) {
@@ -129,46 +140,4 @@ public final class SideEffects {
 		return name;
 	}
 
-	/** The first function in the expression that has an effect. */
-	private static final class FirstEffect extends DefaultDescendingVisitor<String, Void> {
-
-		static final FirstEffect INSTANCE = new FirstEffect();
-
-		@Override
-		protected String composeUpdate(Update expr, Void arg, String selfResult, String valueResult) {
-			return SET;
-		}
-
-		@Override
-		protected String composeFunctionCall(FunctionCall expr, Void arg, List<String> argumentsResult) {
-			if (effectOf(expr) != SideEffect.NONE) {
-				return expr.getName();
-			}
-			return combine(argumentsResult);
-		}
-
-		@Override
-		protected String combine(String result1, String result2) {
-			return result1 != null ? result1 : result2;
-		}
-	}
-
-	/** The first function in the expression whose effect lies outside the knowledge base. */
-	private static final class OutsideKnowledgeBase extends DefaultDescendingVisitor<String, Void> {
-
-		static final OutsideKnowledgeBase INSTANCE = new OutsideKnowledgeBase();
-
-		@Override
-		protected String composeFunctionCall(FunctionCall expr, Void arg, List<String> argumentsResult) {
-			if (effectOf(expr) == SideEffect.OUTSIDE) {
-				return outsideName(expr);
-			}
-			return combine(argumentsResult);
-		}
-
-		@Override
-		protected String combine(String result1, String result2) {
-			return result1 != null ? result1 : result2;
-		}
-	}
 }

@@ -89,6 +89,27 @@ public abstract class CompiledValue extends Value {
 	public abstract Expression buildExpression(EvalContext context) throws CompiledValue.IncompatibleTypes;
 
 	/**
+	 * Creates a condition for the database that is fulfilled by each object, for which
+	 * {@link #eval(TLObject, EvalContext)} yields <code>true</code>, but possibly also by others.
+	 * 
+	 * <p>
+	 * It reduces the number of objects on which this value must be evaluated in memory, if
+	 * {@link #buildExpression(EvalContext)} fails.
+	 * </p>
+	 * 
+	 * @param context
+	 *        See {@link #buildExpression(EvalContext)}.
+	 * @return <code>null</code>, if the database cannot exclude any object.
+	 */
+	public Expression buildPreselection(EvalContext context) {
+		try {
+			return buildExpression(context);
+		} catch (CompiledValue.IncompatibleTypes ex) {
+			return null;
+		}
+	}
+
+	/**
 	 * Creates an {@link Expression} that is true exactly when {@link #eval(TLObject, EvalContext)}
 	 * yields a value that is {@link SearchExpression#isTrue(Object) true} in TL-Script, and false
 	 * otherwise.

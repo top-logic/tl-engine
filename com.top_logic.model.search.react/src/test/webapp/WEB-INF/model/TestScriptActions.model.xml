@@ -97,9 +97,75 @@
 						</property>
 					</attributes>
 				</class>
+				<class name="Letter">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="subject"
+							type="tl.core:String"
+						>
+							<annotations>
+								<i18n-key value="class.com.top_logic.layout.I18NConstants.SUBSESSION_LOAD"/>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
 				<class name="Memo">
 					<annotations>
 						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="subject"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+				<class name="Task">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="done"
+							mandatory="true"
+							type="tl.core:Boolean"
+						/>
+						<property name="approved"
+							type="tl.core:Tristate"
+						/>
+						<property name="effort"
+							type="tl.core:Integer"
+						/>
+						<property name="due"
+							type="tl.core:Date"
+						/>
+						<reference name="memo"
+							type="Memo"
+						/>
+					</attributes>
+				</class>
+				<class name="Titled">
+					<annotations>
+						<table name="GenericObject"/>
+						<id-column value="subject"/>
 					</annotations>
 					<generalizations>
 						<generalization type="tl.model:TLObject"/>

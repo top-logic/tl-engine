@@ -18,7 +18,7 @@ import java.util.Map;
  * @param expr
  *        The expression, <code>null</code> for an {@link #object() object}.
  * @param variables
- *        The values of the variables, indexed by {@link Lambda#getKey()}. The value of an unknown
+ *        The values of the variables, indexed by {@link Lambda#key()}. The value of an unknown
  *        variable is missing.
  */
 record BoundExpression(SearchExpression expr, Map<Object, BoundExpression> variables) {
@@ -45,7 +45,7 @@ record BoundExpression(SearchExpression expr, Map<Object, BoundExpression> varia
 			return null;
 		}
 		BoundExpression object = object();
-		return of(lambda.getBody()).with(lambda, object).accessTo(object);
+		return of(lambda.body()).with(lambda, object).accessTo(object);
 	}
 
 	/**
@@ -56,8 +56,8 @@ record BoundExpression(SearchExpression expr, Map<Object, BoundExpression> varia
 			return false;
 		}
 		BoundExpression object = object();
-		BoundExpression value = of(lambda.getBody()).with(lambda, object).reduce();
-		return value.expr() instanceof Size size && value.at(size.getArgument()).reduce() == object;
+		BoundExpression value = of(lambda.body()).with(lambda, object).reduce();
+		return value.expr() instanceof Size size && value.at(size.argument()).reduce() == object;
 	}
 
 	/** The given part of this expression. */
@@ -68,7 +68,7 @@ record BoundExpression(SearchExpression expr, Map<Object, BoundExpression> varia
 	/** This expression with the parameter of the given function set to the given value. */
 	BoundExpression with(Lambda function, BoundExpression value) {
 		Map<Object, BoundExpression> extended = new HashMap<>(variables);
-		extended.put(function.getKey(), value);
+		extended.put(function.key(), value);
 		return new BoundExpression(expr, extended);
 	}
 
@@ -77,13 +77,13 @@ record BoundExpression(SearchExpression expr, Map<Object, BoundExpression> varia
 	 */
 	BoundExpression reduce() {
 		if (expr instanceof Var variable) {
-			BoundExpression value = variables.get(variable.getKey());
+			BoundExpression value = variables.get(variable.key());
 			return value == null ? this : value.reduce();
 		}
 		if (expr instanceof Call call) {
-			BoundExpression function = at(call.getFunction()).reduce();
+			BoundExpression function = at(call.function()).reduce();
 			if (function.expr() instanceof Lambda lambda) {
-				return function.at(lambda.getBody()).with(lambda, at(call.getArgument())).reduce();
+				return function.at(lambda.body()).with(lambda, at(call.argument())).reduce();
 			}
 		}
 		return this;
@@ -95,7 +95,7 @@ record BoundExpression(SearchExpression expr, Map<Object, BoundExpression> varia
 	 */
 	Access accessTo(BoundExpression object) {
 		BoundExpression value = reduce();
-		return value.expr() instanceof Access access && value.at(access.getSelf()).reduce() == object ? access : null;
+		return value.expr() instanceof Access access && value.at(access.self()).reduce() == object ? access : null;
 	}
 
 	@Override

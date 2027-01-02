@@ -58,7 +58,7 @@ final class ResultCount {
 	static boolean isTrue(SearchExpression condition, EvalContext definitions, Args args) {
 		if (condition instanceof Or or) {
 			// An evaluation of the expression would deliver the value of an operand.
-			return isTrue(or.getLeft(), definitions, args) || isTrue(or.getRight(), definitions, args);
+			return isTrue(or.left(), definitions, args) || isTrue(or.right(), definitions, args);
 		}
 		OptionalLong count = of(condition, definitions);
 		if (count.isPresent()) {

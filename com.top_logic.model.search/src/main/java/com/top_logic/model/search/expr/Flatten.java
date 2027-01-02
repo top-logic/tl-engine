@@ -10,7 +10,7 @@ import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link UnaryOperation} for flattening a collection of collections.
@@ -21,37 +21,36 @@ import com.top_logic.model.search.expr.visit.Visitor;
  * </p>
  * 
  * <p>
- * The {@link #getArgument()} is expected to be a collection of collections. The result is a
+ * The {@link #argument()} is expected to be a collection of collections. The result is a
  * collection with the element type of the element collections of the argument.
  * </p>
  * 
+ * @param argument
+ *        The single operand.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class Flatten extends UnaryOperation {
-
-	/**
-	 * Creates a {@link Flatten}.
-	 * 
-	 * @param arg
-	 *        See {@link #getArgument()}.
-	 */
-	Flatten(SearchExpression arg) {
-		super(arg);
-	}
-
-	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitFlatten(this, arg);
-	}
+public record Flatten(SearchExpression argument)
+		implements UnaryOperation {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		List<Object> result = new ArrayList<>();
-		Collection<?> sets = asCollection(getArgument().evalWith(definitions, args));
+		Collection<?> sets = SearchExpression.asCollection(argument().evalWith(definitions, args));
 		for (Object element : sets) {
-			result.addAll(asCollection(element));
+			result.addAll(SearchExpression.asCollection(element));
 		}
 		return result;
+	}
+
+	@Override
+	public Flatten withArgument(SearchExpression newArgument) {
+		return new Flatten(newArgument);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

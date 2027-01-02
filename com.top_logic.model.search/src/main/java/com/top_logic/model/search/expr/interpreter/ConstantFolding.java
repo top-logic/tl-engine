@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,15 +47,12 @@ import com.top_logic.model.search.expr.Singleton;
 import com.top_logic.model.search.expr.Size;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Var;
+import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
 /**
  * Inline transformation that directly computes operations on constant values.
- * 
- * <p>
- * Prerequisite: {@link InlineLocals} to drop functions that effectively do not use their arguments.
- * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -65,15 +62,14 @@ public class ConstantFolding {
 	 * Transforms the given expression.
 	 * 
 	 * @param expr
-	 *        The expression to transform. Must no longer be used after this method returns, since
-	 *        parts may have been reused in the result.
+	 *        The expression to transform.
 	 * @return The transformed expression.
 	 */
 	public static SearchExpression transform(SearchExpression expr) {
-		return expr.visit(new Fold(), null);
+		return new Fold().fold(expr);
 	}
 
-	private static class Fold extends Rewriter<Void> {
+	private static class Fold {
 
 		private final Map<NamedConstant, Object> _bindings = new HashMap<>();
 
@@ -82,12 +78,12 @@ public class ConstantFolding {
 		 * to, the argument of the innermost {@link Call} last.
 		 *
 		 * <p>
-		 * The pending arguments are only visible in the {@link Call#getFunction() function position}
-		 * of a {@link Call} and in the {@link Lambda#getBody() body} of a {@link Lambda}, which sees
+		 * The pending arguments are only visible in the {@link Call#function() function position}
+		 * of a {@link Call} and in the {@link Lambda#body() body} of a {@link Lambda}, which sees
 		 * the arguments left after the {@link Lambda} took its own one, see
-		 * {@link #descendApplied(SearchExpression, Void, SearchExpression)}. All other parts of an
-		 * expression are visited with an empty stack, since a function found there is not the one
-		 * being called, see {@link #descendPart(SearchExpression, Void, SearchExpression)}.
+		 * {@link #fold(SearchExpression)}. All other parts of an expression are folded with an empty
+		 * stack, since a function found there is not the one being called, see
+		 * {@link #foldPart(SearchExpression)}.
 		 * </p>
 		 *
 		 * <p>
@@ -97,71 +93,154 @@ public class ConstantFolding {
 		 */
 		private List<SearchExpression> _stack = new ArrayList<>();
 
-		Fold() {
-			// Singleton constructor.
+		/**
+		 * Folds an expression whose value is applied to the pending arguments.
+		 */
+		SearchExpression fold(SearchExpression expr) {
+			return switch (expr) {
+				case Call call -> foldCall(call);
+				case Lambda lambda -> foldLambda(lambda);
+				case Var variable -> _bindings.containsKey(variable.key()) ? literal(_bindings.get(variable.key()))
+					: variable;
+				default -> foldOperation(expr.mapParts(this::foldPart));
+			};
 		}
 
-		@Override
-		protected SearchExpression composeCompareOp(CompareOp expr, Void arg, SearchExpression leftResult,
-				SearchExpression rightResult) {
+		/**
+		 * Folds a part that is not applied to the pending arguments.
+		 */
+		private SearchExpression foldPart(SearchExpression part) {
+			List<SearchExpression> pending = _stack;
+			_stack = new ArrayList<>();
+			try {
+				return fold(part);
+			} finally {
+				_stack = pending;
+			}
+		}
+
+		private SearchExpression foldCall(Call expr) {
+			SearchExpression argument = foldPart(expr.argument());
+			push(argument);
+			SearchExpression function = fold(expr.function());
+			SearchExpression top = pop();
+
+			if (top == null) {
+				return function;
+			}
+			// Keep function call.
+			return function == expr.function() && top == expr.argument() ? expr : new Call(function, top);
+		}
+
+		private SearchExpression foldLambda(Lambda expr) {
+			if (_stack.isEmpty()) {
+				// The result is a function value.
+				return expr.withBody(fold(expr.body()));
+			}
+
+			SearchExpression top = pop();
+			if (isLiteral(top)) {
+				_bindings.put(expr.key(), literalValue(top));
+				SearchExpression result = fold(expr.body());
+				_bindings.remove(expr.key());
+
+				// Remove call.
+				push(null);
+				return result;
+			} else {
+				// Keep call.
+				Lambda result = expr.withBody(fold(expr.body()));
+				push(top);
+				return result;
+			}
+		}
+
+		private SearchExpression pop() {
+			return _stack.remove(_stack.size() - 1);
+		}
+
+		private void push(SearchExpression top) {
+			_stack.add(top);
+		}
+
+		/**
+		 * Computes an operation, whose operands are already folded.
+		 */
+		private static SearchExpression foldOperation(SearchExpression expr) {
+			return switch (expr) {
+				case CompareOp node -> foldCompareOp(node);
+				case Compare node -> foldCompare(node);
+				case Round node -> foldRound(node);
+				case GetDay node -> foldGetDay(node);
+				case ArithmeticExpr node -> foldArithmeticExpr(node);
+				case And node -> foldAnd(node);
+				case Or node -> foldOr(node);
+				case Filter node -> foldFilter(node);
+				case Union node -> foldUnion(node);
+				case Length node -> foldLength(node);
+				case Size node -> foldSize(node);
+				case ListExpr node -> foldListExpr(node);
+				case IfElse node -> foldIfElse(node);
+				case IsEqual node -> foldIsEqual(node);
+				case SingleElement node -> foldSingleElement(node);
+				case Singleton node -> foldSingleton(node);
+				case IsEmpty node -> foldIsEmpty(node);
+				case FunctionCall node -> foldFunctionCall(node);
+				case Not(Literal(var value)) -> literal(Boolean.valueOf(!SearchExpression.isTrue(value)));
+				default -> expr;
+			};
+		}
+
+		private static SearchExpression foldCompareOp(CompareOp expr) {
+			SearchExpression leftResult = expr.left();
+			SearchExpression rightResult = expr.right();
 			if (isDecided(leftResult) && isDecided(rightResult)) {
 				return literal(expr.compute(literalValue(leftResult), literalValue(rightResult)));
 			}
-			return super.composeCompareOp(expr, arg, leftResult, rightResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeCompare(Compare expr, Void arg, SearchExpression leftResult,
-				SearchExpression rightResult) {
+		private static SearchExpression foldCompare(Compare expr) {
+			SearchExpression leftResult = expr.left();
+			SearchExpression rightResult = expr.right();
 			// The language of the user executing the script is not known yet.
 			if (isLiteral(leftResult) && isLiteral(rightResult)
 				&& !Compare.isLanguageDependent(literalValue(leftResult))
 				&& !Compare.isLanguageDependent(literalValue(rightResult))) {
 				return literal(expr.compute(literalValue(leftResult), literalValue(rightResult)));
 			}
-			return super.composeCompare(expr, arg, leftResult, rightResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeRound(Round expr, Void arg, SearchExpression leftResult,
-				SearchExpression rightResult) {
+		private static SearchExpression foldRound(Round expr) {
+			SearchExpression leftResult = expr.left();
+			SearchExpression rightResult = expr.right();
 			if (isLiteral(leftResult) && isLiteral(rightResult)) {
 				return literal(expr.compute(literalValue(leftResult), literalValue(rightResult)));
 			}
-			return super.composeRound(expr, arg, leftResult, rightResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeGetDay(GetDay expr, Void arg, SearchExpression argumentResult) {
+		private static SearchExpression foldGetDay(GetDay expr) {
+			SearchExpression argumentResult = expr.argument();
 			if (isLiteral(argumentResult)) {
 				return literal(expr.compute(literalValue(argumentResult)));
 			}
-			return super.composeGetDay(expr, arg, argumentResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeArithmetic(ArithmeticExpr expr, Void arg, SearchExpression leftResult,
-				SearchExpression rightResult) {
+		private static SearchExpression foldArithmeticExpr(ArithmeticExpr expr) {
+			SearchExpression leftResult = expr.left();
+			SearchExpression rightResult = expr.right();
 			if (isLiteral(leftResult) && isLiteral(rightResult)) {
 				return literal(expr.compute(literalValue(leftResult), literalValue(rightResult)));
 			}
-			return super.composeArithmetic(expr, arg, leftResult, rightResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeNot(Not expr, Void arg, SearchExpression argumentResult) {
-			if (isLiteral(argumentResult)) {
-				Literal literal = (Literal) argumentResult;
-				boolean value = SearchExpression.isTrue(literal.getValue());
-				literal.setValue(Boolean.valueOf(!value));
-				return argumentResult;
-			}
-			return super.composeNot(expr, arg, argumentResult);
-		}
-
-		@Override
-		protected SearchExpression composeAnd(And expr, Void arg, SearchExpression leftResult,
-				SearchExpression rightResult) {
+		private static SearchExpression foldAnd(And expr) {
+			SearchExpression leftResult = expr.left();
+			SearchExpression rightResult = expr.right();
 			if (isLiteral(leftResult)) {
 				boolean literalLeft = literalBoolean(leftResult);
 				if (literalLeft) {
@@ -176,34 +255,19 @@ public class ConstantFolding {
 				boolean literalRight = literalBoolean(rightResult);
 				if (literalRight) {
 					return toBoolean(leftResult);
+				} else if (HasSideEffects.test(leftResult)) {
+					return expr;
 				} else {
 					return literal(Boolean.valueOf(literalRight));
 				}
 			}
 
-			return super.composeAnd(expr, arg, leftResult, rightResult);
+			return expr;
 		}
 
-		private SearchExpression toBoolean(SearchExpression result) {
-			if (isLiteral(result)) {
-				// Make sure, no non-boolean type is ever returned from an and combinator.
-				return literal(Boolean.valueOf(literalBoolean(result)));
-			} else {
-				try {
-					ScriptFunction toBoolean = SearchBuilder.getInstance().getFunction("toBoolean");
-					if (toBoolean == null) {
-						throw new IllegalStateException("Missing built-in method 'toBoolean'.");
-					}
-					return toBoolean.build(null, new SearchExpression[] { result });
-				} catch (ConfigurationException ex) {
-					throw new ConfigurationError(ex);
-				}
-			}
-		}
-
-		@Override
-		protected SearchExpression composeOr(Or expr, Void arg, SearchExpression leftResult,
-				SearchExpression rightResult) {
+		private static SearchExpression foldOr(Or expr) {
+			SearchExpression leftResult = expr.left();
+			SearchExpression rightResult = expr.right();
 			if (isLiteral(leftResult)) {
 				boolean literalLeft = literalBoolean(leftResult);
 				if (!literalLeft) {
@@ -217,72 +281,82 @@ public class ConstantFolding {
 			// would break expressions like $x || $y || "unknown" where one expects the first
 			// non-empty value to be retrieved.
 
-			return super.composeOr(expr, arg, leftResult, rightResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeFilter(Filter expr, Void arg, SearchExpression baseResult,
-				SearchExpression functionResult) {
+		private static SearchExpression foldFilter(Filter expr) {
+			SearchExpression baseResult = expr.base();
+			SearchExpression functionResult = expr.function();
 			if (isLiteral(functionResult)) {
 				if (literalBoolean(functionResult)) {
-					// Drop filter.
-					return baseResult;
-				} else {
+					// The result is a list, also if the base is none.
+					return isLiteral(baseResult)
+						? literal(Collections.unmodifiableList(new ArrayList<>(literalCollection(baseResult))))
+						: CollectionValues.isList(baseResult) ? baseResult : expr;
+				} else if (!HasSideEffects.test(baseResult)) {
 					// Drop base.
-					return literal(Collections.emptySet());
+					return literal(Collections.emptyList());
 				}
 			} else if (isLiteral(baseResult)) {
-				if (isEmptyCollection(baseResult)) {
+				if (isEmptyCollection(baseResult) && !HasSideEffects.test(functionResult)) {
 					// Drop filter.
-					return baseResult;
+					return literal(Collections.emptyList());
+				}
+			} else if (baseResult instanceof Union(var left, var right)) {
+				// The kind of collection and its duplicates do not matter here, so that an access to the
+				// instances of a type is filtered directly.
+				if (CollectionValues.isEmptyCollection(left) && CollectionValues.isDistinct(right)) {
+					return filter(right, functionResult);
+				}
+				if (CollectionValues.isEmptyCollection(right) && CollectionValues.isDistinct(left)) {
+					return filter(left, functionResult);
 				}
 			}
 
-			return super.composeFilter(expr, arg, baseResult, functionResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeUnion(Union expr, Void arg, SearchExpression leftResult,
-				SearchExpression rightResult) {
-			if (isLiteral(leftResult)) {
-				if (isEmptyCollection(leftResult)) {
-					return rightResult;
-				} else if (isLiteral(rightResult)) {
-					Set<Object> union = new HashSet<>();
-					union.addAll(literalCollection(leftResult));
-					union.addAll(literalCollection(rightResult));
-					return literal(union);
-				}
-			} else if (isLiteral(rightResult)) {
-				if (isEmptyCollection(rightResult)) {
-					return leftResult;
-				}
+		private static SearchExpression foldUnion(Union expr) {
+			SearchExpression leftResult = expr.left();
+			SearchExpression rightResult = expr.right();
+			if (isLiteral(leftResult) && isLiteral(rightResult)) {
+				// The elements stay in the order of the operands.
+				Set<Object> union = new LinkedHashSet<>(literalCollection(leftResult));
+				union.addAll(literalCollection(rightResult));
+				return literal(union);
+			}
+			// The union is a set, also if the only operand with elements is none.
+			if (isLiteral(leftResult) && isEmptyCollection(leftResult) && CollectionValues.isSet(rightResult)) {
+				return rightResult;
+			}
+			if (isLiteral(rightResult) && isEmptyCollection(rightResult) && CollectionValues.isSet(leftResult)) {
+				return leftResult;
 			}
 
-			return super.composeUnion(expr, arg, leftResult, rightResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeLength(Length expr, Void arg, SearchExpression stringResult) {
+		private static SearchExpression foldLength(Length expr) {
+			SearchExpression stringResult = expr.argument();
 			if (isLiteral(stringResult)) {
 				return literal(expr.compute(literalValue(stringResult)));
 			}
-			return super.composeLength(expr, arg, stringResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeSize(Size expr, Void arg, SearchExpression listResult) {
+		private static SearchExpression foldSize(Size expr) {
+			SearchExpression listResult = expr.argument();
 			if (isLiteral(listResult)) {
 				return literal(expr.compute(literalValue(listResult)));
 			}
-			if (listResult instanceof ListExpr) {
-				return literal(SearchExpression.toNumber(((ListExpr) listResult).getElements().length));
+			if (listResult instanceof ListExpr && !HasSideEffects.test(listResult)) {
+				return literal(SearchExpression.toNumber(((ListExpr) listResult).elements().size()));
 			}
-			return super.composeSize(expr, arg, listResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeList(ListExpr expr, Void arg, List<SearchExpression> elementsResult) {
+		private static SearchExpression foldListExpr(ListExpr expr) {
+			List<SearchExpression> elementsResult = expr.elements();
 			if (elementsResult.isEmpty()) {
 				return literal(Collections.emptyList());
 			}
@@ -301,12 +375,13 @@ public class ConstantFolding {
 				}
 				return literal(Collections.unmodifiableList(value));
 			}
-			return super.composeList(expr, arg, elementsResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeIfElse(IfElse expr, Void arg, SearchExpression conditionResult,
-				SearchExpression ifResult, SearchExpression elseResult) {
+		private static SearchExpression foldIfElse(IfElse expr) {
+			SearchExpression conditionResult = expr.condition();
+			SearchExpression ifResult = expr.ifClause();
+			SearchExpression elseResult = expr.elseClause();
 			if (isLiteral(conditionResult)) {
 				boolean decision = literalBoolean(conditionResult);
 				if (decision) {
@@ -315,16 +390,83 @@ public class ConstantFolding {
 					return elseResult;
 				}
 			}
-			return super.composeIfElse(expr, arg, conditionResult, ifResult, elseResult);
+			return expr;
 		}
 
-		@Override
-		protected SearchExpression composeEquals(IsEqual expr, Void arg, SearchExpression leftResult,
-				SearchExpression rightResult) {
+		private static SearchExpression foldIsEqual(IsEqual expr) {
+			SearchExpression leftResult = expr.left();
+			SearchExpression rightResult = expr.right();
 			if (isDecided(leftResult) && isDecided(rightResult)) {
 				return literal(expr.compute(literalValue(leftResult), literalValue(rightResult)));
 			}
-			return super.composeEquals(expr, arg, leftResult, rightResult);
+			return expr;
+		}
+
+		private static SearchExpression foldSingleElement(SingleElement expr) {
+			SearchExpression argumentResult = expr.argument();
+			if (isLiteral(argumentResult)) {
+				return literal(expr.compute(literalValue(argumentResult)));
+			}
+			return expr;
+		}
+
+		private static SearchExpression foldSingleton(Singleton expr) {
+			SearchExpression argumentResult = expr.argument();
+			if (isLiteral(argumentResult)) {
+				return literal(Singleton.compute(literalValue(argumentResult)));
+			}
+			return expr;
+		}
+
+		private static SearchExpression foldIsEmpty(IsEmpty expr) {
+			SearchExpression argumentResult = expr.argument();
+			if (isLiteral(argumentResult)) {
+				return literal(expr.compute(literalValue(argumentResult)));
+			}
+			return expr;
+		}
+
+		private static SearchExpression foldFunctionCall(FunctionCall expr) {
+			List<SearchExpression> argumentsResult = expr.arguments();
+			if (!expr.isSideEffectFree()) {
+				return expr;
+			}
+
+			// Make model access static, if possible.
+			if (expr.function() == DynamicGet.INSTANCE) {
+				SearchExpression property = argumentsResult.get(1);
+				if (isLiteral(property)) {
+					return access(argumentsResult.get(0), (TLStructuredTypePart) literalValue(property),
+						expr.usesSecurity());
+				} else {
+					return expr;
+				}
+			} else if (expr.function() == DynamicInstanceOf.INSTANCE) {
+				SearchExpression type = argumentsResult.get(1);
+				if (isLiteral(type)) {
+					return instanceOf(argumentsResult.get(0), (TLStructuredType) literalValue(type));
+				} else {
+					return expr;
+				}
+			}
+
+			for (SearchExpression argExpr : argumentsResult) {
+				if (!isLiteral(argExpr)) {
+					return expr;
+				}
+			}
+
+			int size = argumentsResult.size();
+			Object[] arguments = new Object[size];
+			for (int n = 0; n < size; n++) {
+				arguments[n] = literalValue(argumentsResult.get(n));
+			}
+
+			if (expr.canEvaluateAtCompileTime(arguments)) {
+				return literal(expr.evalAtCompileTime(arguments));
+			} else {
+				return expr;
+			}
 		}
 
 		/**
@@ -340,161 +482,21 @@ public class ConstantFolding {
 			return isLiteral(operand) && !CompareOp.isLanguageDependent(literalValue(operand));
 		}
 
-		@Override
-		protected SearchExpression composeSingleElement(SingleElement expr, Void arg, SearchExpression argumentResult) {
-			if (isLiteral(argumentResult)) {
-				return literal(expr.compute(literalValue(argumentResult)));
-			}
-			return super.composeSingleElement(expr, arg, argumentResult);
-		}
-
-		@Override
-		protected SearchExpression composeSingleton(Singleton expr, Void arg, SearchExpression argumentResult) {
-			if (isLiteral(argumentResult)) {
-				return literal(Singleton.compute(literalValue(argumentResult)));
-			}
-			return super.composeSingleton(expr, arg, argumentResult);
-		}
-
-		@Override
-		protected SearchExpression composeIsEmpty(IsEmpty expr, Void arg, SearchExpression argumentResult) {
-			if (isLiteral(argumentResult)) {
-				return literal(expr.compute(literalValue(argumentResult)));
-			}
-			return super.composeIsEmpty(expr, arg, argumentResult);
-		}
-
-		@Override
-		protected SearchExpression composeFunctionCall(FunctionCall expr, Void arg,
-				List<SearchExpression> argumentsResult) {
-			if (!expr.isSideEffectFree()) {
-				return super.composeFunctionCall(expr, arg, argumentsResult);
-			}
-
-			// Make model access static, if possible.
-			if (expr.getFunction() == DynamicGet.INSTANCE) {
-				SearchExpression property = argumentsResult.get(1);
-				if (isLiteral(property)) {
-					return access(argumentsResult.get(0), (TLStructuredTypePart) literalValue(property),
-						expr.usesSecurity());
-				} else {
-					return super.composeFunctionCall(expr, arg, argumentsResult);
-				}
-			} else if (expr.getFunction() == DynamicInstanceOf.INSTANCE) {
-				SearchExpression type = argumentsResult.get(1);
-				if (isLiteral(type)) {
-					return instanceOf(argumentsResult.get(0), (TLStructuredType) literalValue(type));
-				} else {
-					return super.composeFunctionCall(expr, arg, argumentsResult);
+		private static SearchExpression toBoolean(SearchExpression result) {
+			if (isLiteral(result)) {
+				// Make sure, no non-boolean type is ever returned from an and combinator.
+				return literal(Boolean.valueOf(literalBoolean(result)));
+			} else {
+				try {
+					ScriptFunction toBoolean = SearchBuilder.getInstance().getFunction("toBoolean");
+					if (toBoolean == null) {
+						throw new IllegalStateException("Missing built-in method 'toBoolean'.");
+					}
+					return toBoolean.build(null, new SearchExpression[] { result });
+				} catch (ConfigurationException ex) {
+					throw new ConfigurationError(ex);
 				}
 			}
-
-			for (SearchExpression argExpr : argumentsResult) {
-				if (!isLiteral(argExpr)) {
-					return super.composeFunctionCall(expr, arg, argumentsResult);
-				}
-			}
-
-			int size = argumentsResult.size();
-			Object[] arguments = new Object[size];
-			for (int n = 0; n < size; n++) {
-				arguments[n] = literalValue(argumentsResult.get(n));
-			}
-
-			if (expr.canEvaluateAtCompileTime(arguments)) {
-				return literal(expr.evalAtCompileTime(arguments));
-			} else {
-				return super.composeFunctionCall(expr, arg, argumentsResult);
-			}
-		}
-
-		/**
-		 * Descends into a part that is not applied to the pending arguments.
-		 */
-		@Override
-		protected SearchExpression descendPart(SearchExpression expr, Void arg, SearchExpression part) {
-			List<SearchExpression> pending = _stack;
-			_stack = new ArrayList<>();
-			try {
-				return super.descendPart(expr, arg, part);
-			} finally {
-				_stack = pending;
-			}
-		}
-
-		/**
-		 * Descends into a part whose value is applied to the pending arguments.
-		 */
-		private SearchExpression descendApplied(SearchExpression expr, Void arg, SearchExpression part) {
-			return super.descendPart(expr, arg, part);
-		}
-
-		@Override
-		public SearchExpression visitCall(Call expr, Void arg) {
-			SearchExpression argument = descendPart(expr, arg, expr.getArgument());
-			push(argument);
-			SearchExpression function = descendApplied(expr, arg, expr.getFunction());
-			SearchExpression top = pop();
-
-			if (top == null) {
-				return function;
-			} else {
-				// Keep function call.
-				return composeCall(expr, arg, function, top);
-			}
-		}
-
-		private SearchExpression pop() {
-			return _stack.remove(_stack.size() - 1);
-		}
-
-		@Override
-		public SearchExpression visitLambda(Lambda expr, Void arg) {
-			if (_stack.isEmpty()) {
-				// The result is a function value.
-				return foldBody(expr, arg);
-			}
-
-			SearchExpression top = pop();
-
-			SearchExpression result;
-			if (isLiteral(top)) {
-				NamedConstant key = expr.getKey();
-
-				_bindings.put(key, literalValue(top));
-				foldBody(expr, arg);
-				_bindings.remove(key);
-
-				// Remove call.
-				result = expr.getBody();
-				push(null);
-			} else {
-				// Keep call.
-				result = foldBody(expr, arg);
-
-				push(top);
-			}
-			return result;
-		}
-
-		private SearchExpression foldBody(Lambda expr, Void arg) {
-			return composeLambda(expr, arg, descendApplied(expr, arg, expr.getBody()));
-		}
-
-		private void push(SearchExpression top) {
-			_stack.add(top);
-		}
-
-		@Override
-		protected SearchExpression composeVar(Var expr, Void arg) {
-			NamedConstant key = expr.getKey();
-
-			Object value = _bindings.get(key);
-			if (value != null || _bindings.containsKey(key)) {
-				return literal(value);
-			}
-
-			return super.composeVar(expr, arg);
 		}
 	}
 
@@ -531,6 +533,6 @@ public class ConstantFolding {
 	 * The literal value represented by the given {@link SearchExpression}.
 	 */
 	public static Object literalValue(SearchExpression leftResult) {
-		return ((Literal) leftResult).getValue();
+		return ((Literal) leftResult).value();
 	}
 }

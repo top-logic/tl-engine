@@ -7,52 +7,48 @@ package com.top_logic.model.search.expr;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 
 /**
  * {@link SearchExpression} constructing a list for a given finite number of elements.
  *
+ * @param elements
+ *        The elements to build a list from.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class ListExpr extends SearchExpression {
-
-	private SearchExpression[] _elements;
+public record ListExpr(List<SearchExpression> elements)
+		implements SearchExpression {
 
 	/**
 	 * Creates a {@link ListExpr}.
 	 */
-	public ListExpr(SearchExpression[] elements) {
-		_elements = elements;
-	}
-
-	/**
-	 * The elements to build a list from.
-	 */
-	public SearchExpression[] getElements() {
-		return _elements;
-	}
-
-	/**
-	 * @see #getElements()
-	 */
-	public void setElements(SearchExpression[] elements) {
-		_elements = elements;
+	public ListExpr {
+		elements = List.copyOf(elements);
 	}
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		List<Object> result = new ArrayList<>(_elements.length);
-		for (SearchExpression expession : _elements) {
+		List<Object> result = new ArrayList<>(elements().size());
+		for (SearchExpression expession : elements()) {
 			result.add(expession.evalWith(definitions, args));
 		}
 		return result;
 	}
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitList(this, arg);
+	public ListExpr mapParts(UnaryOperator<SearchExpression> mapping) {
+		List<SearchExpression> newElements = SearchExpression.mapAll(elements, mapping);
+		return newElements == elements ? this
+			: new ListExpr(newElements);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

@@ -7,44 +7,43 @@ package com.top_logic.model.search.expr;
 
 import java.util.Locale;
 
-import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.util.TLContext;
 
 /**
- * {@link SearchExpression} representing {@link #getLeft()} "starts with" {@link #getRight()}
+ * {@link SearchExpression} representing {@link #left()} "starts with" {@link #right()}
  * operation.
  * 
+ * @param left
+ *        The left operand.
+ * @param right
+ *        The right operand.
+ * @param caseSensitive
+ *        Whether the comparison is case sensitive.
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class StringStartsWith extends StringOperation {
-
-	/**
-	 * Creates a {@link StringStartsWith}.
-	 * 
-	 * @param left
-	 *        See {@link #getLeft()}.
-	 * @param right
-	 *        See {@link #getRight()}.
-	 * @param caseSensitive
-	 *        See {@link #isCaseSensitive()}
-	 */
-	StringStartsWith(SearchExpression left, SearchExpression right, boolean caseSensitive) {
-		super(left, right, caseSensitive);
-	}
+public record StringStartsWith(SearchExpression left, SearchExpression right, boolean caseSensitive)
+		implements StringOperation {
 
 	@Override
-	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
-		return visitor.visitStringStartsWith(this, arg);
-	}
-
-	@Override
-	protected Boolean evalInternal(String left, String right, boolean caseSensitive) {
+	public Boolean evalInternal(String left, String right, boolean caseSensitive) {
 		if (caseSensitive) {
 			return left.startsWith(right);
 		} else {
 			Locale locale = TLContext.getLocale();
 			return left.toLowerCase(locale).startsWith(right.toLowerCase(locale));
 		}
+	}
+
+	@Override
+	public StringStartsWith withOperands(SearchExpression newLeft, SearchExpression newRight) {
+		return new StringStartsWith(newLeft, newRight, caseSensitive);
+	}
+
+	@Override
+	public String toString() {
+		return ToString.toString(this);
 	}
 
 }

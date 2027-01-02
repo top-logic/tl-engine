@@ -178,7 +178,7 @@ public class CallExampleFunctions extends TLScriptFunctions {
 		if (!(condition instanceof Literal literal)) {
 			throw new ConfigurationException("No literal in: " + ((Method) source).getName());
 		}
-		return SearchExpression.isTrue(literal.getValue()) ? first : second;
+		return SearchExpression.isTrue(literal.value()) ? first : second;
 	}
 
 	/**

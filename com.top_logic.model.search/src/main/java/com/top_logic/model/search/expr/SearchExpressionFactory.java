@@ -7,7 +7,6 @@ package com.top_logic.model.search.expr;
 
 import java.util.List;
 
-import com.top_logic.basic.treexf.TreeMaterializer.NoFactory;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.TLAssociationEnd;
@@ -30,9 +29,8 @@ public class SearchExpressionFactory {
 	 * Creates an {@link All} expression.
 	 * 
 	 * @param type
-	 *        See {@link All#getInstanceType()}.
+	 *        See {@link All#instanceType()}.
 	 */
-	@NoFactory
 	public static All all(TLStructuredType type) {
 		return all(type, true);
 	}
@@ -41,7 +39,7 @@ public class SearchExpressionFactory {
 	 * Creates an {@link All} expression.
 	 * 
 	 * @param type
-	 *        See {@link All#getInstanceType()}.
+	 *        See {@link All#instanceType()}.
 	 * @param usesSecurity
 	 *        See {@link All#usesSecurity()}.
 	 */
@@ -50,45 +48,20 @@ public class SearchExpressionFactory {
 	}
 
 	/**
-	 * Sets the {@link FunctionCall#usesSecurity() security flag} of the given
-	 * call.
-	 *
-	 * <p>
-	 * A {@link FunctionCall} is re-created from its {@link FunctionCall#getFunction() function} with
-	 * security enabled.
-	 * A generic transformation tree therefore carries the flag of the original call in a wrapper
-	 * node that is materialized by this method.
-	 * </p>
-	 *
-	 * @param call
-	 *        The call to update.
-	 * @param usesSecurity
-	 *        See {@link FunctionCall#usesSecurity()}.
-	 * @return The given call.
-	 *
-	 * @see com.top_logic.model.search.expr.visit.GenericDescendingVisitor#visitFunctionCall(FunctionCall,
-	 *      Object)
-	 */
-	public static FunctionCall withSecurity(FunctionCall call, boolean usesSecurity) {
-		call.setUsesSecurity(usesSecurity);
-		return call;
-	}
-
-	/**
 	 * Creates a {@link KBQuery}.
 	 *
 	 * @param instances
-	 *        See {@link KBQuery#getInstances()}.
+	 *        See {@link KBQuery#instances()}.
 	 * @param query
 	 *        The knowledge base query to execute.
 	 * @param conditions
-	 *        See {@link KBQuery#getConditions()}.
+	 *        See {@link KBQuery#conditions()}.
 	 * @param compiled
-	 *        See {@link KBQuery#getDynamicFilters()}.
+	 *        See {@link KBQuery#dynamicFilters()}.
 	 * @param filters
-	 *        See {@link KBQuery#getFilters()}.
+	 *        See {@link KBQuery#filters()}.
 	 * @param unrestricted
-	 *        See {@link KBQuery#getUnrestricted()}.
+	 *        See {@link KBQuery#unrestricted()}.
 	 * @param usesSecurity
 	 *        See {@link KBQuery#usesSecurity()}.
 	 */
@@ -101,9 +74,9 @@ public class SearchExpressionFactory {
 	/**
 	 * Creates an {@link InstanceOf} expression.
 	 * @param value
-	 *        See {@link InstanceOf#getValue()}.
+	 *        See {@link InstanceOf#value()}.
 	 * @param type
-	 *        See {@link InstanceOf#getCheckType()}.
+	 *        See {@link InstanceOf#checkType()}.
 	 */
 	public static InstanceOf instanceOf(SearchExpression value, TLStructuredType type) {
 		return new InstanceOf(value, type);
@@ -113,9 +86,9 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Filter} expression.
 	 * 
 	 * @param base
-	 *        See {@link Filter#getBase()}.
+	 *        See {@link Filter#base()}.
 	 * @param function
-	 *        See {@link Filter#getFunction()}.
+	 *        See {@link Filter#function()}.
 	 */
 	public static Filter filter(SearchExpression base, SearchExpression function) {
 		return new Filter(base, function);
@@ -126,9 +99,9 @@ public class SearchExpressionFactory {
 	 * function.
 	 * 
 	 * @param base
-	 *        See {@link Foreach#getBase()}.
+	 *        See {@link Foreach#base()}.
 	 * @param function
-	 *        See {@link Foreach#getFunction()}.
+	 *        See {@link Foreach#function()}.
 	 * 
 	 * @see #map(SearchExpression, SearchExpression)
 	 */
@@ -141,14 +114,13 @@ public class SearchExpressionFactory {
 	 * value the user must not read ({@link ReadDenied}).
 	 * 
 	 * @param base
-	 *        See {@link Foreach#getBase()}.
+	 *        See {@link Foreach#base()}.
 	 * @param function
-	 *        See {@link Foreach#getFunction()}.
+	 *        See {@link Foreach#function()}.
 	 * 
-	 * @see Foreach#isSkipReadDenied()
+	 * @see Foreach#skipReadDenied()
 	 * @see #foreach(SearchExpression, SearchExpression)
 	 */
-	@NoFactory
 	public static Foreach map(SearchExpression base, SearchExpression function) {
 		return new Foreach(base, function, true);
 	}
@@ -157,9 +129,9 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Union} expression.
 	 * 
 	 * @param left
-	 *        See {@link Union#getLeft()}.
+	 *        See {@link Union#left()}.
 	 * @param right
-	 *        See {@link Union#getRight()}.
+	 *        See {@link Union#right()}.
 	 */
 	public static Union union(SearchExpression left, SearchExpression right) {
 		return new Union(left, right);
@@ -169,9 +141,9 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Intersection} expression.
 	 * 
 	 * @param left
-	 *        See {@link Intersection#getLeft()}.
+	 *        See {@link Intersection#left()}.
 	 * @param right
-	 *        See {@link Intersection#getRight()}.
+	 *        See {@link Intersection#right()}.
 	 */
 	public static Intersection intersection(SearchExpression left, SearchExpression right) {
 		return new Intersection(left, right);
@@ -181,7 +153,7 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Flatten} expression.
 	 * 
 	 * @param arg
-	 *        See {@link Flatten#getArgument()}.
+	 *        See {@link Flatten#argument()}.
 	 */
 	public static Flatten flatten(SearchExpression arg) {
 		return new Flatten(arg);
@@ -191,7 +163,7 @@ public class SearchExpressionFactory {
 	 * Creates a {@link Singleton} expression.
 	 * 
 	 * @param arg
-	 *        See {@link Singleton#getArgument()}.
+	 *        See {@link Singleton#argument()}.
 	 */
 	public static Singleton singleton(SearchExpression arg) {
 		return new Singleton(arg);
@@ -201,7 +173,7 @@ public class SearchExpressionFactory {
 	 * Creates a {@link SingleElement} expression.
 	 * 
 	 * @param arg
-	 *        See {@link SingleElement#getArgument()}.
+	 *        See {@link SingleElement#argument()}.
 	 */
 	public static SingleElement singleElement(SearchExpression arg) {
 		return new SingleElement(arg);
@@ -216,7 +188,6 @@ public class SearchExpressionFactory {
 	 *        The index value (index or key).
 	 * @return The value of the given collection at the given index.
 	 */
-	@NoFactory
 	public static At at(SearchExpression self, SearchExpression index) {
 		return at(self, index, true);
 	}
@@ -235,11 +206,10 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Access} expression.
 	 * 
 	 * @param self
-	 *        See {@link Access#getSelf()}.
+	 *        See {@link Access#self()}.
 	 * @param part
-	 *        See {@link Access#getPart()}.
+	 *        See {@link Access#part()}.
 	 */
-	@NoFactory
 	public static Access access(SearchExpression self, TLStructuredTypePart part) {
 		return access(self, part, true);
 	}
@@ -258,13 +228,12 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Update} expression.
 	 * 
 	 * @param self
-	 *        See {@link Update#getSelf()}.
+	 *        See {@link Update#self()}.
 	 * @param part
-	 *        See {@link Update#getPart()}.
+	 *        See {@link Update#part()}.
 	 * @param value
-	 *        See {@link Update#getValue()}.
+	 *        See {@link Update#value()}.
 	 */
-	@NoFactory
 	public static Update update(SearchExpression self, TLStructuredTypePart part, SearchExpression value) {
 		return update(self, part, value, true);
 	}
@@ -284,20 +253,19 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Block} expression.
 	 * 
 	 * @param contents
-	 *        See {@link Block#getContents()}.
+	 *        See {@link Block#contents()}.
 	 */
 	public static Block block(SearchExpression... contents) {
-		return new Block(contents);
+		return new Block(List.of(contents));
 	}
 
 	/**
 	 * Creates an {@link Referers} expression.
 	 * @param target
-	 *        See {@link Referers#getTarget()}.
+	 *        See {@link Referers#target()}.
 	 * @param reference
-	 *        See {@link Referers#getReference()}.
+	 *        See {@link Referers#reference()}.
 	 */
-	@NoFactory
 	public static Referers referers(SearchExpression target, TLReference reference) {
 		return referers(target, reference, true);
 	}
@@ -316,13 +284,12 @@ public class SearchExpressionFactory {
 	 * Creates an {@link AssociationNavigation} expression.
 	 * 
 	 * @param source
-	 *        See {@link AssociationNavigation#getSource()}.
+	 *        See {@link AssociationNavigation#source()}.
 	 * @param sourceEnd
-	 *        See {@link AssociationNavigation#getSourceEnd()}.
+	 *        See {@link AssociationNavigation#sourceEnd()}.
 	 * @param destinationEnd
-	 *        See {@link AssociationNavigation#getDestinationEnd()}.
+	 *        See {@link AssociationNavigation#destinationEnd()}.
 	 */
-	@NoFactory
 	public static AssociationNavigation associationNavigation(
 			SearchExpression source, TLAssociationEnd sourceEnd, TLAssociationEnd destinationEnd) {
 		return associationNavigation(source, sourceEnd, destinationEnd, true);
@@ -343,9 +310,9 @@ public class SearchExpressionFactory {
 	 * Creates an {@link ContainsAll} expression.
 	 * 
 	 * @param left
-	 *        See {@link ContainsAll#getLeft()}.
+	 *        See {@link ContainsAll#left()}.
 	 * @param right
-	 *        See {@link ContainsAll#getRight()}.
+	 *        See {@link ContainsAll#right()}.
 	 */
 	public static ContainsAll containsAll(SearchExpression left, SearchExpression right) {
 		return new ContainsAll(left, right);
@@ -355,9 +322,9 @@ public class SearchExpressionFactory {
 	 * Creates an {@link ContainsElement} expression.
 	 * 
 	 * @param left
-	 *        See {@link ContainsElement#getLeft()}.
+	 *        See {@link ContainsElement#left()}.
 	 * @param right
-	 *        See {@link ContainsElement#getRight()}.
+	 *        See {@link ContainsElement#right()}.
 	 */
 	public static ContainsElement containsElement(SearchExpression left, SearchExpression right) {
 		return new ContainsElement(left, right);
@@ -367,9 +334,9 @@ public class SearchExpressionFactory {
 	 * Creates an {@link ContainsSome} expression.
 	 * 
 	 * @param left
-	 *        See {@link ContainsSome#getLeft()}.
+	 *        See {@link ContainsSome#left()}.
 	 * @param right
-	 *        See {@link ContainsSome#getRight()}.
+	 *        See {@link ContainsSome#right()}.
 	 */
 	public static ContainsSome containsSome(SearchExpression left, SearchExpression right) {
 		return new ContainsSome(left, right);
@@ -379,9 +346,9 @@ public class SearchExpressionFactory {
 	 * Creates a {@link Lambda} expression.
 	 * 
 	 * @param name
-	 *        See {@link Lambda#getName()}.
+	 *        See {@link Lambda#name()}.
 	 * @param body
-	 *        See {@link Lambda#getBody()}.
+	 *        See {@link Lambda#body()}.
 	 */
 	public static Lambda lambda(Object name, SearchExpression body) {
 		return new Lambda(name, body);
@@ -391,9 +358,9 @@ public class SearchExpressionFactory {
 	 * Creates a {@link Call} expression.
 	 * 
 	 * @param function
-	 *        See {@link Call#getFunction()}.
+	 *        See {@link Call#function()}.
 	 * @param argument
-	 *        See {@link Call#getArgument()}.
+	 *        See {@link Call#argument()}.
 	 */
 	public static Call call(SearchExpression function, SearchExpression argument) {
 		return new Call(function, argument);
@@ -408,7 +375,6 @@ public class SearchExpressionFactory {
 	 *        The arguments to apply.
 	 * @return The resulting function call expression.
 	 */
-	@NoFactory
 	public static SearchExpression call(SearchExpression function, SearchExpression... arguments) {
 		SearchExpression result = function;
 		for (SearchExpression argument : arguments) {
@@ -446,7 +412,7 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Var} expression.
 	 * 
 	 * @param name
-	 *        See {@link Var#getName()}.
+	 *        See {@link Var#name()}.
 	 */
 	public static Var var(Object name) {
 		return new Var(name);
@@ -456,9 +422,9 @@ public class SearchExpressionFactory {
 	 * Creates an {@link IsEqual} expression.
 	 * 
 	 * @param left
-	 *        See {@link IsEqual#getLeft()}.
+	 *        See {@link IsEqual#left()}.
 	 * @param right
-	 *        See {@link IsEqual#getRight()}.
+	 *        See {@link IsEqual#right()}.
 	 */
 	public static IsEqual isEqual(SearchExpression left, SearchExpression right) {
 		return new IsEqual(left, right);
@@ -468,11 +434,11 @@ public class SearchExpressionFactory {
 	 * Creates a {@link CompareOp} expression.
 	 *
 	 * @param kind
-	 *        See {@link CompareOp#getKind()}.
+	 *        See {@link CompareOp#kind()}.
 	 * @param left
-	 *        See {@link CompareOp#getLeft()}.
+	 *        See {@link CompareOp#left()}.
 	 * @param right
-	 *        See {@link CompareOp#getRight()}.
+	 *        See {@link CompareOp#right()}.
 	 */
 	public static CompareOp compareOp(CompareKind kind, SearchExpression left, SearchExpression right) {
 		return new CompareOp(kind, left, right);
@@ -482,9 +448,9 @@ public class SearchExpressionFactory {
 	 * Creates a {@link Compare} expression.
 	 *
 	 * @param left
-	 *        See {@link Compare#getLeft()}.
+	 *        See {@link Compare#left()}.
 	 * @param right
-	 *        See {@link Compare#getRight()}.
+	 *        See {@link Compare#right()}.
 	 */
 	public static Compare compare(SearchExpression left, SearchExpression right) {
 		return new Compare(left, right);
@@ -494,9 +460,9 @@ public class SearchExpressionFactory {
 	 * Creates a {@link Round} expression.
 	 *
 	 * @param left
-	 *        See {@link Round#getLeft()}.
+	 *        See {@link Round#left()}.
 	 * @param right
-	 *        See {@link Round#getRight()}.
+	 *        See {@link Round#right()}.
 	 */
 	public static Round round(SearchExpression left, SearchExpression right) {
 		return new Round(left, right);
@@ -506,7 +472,7 @@ public class SearchExpressionFactory {
 	 * Creates a {@link GetDay} expression.
 	 *
 	 * @param value
-	 *        See {@link GetDay#getArgument()}.
+	 *        See {@link GetDay#argument()}.
 	 */
 	public static GetDay day(SearchExpression value) {
 		return new GetDay(value);
@@ -516,11 +482,11 @@ public class SearchExpressionFactory {
 	 * Creates an {@link IsStringEqual} expression.
 	 * 
 	 * @param left
-	 *        See {@link IsStringEqual#getLeft()}.
+	 *        See {@link IsStringEqual#left()}.
 	 * @param right
-	 *        See {@link IsStringEqual#getRight()}.
+	 *        See {@link IsStringEqual#right()}.
 	 * @param caseSensitive
-	 *        See {@link IsStringEqual#isCaseSensitive()}.
+	 *        See {@link IsStringEqual#caseSensitive()}.
 	 */
 	public static IsStringEqual isStringEqual(SearchExpression left, SearchExpression right, boolean caseSensitive) {
 		return new IsStringEqual(left, right, caseSensitive);
@@ -530,11 +496,11 @@ public class SearchExpressionFactory {
 	 * Creates an {@link IsStringGreater} expression.
 	 * 
 	 * @param left
-	 *        See {@link IsStringGreater#getLeft()}.
+	 *        See {@link IsStringGreater#left()}.
 	 * @param right
-	 *        See {@link IsStringGreater#getRight()}.
+	 *        See {@link IsStringGreater#right()}.
 	 * @param caseSensitive
-	 *        See {@link IsStringGreater#isCaseSensitive()}.
+	 *        See {@link IsStringGreater#caseSensitive()}.
 	 */
 	public static IsStringGreater isStringGreater(SearchExpression left, SearchExpression right,
 			boolean caseSensitive) {
@@ -545,11 +511,11 @@ public class SearchExpressionFactory {
 	 * Creates an {@link StringContains} expression.
 	 * 
 	 * @param left
-	 *        See {@link StringContains#getLeft()}.
+	 *        See {@link StringContains#left()}.
 	 * @param right
-	 *        See {@link StringContains#getRight()}.
+	 *        See {@link StringContains#right()}.
 	 * @param caseSensitive
-	 *        See {@link StringContains#isCaseSensitive()}.
+	 *        See {@link StringContains#caseSensitive()}.
 	 */
 	public static StringContains stringContains(SearchExpression left, SearchExpression right, boolean caseSensitive) {
 		return new StringContains(left, right, caseSensitive);
@@ -559,11 +525,11 @@ public class SearchExpressionFactory {
 	 * Creates an {@link StringStartsWith} expression.
 	 * 
 	 * @param left
-	 *        See {@link StringStartsWith#getLeft()}.
+	 *        See {@link StringStartsWith#left()}.
 	 * @param right
-	 *        See {@link StringStartsWith#getRight()}.
+	 *        See {@link StringStartsWith#right()}.
 	 * @param caseSensitive
-	 *        See {@link StringStartsWith#isCaseSensitive()}.
+	 *        See {@link StringStartsWith#caseSensitive()}.
 	 */
 	public static StringStartsWith stringStartsWith(SearchExpression left, SearchExpression right,
 			boolean caseSensitive) {
@@ -574,11 +540,11 @@ public class SearchExpressionFactory {
 	 * Creates an {@link StringEndsWith} expression.
 	 * 
 	 * @param left
-	 *        See {@link StringEndsWith#getLeft()}.
+	 *        See {@link StringEndsWith#left()}.
 	 * @param right
-	 *        See {@link StringEndsWith#getRight()}.
+	 *        See {@link StringEndsWith#right()}.
 	 * @param caseSensitive
-	 *        See {@link StringEndsWith#isCaseSensitive()}.
+	 *        See {@link StringEndsWith#caseSensitive()}.
 	 */
 	public static StringEndsWith stringEndsWith(SearchExpression left, SearchExpression right, boolean caseSensitive) {
 		return new StringEndsWith(left, right, caseSensitive);
@@ -588,7 +554,7 @@ public class SearchExpressionFactory {
 	 * Creates an {@link IsEmpty} expression.
 	 * 
 	 * @param arg
-	 *        See {@link IsEmpty#getArgument()}.
+	 *        See {@link IsEmpty#argument()}.
 	 */
 	public static IsEmpty isEmpty(SearchExpression arg) {
 		return new IsEmpty(arg);
@@ -598,7 +564,7 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Literal} expression.
 	 * 
 	 * @param value
-	 *        See {@link Literal#getValue()}.
+	 *        See {@link Literal#value()}.
 	 */
 	public static Literal literal(Object value) {
 		return new Literal(SearchExpression.internalCheckValue(value));
@@ -608,9 +574,9 @@ public class SearchExpressionFactory {
 	 * Creates an {@link And} expression.
 	 * 
 	 * @param left
-	 *        See {@link And#getLeft()}.
+	 *        See {@link And#left()}.
 	 * @param right
-	 *        See {@link And#getRight()}.
+	 *        See {@link And#right()}.
 	 */
 	public static And and(SearchExpression left, SearchExpression right) {
 		return new And(left, right);
@@ -620,9 +586,9 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Or} expression.
 	 * 
 	 * @param left
-	 *        See {@link Or#getLeft()}.
+	 *        See {@link Or#left()}.
 	 * @param right
-	 *        See {@link Or#getRight()}.
+	 *        See {@link Or#right()}.
 	 */
 	public static Or or(SearchExpression left, SearchExpression right) {
 		return new Or(left, right);
@@ -632,7 +598,7 @@ public class SearchExpressionFactory {
 	 * Creates an {@link Not} expression.
 	 * 
 	 * @param arg
-	 *        See {@link Not#getArgument()}.
+	 *        See {@link Not#argument()}.
 	 */
 	public static Not not(SearchExpression arg) {
 		return new Not(arg);
@@ -649,11 +615,11 @@ public class SearchExpressionFactory {
 	 * Creates an {@link IfElse} expression.
 	 * 
 	 * @param condition
-	 *        See {@link IfElse#getCondition()}.
+	 *        See {@link IfElse#condition()}.
 	 * @param ifClause
-	 *        See {@link IfElse#getIfClause()}.
+	 *        See {@link IfElse#ifClause()}.
 	 * @param elseClause
-	 *        See {@link IfElse#getElseClause()}.
+	 *        See {@link IfElse#elseClause()}.
 	 */
 	public static IfElse ifElse(SearchExpression condition, SearchExpression ifClause, SearchExpression elseClause) {
 		return new IfElse(condition, ifClause, elseClause);
@@ -677,7 +643,7 @@ public class SearchExpressionFactory {
 	 * Creates a {@link ListExpr} expression.
 	 */
 	public static ListExpr list(SearchExpression... expressions) {
-		return new ListExpr(expressions);
+		return new ListExpr(List.of(expressions));
 	}
 
 	/**
@@ -698,14 +664,14 @@ public class SearchExpressionFactory {
 	 * Creates a {@link HtmlMacro} expression.
 	 */
 	public static HtmlMacro html(SearchExpression... contents) {
-		return new HtmlMacro(contents);
+		return new HtmlMacro(List.of(contents));
 	}
 
 	/**
 	 * Creates a {@link TagMacro} expression.
 	 */
 	public static TagMacro tag(String tag, boolean emptyTag, SearchExpression... attributes) {
-		return new TagMacro(tag, emptyTag, attributes);
+		return new TagMacro(tag, emptyTag, List.of(attributes));
 	}
 
 	/**

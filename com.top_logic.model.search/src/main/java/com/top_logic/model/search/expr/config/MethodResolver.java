@@ -8,9 +8,6 @@ package com.top_logic.model.search.expr.config;
 import java.util.Collection;
 
 import com.top_logic.basic.module.BasicRuntimeModule;
-import com.top_logic.basic.treexf.FactoryResolver;
-import com.top_logic.basic.treexf.TreeMaterializer.Factory;
-import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
 /**
@@ -24,26 +21,13 @@ import com.top_logic.model.search.expr.config.operations.ScriptFunction;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public interface MethodResolver extends FactoryResolver {
+public interface MethodResolver {
 
 	/**
 	 * The TL-Script function with the given name, or <code>null</code>, if this resolver does not
 	 * define it.
 	 */
 	ScriptFunction getFunction(String functionName);
-
-	/**
-	 * The factory re-creating an expression of the given type, if a function of this resolver
-	 * {@link ScriptFunction#getExpressionType() builds} such an expression.
-	 *
-	 * <p>
-	 * No factory is required for a {@link FunctionCall}.
-	 * </p>
-	 */
-	@Override
-	default Factory getFactory(Object type) {
-		return null;
-	}
 
 	/**
 	 * Whether the functions of this resolver are defined.

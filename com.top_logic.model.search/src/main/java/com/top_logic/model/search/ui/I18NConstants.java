@@ -33,6 +33,16 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey SHOW_TL_SCRIPT_DOCUMENTATION;
 
+	/**
+	 * @en Result
+	 */
+	public static ResKey RESULT_COLUMN;
+
+	/**
+	 * @en Results
+	 */
+	public static ResKey RESULTS_COLUMN;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

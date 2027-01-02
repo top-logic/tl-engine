@@ -58,7 +58,6 @@ import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.parser.SearchExpressionParserConstants;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.expr.visit.Copy;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -323,15 +322,10 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 	 * Executes the given expression purely interpreted: without optimization and without
 	 * translating filters into database queries.
 	 *
-	 * <p>
-	 * The expression is evaluated on a copy, since the compilation in
-	 * {@link #execute(SearchExpression, Object...)} transforms the given expression in place.
-	 * </p>
-	 *
 	 * @see #execute(SearchExpression, Object...)
 	 */
 	protected static Object executeInterpreted(SearchExpression search, Object... args) {
-		QueryExecutor executor = interpret(kb(), model(), Copy.copy(search));
+		QueryExecutor executor = interpret(kb(), model(), search);
 		return execute(null, null, executor, args);
 	}
 
@@ -341,17 +335,17 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 	 * own.
 	 *
 	 * <p>
-	 * The condition is either part of the {@link KBQuery#getQuery() query} (the table query of
+	 * The condition is either part of the {@link KBQuery#query() query} (the table query of
 	 * {@link com.top_logic.model.search.expr.compile.transform.CreateTableAccess} is a filter on
 	 * the table, an injected condition filters this filter once more) or one of its
-	 * {@link KBQuery#getDynamicFilters() dynamic filters}.
+	 * {@link KBQuery#dynamicFilters() dynamic filters}.
 	 * </p>
 	 *
 	 * <p>
 	 * A secured filter with a database condition must evaluate its whole function on the database
 	 * hits once more, since the database does not check read rights. The check fails, if the
 	 * condition is not followed by such a filter in memory: either a {@link Filter} around the
-	 * {@link KBQuery} or one of the {@link KBQuery#getFilters() filters} of the {@link KBQuery}.
+	 * {@link KBQuery} or one of the {@link KBQuery#filters() filters} of the {@link KBQuery}.
 	 * </p>
 	 */
 	protected static boolean hasDatabaseCondition(String script) throws ParseException {
@@ -366,18 +360,18 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 	protected static boolean hasDatabaseCondition(SearchExpression compiled, String script) throws ParseException {
 		KBQuery query;
 		SearchExpression recheck;
-		if (compiled instanceof Filter filter && filter.getBase() instanceof KBQuery base) {
+		if (compiled instanceof Filter filter && filter.base() instanceof KBQuery base) {
 			query = base;
-			recheck = filter.getFunction();
+			recheck = filter.function();
 		} else if (compiled instanceof KBQuery kbQuery) {
 			query = kbQuery;
-			List<SearchExpression> filters = kbQuery.getFilters();
+			List<SearchExpression> filters = kbQuery.filters();
 			recheck = filters.isEmpty() ? null : filters.get(filters.size() - 1);
 		} else {
 			return false;
 		}
-		boolean condition = !query.getDynamicFilters().isEmpty()
-			|| (query.getQuery() instanceof com.top_logic.knowledge.search.Filter dbFilter
+		boolean condition = !query.dynamicFilters().isEmpty()
+			|| (query.query() instanceof com.top_logic.knowledge.search.Filter dbFilter
 				&& dbFilter.getSource() instanceof com.top_logic.knowledge.search.Filter);
 		if (condition) {
 			assertNotNull("A database condition of a secured filter requires a re-check in memory: " + compiled,
@@ -400,8 +394,8 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 		SearchExpression expr = QueryExecutor.compileExpr(kb(), model(), search(script));
 		for (Object arg : args) {
 			Lambda function = (Lambda) expr;
-			context.defineVar(function.getKey(), arg);
-			expr = function.getBody();
+			context.defineVar(function.key(), arg);
+			expr = function.body();
 		}
 		if (expr instanceof Filter) {
 			// Nothing of the filter is evaluated by the database.
@@ -415,8 +409,8 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 	 * (resolved and with folded constants, but not compiled into a database query).
 	 */
 	private static String filterFunction(String script) throws ParseException {
-		SearchExpression resolved = ConstantFolding.transform(resolve(model(), search(script)));
-		return ((Filter) resolved).getFunction().toString();
+		SearchExpression resolved = ConstantFolding.transform(resolve(search(script)));
+		return ((Filter) resolved).function().toString();
 	}
 
 	protected static Object execute(DisplayContext displayContext, TagWriter out, QueryExecutor executor, Object... args) {

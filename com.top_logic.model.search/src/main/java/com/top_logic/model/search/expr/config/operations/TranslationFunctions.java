@@ -217,7 +217,7 @@ public class TranslationFunctions extends TLScriptFunctions {
 	public static class InternationalizeProperties implements CallProperties {
 		@Override
 		public boolean isSideEffectFree(SearchExpression[] arguments) {
-			return arguments[2] instanceof Literal translate && !isTrue(translate.getValue());
+			return arguments[2] instanceof Literal translate && !isTrue(translate.value());
 		}
 
 		@Override

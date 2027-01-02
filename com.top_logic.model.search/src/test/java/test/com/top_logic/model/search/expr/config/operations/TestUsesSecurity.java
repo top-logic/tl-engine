@@ -22,7 +22,7 @@ import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
 import com.top_logic.model.search.expr.config.operations.UsesSecurity;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurity;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.ui.TLScriptDocumentation;
 
@@ -51,8 +51,7 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 	}
 
 	public void testSecurityDisabledInExpression() throws Exception {
-		SearchExpression expr = search(CALL);
-		UpdateSecurityVisitor.disableSecurity(expr);
+		SearchExpression expr = UpdateSecurity.disableSecurity(search(CALL));
 		assertEquals("a:false:3", execute(expr));
 	}
 
@@ -63,8 +62,7 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 	}
 
 	public void testSecurityDisabledInFunction() throws Exception {
-		SearchExpression expr = search("x -> " + FUNCTION + "($x, 3)");
-		UpdateSecurityVisitor.disableSecurity(expr);
+		SearchExpression expr = UpdateSecurity.disableSecurity(search("x -> " + FUNCTION + "($x, 3)"));
 		assertEquals("b:false:3", execute(expr, "b"));
 	}
 
@@ -106,11 +104,11 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 			SearchExpressionFactory.literal(3.0) });
 		assertTrue(call.usesSecurity());
 		assertFalse(call.canEvaluateAtCompileTime(new Object[] { "a", 3.0 }));
-		assertTrue("Copy must keep the security flag.",
-			call.copy(call.getArguments()).usesSecurity());
-		call.setUsesSecurity(false);
-		assertFalse("Copy must keep the security flag.",
-			call.copy(call.getArguments()).usesSecurity());
+		assertTrue("A call with other arguments must keep the security flag.",
+			call.mapParts(argument -> SearchExpressionFactory.literal("b")).usesSecurity());
+		assertFalse("A call with other arguments must keep the security flag.",
+			call.withSecurity(false).mapParts(argument -> SearchExpressionFactory.literal("b")).usesSecurity());
+		assertTrue("The call itself does not change.", call.usesSecurity());
 	}
 
 	public void testNonBooleanFlagRejected() throws Exception {

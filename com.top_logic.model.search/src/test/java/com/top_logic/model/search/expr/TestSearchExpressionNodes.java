@@ -21,7 +21,6 @@ import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.search.expr.interpreter.DefResolver;
 import com.top_logic.util.model.CompatibilityService;
@@ -102,7 +101,7 @@ public class TestSearchExpressionNodes extends TestCase {
 	public static Test suite() {
 		return TLTestSetup.createTLTestSetup(ServiceTestSetup.createSetup(
 			new TestSuite(TestSearchExpressionNodes.class),
-			CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE));
+			CompatibilityService.Module.INSTANCE));
 	}
 
 }

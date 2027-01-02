@@ -83,7 +83,7 @@ public class TestRandomConditions extends AbstractSearchExpressionTest {
 		int preselected = 0;
 		int deciding = 0;
 		for (int n = 0; n < SCRIPTS; n++) {
-			String script = "v -> w -> all(`" + TYPE + "`).filter(x -> " + condition(1 + _random.nextInt(DEPTH)) + ")";
+			String script = "v -> w -> all(`" + TYPE + "`).filter(x -> " + condition(_random.nextInt(DEPTH + 1)) + ")";
 			Object argument = ARGUMENTS.get(_random.nextInt(ARGUMENTS.size()));
 
 			Collection<?> expected = (Collection<?>) executeInterpretedAsSet(search(script), argument, TEXT_ARGUMENT);
@@ -109,7 +109,7 @@ public class TestRandomConditions extends AbstractSearchExpressionTest {
 		assertTrue("Neither no nor all objects found: " + deciding, deciding > SCRIPTS / 3);
 	}
 
-	/** A condition is fulfilled by the same objects after its simplification. */
+	/** A condition has the same value after its simplification, also if it is no boolean. */
 	public void testValues() throws Exception {
 		Collection<?> objects = (Collection<?>) executeAsSet(search("all(`" + TYPE + "`)"));
 		for (int n = 0; n < SCRIPTS; n++) {
@@ -119,8 +119,8 @@ public class TestRandomConditions extends AbstractSearchExpressionTest {
 			QueryExecutor compiled = QueryExecutor.compile(kb(), model(), script);
 			for (Object object : objects) {
 				assertEquals(script + " for " + argument + ", " + object,
-					SearchExpression.isTrue(interpreted.execute(argument, TEXT_ARGUMENT, object)),
-					SearchExpression.isTrue(compiled.execute(argument, TEXT_ARGUMENT, object)));
+					interpreted.execute(argument, TEXT_ARGUMENT, object),
+					compiled.execute(argument, TEXT_ARGUMENT, object));
 			}
 		}
 	}
@@ -159,7 +159,7 @@ public class TestRandomConditions extends AbstractSearchExpressionTest {
 	private String comparison() {
 		int number = _random.nextInt(5);
 		String operator = List.of(">", ">=", "<", "<=", "==", "!=").get(_random.nextInt(6));
-		return switch (_random.nextInt(13)) {
+		return switch (_random.nextInt(16)) {
 			case 0, 1, 2 -> value(INT) + " " + operator + " " + number;
 			case 3, 4 -> value(DOUBLE) + " " + operator + " " + number + ".5";
 			case 5 -> value(NAME) + " == 'n" + number + "'";
@@ -170,6 +170,11 @@ public class TestRandomConditions extends AbstractSearchExpressionTest {
 			case 9 -> "(" + value(NAME) + " + 'x') == 'n" + number + "x'";
 			case 10 -> "(" + value(INT) + " + 1) " + operator + " " + number;
 			case 11 -> value(DOUBLE) + ".isEmpty()";
+			case 12 -> "compare(" + value(INT) + ", " + number + ")";
+			case 13 -> "if(" + value(INT) + " > " + number + ", " + _random.nextBoolean() + ", "
+				+ _random.nextBoolean() + ")";
+			// No boolean:
+			case 14 -> value(List.of(NAME, INT, DOUBLE).get(number % 3));
 			default -> "(" + value(INT) + " + " + value(DOUBLE) + ") " + operator + " " + number;
 		};
 	}

@@ -80,12 +80,12 @@ c -> x -> isEmpty($x) || if($c, false, false)
 
 # Rule orTrue1
 c -> x -> ($c || true) || isEmpty($x)
-  => (c -> (x -> true))
+  => (c -> (x -> or(or($c, true), isEmpty($x))))
   secured: 0 of 0
 
 # Rule orTrue2
 x -> $x || true
-  => (x -> true)
+  => (x -> or($x, true))
   secured: 0 of 0
 
 # Negation of a condition that becomes constant by a single rule

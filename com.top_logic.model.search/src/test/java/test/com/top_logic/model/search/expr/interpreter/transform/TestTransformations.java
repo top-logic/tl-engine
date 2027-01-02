@@ -99,17 +99,21 @@ public class TestTransformations extends TestCase {
 	public void testLiteralAnd() {
 		assertSimplified(FALSE, and(FALSE, A));
 		assertSimplified(FALSE, and(A, FALSE));
-		assertSimplified(A, and(TRUE, A));
-		assertSimplified(A, and(A, TRUE));
+		assertSimplified(not(not(A)), and(TRUE, A));
+		assertSimplified(not(not(A)), and(A, TRUE));
+		assertSimplified(EQ, and(TRUE, EQ));
+		assertSimplified(EQ, and(EQ, TRUE));
 		assertUnchanged(and(literal(null), A));
 		assertUnchanged(and(A, literal(null)));
 	}
 
 	public void testLiteralOr() {
 		assertSimplified(A, or(FALSE, A));
-		assertSimplified(A, or(A, FALSE));
+		assertSimplified(EQ, or(EQ, FALSE));
 		assertSimplified(TRUE, or(TRUE, A));
-		assertSimplified(TRUE, or(A, TRUE));
+		assertSimplified(TRUE, or(EQ, TRUE));
+		assertUnchanged(or(A, FALSE));
+		assertUnchanged(or(A, TRUE));
 		assertUnchanged(or(literal(null), A));
 		assertUnchanged(or(A, literal(null)));
 	}
@@ -135,6 +139,41 @@ public class TestTransformations extends TestCase {
 		assertSimplified(and(not(A), not(B)), not(or(A, B)));
 		assertUnchanged(not(A));
 		assertUnchanged(not(ifElse(A, B, C)));
+	}
+
+	/** More rules are applied, where only the decision is used. */
+	public void testOnlyDecision() {
+		SearchExpression greater = compareOp(CompareKind.GT, A, B);
+		assertDecision(greater, and(greater, TRUE));
+		assertDecision(A, or(A, FALSE));
+		assertDecision(TRUE, or(A, TRUE));
+		assertDecision(greater, not(not(greater)));
+		assertDecision(greater, ifElse(greater, TRUE, FALSE));
+		assertDecision(or(and(A, greater), and(not(A), EQ)), ifElse(A, greater, EQ));
+		// The operands of an `or`.
+		assertDecision(or(A, greater), or(A, not(not(greater))));
+
+		// The value of an argument is used again.
+		assertUnchanged(filter(A, lambda("x", list(not(not(B))))));
+		// An operand of an `or` is used as its value.
+		assertUnchanged(or(not(not(greater)), B));
+		SearchExpression or = or(EQ, greater);
+		assertUnchanged(ifElse(C, or, EQ));
+		assertDecision(or(and(C, or), and(not(C), EQ)), ifElse(C, or, EQ));
+		// The result is a number.
+		assertUnchanged(not(not(compare(A, B))));
+	}
+
+	private static void assertDecision(SearchExpression expected, SearchExpression expr) {
+		assertSameForm(filter(C, lambda("x", expected)), filter(C, lambda("x", expr)));
+		assertSameForm(not(expected), not(expr));
+		assertSameForm(and(expected, B), and(expr, B));
+		assertSameForm(ifElse(expected, B, C), ifElse(expr, B, C));
+		assertEquals(expected.toString(), Transformations.simplifyPredicate(lambda("x", expr)).body().toString());
+	}
+
+	private static void assertSameForm(SearchExpression expected, SearchExpression expr) {
+		assertEquals(Transformations.simplify(expected).toString(), Transformations.simplify(expr).toString());
 	}
 
 	/** An <code>or</code> is not multiplied out. */

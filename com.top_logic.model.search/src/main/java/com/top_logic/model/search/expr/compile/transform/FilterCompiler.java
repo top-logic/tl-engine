@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.meta.TypeContext;
 import com.top_logic.knowledge.search.AllOf;
@@ -175,9 +176,10 @@ public class FilterCompiler {
 	 * Compiles the given filter function.
 	 *
 	 * <p>
-	 * If the filter function is not compiled completely, it is {@link Transformations#simplify simplified}
-	 * before: a part that can be compiled is not found below a negation. The simplified function has the
-	 * same result.
+	 * If the filter function is not compiled completely, it is {@link Transformations#simplifyPredicate(Lambda)
+	 * simplified}
+	 * before: a part that can be compiled is not found below a negation. The simplified function
+	 * makes the same decision.
 	 * </p>
 	 *
 	 * @param function
@@ -196,7 +198,7 @@ public class FilterCompiler {
 			return compilation;
 		}
 		// Changes nothing, if the function is part of an expression without side effects.
-		Lambda simplified = (Lambda) Transformations.simplify(function);
+		Lambda simplified = Transformations.simplifyPredicate(function);
 		return simplified == function ? compilation
 			: compileBody(simplified, tableType, concreteTypes, readChecks.get());
 	}
@@ -204,7 +206,7 @@ public class FilterCompiler {
 	private static Compilation compileBody(Lambda function, MetaObject tableType, Set<TLClass> concreteTypes,
 			ReadChecks readChecks) {
 		Value evaluator = new ExpressionCompiler(function.key(), tableType, concreteTypes, readChecks)
-			.compile(function.body());
+			.compileCondition(function.body());
 		return new Compilation(evaluator, readChecks);
 	}
 
@@ -363,12 +365,25 @@ public class FilterCompiler {
 	private record ExpressionCompiler(NamedConstant testedObject, MetaObject tableType, Set<TLClass> concreteTypes,
 			ReadChecks readChecks) {
 
-		Value compile(SearchExpression expr) {
+		/**
+		 * Compiles an expression that is used as condition. A value that is no boolean, e.g. a text, is no
+		 * condition for the database, but may be {@link SearchExpression#isTrue(Object) equivalent to
+		 * true}.
+		 */
+		Value compileCondition(SearchExpression expr) {
+			Value value = compile(expr);
+			if (value.hasCompiledPart() && !value.compiled().notifyExpectedCompiledType(MOPrimitive.BOOLEAN)) {
+				return new InterpretedExpression(expr);
+			}
+			return value;
+		}
+
+		private Value compile(SearchExpression expr) {
 			switch (expr) {
 				case And and:
-					return compile(and.left()).processAnd(and, compile(and.right()));
+					return compileCondition(and.left()).processAnd(and, compileCondition(and.right()));
 				case Or or:
-					return compile(or.left()).processOr(or, compile(or.right()));
+					return compileCondition(or.left()).processOr(or, compileCondition(or.right()));
 				case Not not:
 					return compile(not.argument()).processNot(not);
 				case IsEqual isEqual:

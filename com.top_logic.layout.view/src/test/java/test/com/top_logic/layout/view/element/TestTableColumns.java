@@ -29,7 +29,6 @@ import com.top_logic.layout.view.table.OfferColumnsConfig;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.annotate.DisplayAnnotations;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelPartRef;
@@ -191,14 +190,13 @@ public class TestTableColumns extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link TypeIndex}, the {@link AttributeSettings} the test model is
-	 * built through, and the {@link CompatibilityService} the model consults about its types.
+	 * Test suite requiring the {@link TypeIndex} and the {@link CompatibilityService} the test
+	 * model consults about its types.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestTableColumns.class,
 				TypeIndex.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE,
 				CompatibilityService.Module.INSTANCE));
 	}
 

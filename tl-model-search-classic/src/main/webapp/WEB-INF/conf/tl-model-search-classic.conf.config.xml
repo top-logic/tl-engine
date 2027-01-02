@@ -10,95 +10,6 @@
 			</instance>
 		</config>
 
-		<!-- The editors of the attribute types of tl-model-search in the classic UI. -->
-		<config service-class="com.top_logic.model.annotate.util.AttributeSettings">
-			<instance>
-				<attribute-settings>
-					<attribute-setting config-name="CODE">
-						<tag-provider>
-							<impl class="com.top_logic.element.meta.form.tag.CustomInputTagProvider"
-								controlProvider="com.top_logic.model.search.code.CodeEditorControlProvider"
-							/>
-						</tag-provider>
-
-						<column-info>
-							<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
-								<tooltipRenderer class="com.top_logic.model.search.code.CodeEditorTooltipRenderer"/>
-								<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
-							</editControlProvider>
-						</column-info>
-					</attribute-setting>
-
-					<attribute-setting config-name="JSON">
-						<tag-provider>
-							<impl class="com.top_logic.element.meta.form.tag.CustomInputTagProvider"
-								controlProvider="com.top_logic.model.search.code.CodeEditorControlProvider"
-							/>
-						</tag-provider>
-
-						<column-info>
-							<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
-								<labelProvider class="com.top_logic.layout.form.control.FirstLineLabelProvider"
-									maxChars="50"
-								>
-									<fullTextProvider class="com.top_logic.layout.provider.label.JSONLabelProvider"
-										pretty="false"
-									/>
-								</labelProvider>
-								<tooltipRenderer class="com.top_logic.layout.renderers.PreformattedContentRenderer">
-									<content-renderer class="com.top_logic.layout.renderers.ConfiguredLabelRenderer">
-										<labels class="com.top_logic.layout.provider.label.JSONLabelProvider"
-											pretty="true"
-										/>
-									</content-renderer>
-								</tooltipRenderer>
-								<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
-							</editControlProvider>
-						</column-info>
-					</attribute-setting>
-
-					<attribute-setting config-name="EXPR">
-						<tag-provider>
-							<impl class="com.top_logic.element.meta.form.tag.CustomInputTagProvider"
-								controlProvider="com.top_logic.model.search.ui.TLScriptCodeEditorControl$CP"
-							/>
-						</tag-provider>
-
-						<column-info>
-							<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
-								<tooltipRenderer class="com.top_logic.model.search.ui.TLScriptRenderer"/>
-								<editControlProvider class="com.top_logic.model.search.ui.TLScriptCodeEditorControl$CP"/>
-							</editControlProvider>
-						</column-info>
-					</attribute-setting>
-
-					<attribute-setting config-name="TEMPLATE">
-						<column-info>
-							<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
-								<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
-							</editControlProvider>
-						</column-info>
-					</attribute-setting>
-
-					<attribute-setting config-name="REPORT">
-						<column-info>
-							<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
-								<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
-							</editControlProvider>
-						</column-info>
-					</attribute-setting>
-
-					<attribute-setting config-name="MACRO">
-						<column-info>
-							<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
-								<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
-							</editControlProvider>
-						</column-info>
-					</attribute-setting>
-				</attribute-settings>
-			</instance>
-		</config>
-
 		<config service-class="com.top_logic.tool.boundsec.CommandHandlerFactory">
 			<instance>
 				<handlers>
@@ -132,6 +43,93 @@
 	</services>
 
 	<configs>
+		<!-- The editors of the attribute types of tl-model-search in the classic UI. -->
+		<config config:interface="com.top_logic.model.annotate.util.AttributeSettings$Config">
+			<attribute-settings>
+				<attribute-setting config-name="CODE">
+					<tag-provider>
+						<impl class="com.top_logic.element.meta.form.tag.CustomInputTagProvider"
+							controlProvider="com.top_logic.model.search.code.CodeEditorControlProvider"
+						/>
+					</tag-provider>
+
+					<column-info>
+						<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
+							<tooltipRenderer class="com.top_logic.model.search.code.CodeEditorTooltipRenderer"/>
+							<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
+						</editControlProvider>
+					</column-info>
+				</attribute-setting>
+
+				<attribute-setting config-name="JSON">
+					<tag-provider>
+						<impl class="com.top_logic.element.meta.form.tag.CustomInputTagProvider"
+							controlProvider="com.top_logic.model.search.code.CodeEditorControlProvider"
+						/>
+					</tag-provider>
+
+					<column-info>
+						<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
+							<labelProvider class="com.top_logic.layout.form.control.FirstLineLabelProvider"
+								maxChars="50"
+							>
+								<fullTextProvider class="com.top_logic.layout.provider.label.JSONLabelProvider"
+									pretty="false"
+								/>
+							</labelProvider>
+							<tooltipRenderer class="com.top_logic.layout.renderers.PreformattedContentRenderer">
+								<content-renderer class="com.top_logic.layout.renderers.ConfiguredLabelRenderer">
+									<labels class="com.top_logic.layout.provider.label.JSONLabelProvider"
+										pretty="true"
+									/>
+								</content-renderer>
+							</tooltipRenderer>
+							<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
+						</editControlProvider>
+					</column-info>
+				</attribute-setting>
+
+				<attribute-setting config-name="EXPR">
+					<tag-provider>
+						<impl class="com.top_logic.element.meta.form.tag.CustomInputTagProvider"
+							controlProvider="com.top_logic.model.search.ui.TLScriptCodeEditorControl$CP"
+						/>
+					</tag-provider>
+
+					<column-info>
+						<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
+							<tooltipRenderer class="com.top_logic.model.search.ui.TLScriptRenderer"/>
+							<editControlProvider class="com.top_logic.model.search.ui.TLScriptCodeEditorControl$CP"/>
+						</editControlProvider>
+					</column-info>
+				</attribute-setting>
+
+				<attribute-setting config-name="TEMPLATE">
+					<column-info>
+						<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
+							<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
+						</editControlProvider>
+					</column-info>
+				</attribute-setting>
+
+				<attribute-setting config-name="REPORT">
+					<column-info>
+						<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
+							<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
+						</editControlProvider>
+					</column-info>
+				</attribute-setting>
+
+				<attribute-setting config-name="MACRO">
+					<column-info>
+						<editControlProvider class="com.top_logic.layout.form.control.PopupEditControl$CP">
+							<editControlProvider class="com.top_logic.model.search.code.CodeEditorControlProvider"/>
+						</editControlProvider>
+					</column-info>
+				</attribute-setting>
+			</attribute-settings>
+		</config>
+
 		<config config:interface="com.top_logic.layout.form.values.edit.EditorFactory$Config">
 			<type-controls>
 				<!-- TL-Script, also the method scripts of a script implementation, is edited in the TL-Script code editor. -->

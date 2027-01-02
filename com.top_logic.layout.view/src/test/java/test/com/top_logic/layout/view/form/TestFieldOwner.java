@@ -38,7 +38,6 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.access.StorageMapping;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 
@@ -143,14 +142,13 @@ public class TestFieldOwner extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link ColumnProviderService} and the {@link AttributeSettings} the
-	 * description of a field consults, and the {@link ThemeFactory} for the icons of a cell.
+	 * Test suite requiring the {@link ColumnProviderService} and the {@link ThemeFactory} for the
+	 * icons of a cell.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestFieldOwner.class,
 				ColumnProviderService.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE,
 				ThemeFactory.Module.INSTANCE));
 	}
 

@@ -7,8 +7,8 @@ package test.com.top_logic.layout.view.element;
 
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.script.ScriptImplementations;
-import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputValues;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
@@ -44,18 +44,21 @@ import com.top_logic.basic.format.DecimalFormatDefinition;
 import com.top_logic.basic.format.PatternBasedFormatDefinition;
 import com.top_logic.basic.format.TimeFormatDefinition;
 import com.top_logic.basic.io.BinaryContent;
-import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.form.constraint.I18NConstants;
 import com.top_logic.element.meta.kbbased.storage.mappings.LongMapping;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
+import com.top_logic.layout.image.gallery.GalleryImage;
+import com.top_logic.layout.image.gallery.TransientGalleryImage;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
@@ -63,18 +66,12 @@ import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
+import com.top_logic.layout.react.control.form.ImageValues;
 import com.top_logic.layout.react.control.form.NumberDisplay;
+import com.top_logic.layout.react.control.form.ReactBinaryFieldControl;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
-import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.layout.image.gallery.GalleryImage;
-import com.top_logic.layout.image.gallery.TransientGalleryImage;
-import com.top_logic.layout.react.control.form.ImageValues;
-import com.top_logic.layout.react.control.upload.UploadSupport;
-import com.top_logic.layout.react.field.GalleryFieldControlProvider;
-import com.top_logic.layout.react.control.form.ReactBinaryFieldControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactImageFieldControl;
 import com.top_logic.layout.react.control.form.ReactSliderControl;
@@ -85,8 +82,10 @@ import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.react.field.GalleryFieldControlProvider;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.DatePickerState.Precision;
@@ -97,7 +96,6 @@ import com.top_logic.layout.react.state.TypingFieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.DefaultViewContext;
-import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
@@ -117,6 +115,7 @@ import com.top_logic.layout.view.form.NumberInputControlProvider;
 import com.top_logic.layout.view.form.SelectControlProvider;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
@@ -127,6 +126,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.annotate.AnnotationContainer;
+import com.top_logic.model.annotate.ConfigType;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.ui.BinaryDisplay;
 import com.top_logic.model.annotate.ui.BinaryDisplay.BinaryPresentation;
@@ -138,8 +138,8 @@ import com.top_logic.model.annotate.ui.FormatBase;
 import com.top_logic.model.annotate.ui.ReferenceDisplay;
 import com.top_logic.model.annotate.ui.ReferencePresentation;
 import com.top_logic.model.annotate.util.AttributeSettings;
-import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
@@ -558,7 +558,7 @@ public class TestValueInputElement extends TestCase {
 	 *
 	 * <p>
 	 * The attribute settings of the type
-	 * ({@link com.top_logic.element.meta.AttributeSettings#getConfiguredTypeAnnotation(Class, TLType)},
+	 * ({@link AttributeSettings#getConfiguredTypeAnnotation(Class, TLType)},
 	 * reached through {@link TLType#getAnnotation(Class)}) give a datatype of {@link ConfigType}
 	 * {@value #CONFIG_TYPE_TIME} the {@code short-time} format, which writes no seconds, so a value
 	 * without a {@link Format} of its own is edited in minutes.
@@ -2427,7 +2427,6 @@ public class TestValueInputElement extends TestCase {
 		return KBSetup.getSingleKBTest(TestValueInputElement.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
-				ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE));
+				CompatibilityService.Module.INSTANCE, ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE));
 	}
 }

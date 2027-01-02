@@ -36,7 +36,6 @@ import com.top_logic.layout.view.table.DynamicColumnSet;
 import com.top_logic.layout.view.table.DynamicColumns;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
@@ -468,13 +467,11 @@ public class TestDynamicColumns extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link AttributeSettings} the test model is built with, and the
-	 * {@link ColumnProviderService} the columns are built by.
+	 * Test suite requiring the {@link ColumnProviderService} the columns are built by.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestDynamicColumns.class, AttributeSettings.Module.INSTANCE,
-				ColumnProviderService.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestDynamicColumns.class, ColumnProviderService.Module.INSTANCE));
 	}
 
 }

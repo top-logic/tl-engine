@@ -6,7 +6,6 @@
 package com.top_logic.element.meta.form;
 
 import com.top_logic.basic.config.misc.TypedConfigUtil;
-import com.top_logic.element.meta.AttributeSettings;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.form.tag.DisplayProvider;
 import com.top_logic.element.meta.form.tag.TagProviderAnnotation;
@@ -15,6 +14,7 @@ import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.template.ControlProvider;
 import com.top_logic.layout.form.template.DefaultFormFieldControlProvider;
 import com.top_logic.layout.form.template.FormTemplateConstants;
+import com.top_logic.model.annotate.util.AttributeSettings;
 
 /**
  * {@link ControlProvider} based on tag configuration in {@link AttributeSettings}.

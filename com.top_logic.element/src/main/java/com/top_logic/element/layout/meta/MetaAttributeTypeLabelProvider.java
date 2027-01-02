@@ -5,10 +5,10 @@
  */
 package com.top_logic.element.layout.meta;
 
-import com.top_logic.element.meta.AttributeSettings;
-import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.element.meta.LegacyTypeCodes;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ResPrefix;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.util.Resources;
 
 /**
@@ -30,7 +30,7 @@ public class MetaAttributeTypeLabelProvider implements LabelProvider {
 		Resources theResources = Resources.getInstance();
 		if (anObject instanceof Integer) {
 			int aMetaAttributeType = ((Integer) anObject).intValue();
-			String theType = AttributeSettings.getInstance().getTypeAsString(aMetaAttributeType);
+			String theType = LegacyTypeCodes.getTypeName(aMetaAttributeType);
 			return theResources.getString(KEY_PREFIX.key(theType));
 		}
 		return anObject.toString();

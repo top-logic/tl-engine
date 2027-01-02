@@ -52,7 +52,6 @@ import com.top_logic.model.annotate.ui.TLColor;
 import com.top_logic.model.annotate.ui.TLDynamicColor;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.annotate.ui.ValueColorProvider;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientTLObjectImpl;
 import com.top_logic.model.listen.ModelChangeEvent;
@@ -571,8 +570,7 @@ public class TestTextElementObservation extends BasicTestCase {
 	 */
 	public static Test suite() {
 		Test test = new TestSuite(TestTextElementObservation.class);
-		test = ServiceTestSetup.createSetup(test, CompatibilityService.Module.INSTANCE,
-			AttributeSettings.Module.INSTANCE);
+		test = ServiceTestSetup.createSetup(test, CompatibilityService.Module.INSTANCE);
 		return TLTestSetup.createTLTestSetup(test);
 	}
 

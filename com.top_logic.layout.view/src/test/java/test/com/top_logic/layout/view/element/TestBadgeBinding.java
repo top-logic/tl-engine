@@ -36,7 +36,6 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.util.TLModelUtil;
@@ -336,8 +335,7 @@ public class TestBadgeBinding extends BasicTestCase {
 	 */
 	public static Test suite() {
 		Test test = new TestSuite(TestBadgeBinding.class);
-		test = ServiceTestSetup.createSetup(test, CompatibilityService.Module.INSTANCE,
-			AttributeSettings.Module.INSTANCE);
+		test = ServiceTestSetup.createSetup(test, CompatibilityService.Module.INSTANCE);
 		return TLTestSetup.createTLTestSetup(test);
 	}
 

@@ -38,7 +38,6 @@ import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.ModelConfigLoader;
 import com.top_logic.model.TLModel;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.element.config.ModelConfig;
 import com.top_logic.model.config.annotation.WithDBColumns;
 import com.top_logic.model.config.annotation.WithDBIndex;
@@ -74,7 +73,7 @@ public class ModelSchemaContributor implements SchemaContributor {
 	 * </p>
 	 */
 	static final BasicRuntimeModule<?>[] MODEL_SERVICES =
-		{ Settings.Module.INSTANCE, AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE };
+		{ Settings.Module.INSTANCE, CompatibilityService.Module.INSTANCE };
 
 	/** The derived definitions, <code>null</code> before they are successfully computed. */
 	private List<MetaObjectConfig> _derived;

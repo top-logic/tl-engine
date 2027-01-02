@@ -15,7 +15,6 @@ import junit.framework.Test;
 import junit.framework.TestCase;
 
 import test.com.top_logic.basic.ModuleTestSetup;
-import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.element.meta.kbbased.storage.mappings.IntMapping;
 import com.top_logic.layout.form.model.FieldModel;
@@ -27,7 +26,6 @@ import com.top_logic.layout.view.table.ValueCellEditing;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLType;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 
@@ -179,11 +177,10 @@ public class TestValueCellEditing extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link AttributeSettings} the test model is built through.
+	 * Test suite requiring the configuration of the module.
 	 */
 	public static Test suite() {
-		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestValueCellEditing.class, AttributeSettings.Module.INSTANCE));
+		return ModuleTestSetup.setupModule(TestValueCellEditing.class);
 	}
 
 }

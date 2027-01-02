@@ -168,8 +168,7 @@ public abstract class AbstractStructuredTypePart<O extends TLStructuredType> ext
 				return inherited;
 			}
 		}
-		AttributeSettings attributeSettings = AttributeSettings.getInstance();
-		T annotation = attributeSettings.getConfiguredPartAnnotation(annotationInterface, part);
+		T annotation = AttributeSettings.getConfiguredPartAnnotation(annotationInterface, part);
 		if (annotation != null) {
 			return annotation;
 		}

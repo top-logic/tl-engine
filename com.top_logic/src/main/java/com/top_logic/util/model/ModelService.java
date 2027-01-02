@@ -88,7 +88,6 @@ import com.top_logic.model.annotate.TLRange;
 import com.top_logic.model.annotate.TLSize;
 import com.top_logic.model.annotate.TLValueCount;
 import com.top_logic.model.annotate.TLUpdateMode;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.annotate.util.ConstraintCheck;
 import com.top_logic.model.annotate.util.ConstraintCheck.ConstraintType;
 import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
@@ -122,7 +121,6 @@ import com.top_logic.util.model.check.StringSizeCheck;
 	PersistencyLayer.Module.class,
 	ResourcesModule.Module.class,
 	Settings.Module.class,
-	AttributeSettings.Module.class,
 	FormatterService.Module.class,
 })
 @Label("Application model")

@@ -203,367 +203,6 @@
 			</instance>
 		</config>
 		
-		<config service-class="com.top_logic.model.annotate.util.AttributeSettings">
-			<instance class="com.top_logic.element.meta.AttributeSettings">
-				<attribute-settings>
-					<attribute-setting config-name="STRING">
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.StringValueProvider"
-							/>
-						</export-binding>
-					</attribute-setting>
-
-					<attribute-setting config-name="NAME" legacy-type-code="1">
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.StringValueProvider"
-							/>
-						</export-binding>
-					</attribute-setting>
-
-					<attribute-setting config-name="PASSWORD" legacy-type-code="1">
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.base.security.util.PasswordValueProvider"
-							/>
-						</export-binding>
-						<column-info>
-							<comparator class=""/>
-							<filterProvider class=""/>
-						</column-info>
-					</attribute-setting>
-
-					<attribute-setting config-name="SECRET" legacy-type-code="1">
-						<column-info>
-							<comparator class=""/>
-							<filterProvider class=""/>
-						</column-info>
-					</attribute-setting>
-
-					<attribute-setting config-name="DATE">
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.DateValueProvider"
-							/>
-						</export-binding>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="DATE_TIME"
-						legacy-type-code="2"
-					>
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.DateValueProvider"
-							/>
-						</export-binding>
-
-						<column-info>
-							<comparator class="com.top_logic.basic.col.NullSafeComparator">
-								<base-comparator class="com.top_logic.basic.col.ComparableComparator"/>
-							</comparator>
-							<descendingComparator class="com.top_logic.basic.col.NullSafeComparator">
-								<base-comparator class="com.top_logic.basic.col.InverseComparator">
-									<base-comparator class="com.top_logic.basic.col.ComparableComparator"/>
-								</base-comparator>
-							</descendingComparator>
-						</column-info>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="DAY"
-						legacy-type-code="2"
-					>
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.DateValueProvider"
-							/>
-						</export-binding>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="TIME"
-						legacy-type-code="2"
-					>
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.DateValueProvider"
-							/>
-						</export-binding>
-						<column-info>
-							<comparator class="com.top_logic.basic.col.TimeComparator$UserTimeComparator"/>
-							<descendingComparator class="com.top_logic.basic.col.InverseComparator">
-								<base-comparator class="com.top_logic.basic.col.TimeComparator$UserTimeComparator"/>
-							</descendingComparator>
-						</column-info>
-						<format>
-							<format-ref format-id="short-time"/>
-						</format>
-					</attribute-setting>
-
-					<attribute-setting config-name="LONG">
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.LongWrapperFormat"
-							/>
-						</export-binding>
-						<annotation config:interface="com.top_logic.model.annotate.ui.TLCssClass" value="num"/>
-					</attribute-setting>
-
-					<attribute-setting config-name="DURATION" legacy-type-code="4">
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.LongWrapperFormat"
-							/>
-						</export-binding>
-						<annotation config:interface="com.top_logic.model.annotate.ui.TLCssClass" value="num"/>
-						<format definition="com.top_logic.layout.form.format.DurationFormat$Factory"/>
-					</attribute-setting>
-
-					<attribute-setting config-name="FLOAT">
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.FloatWrapperFormat"
-							/>
-						</export-binding>
-						<annotation config:interface="com.top_logic.model.annotate.ui.TLCssClass" value="num"/>
-					</attribute-setting>
-
-					<attribute-setting config-name="BOOLEAN">
-						<fulltext-relevant value="false"/>
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.BooleanWrapperFormat"
-							/>
-						</export-binding>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="TRISTATE"
-						legacy-type-code="16"
-					>
-						<fulltext-relevant value="false"/>
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.BooleanWrapperFormat"
-							/>
-						</export-binding>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="CONFIGURATION"
-						legacy-type-code="1"
-					>
-						<export-binding impl="com.top_logic.model.io.bindings.ConfigurationAttributeValueBinding"/>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="FORM_DEFINITION"
-						legacy-type-code="1"
-					>
-						<export-binding impl="com.top_logic.model.io.bindings.ConfigurationAttributeValueBinding"/>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="ENUM"
-						legacy-type-code="1"
-					>
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.EnumFormat"
-							/>
-						</export-binding>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="COLOR"
-						legacy-type-code="17"
-					>
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.layout.form.format.ColorConfigFormat"
-							/>
-						</export-binding>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="ICON"
-						legacy-type-code="1"
-					>
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.layout.basic.ThemeImageConfigFormat"
-							/>
-						</export-binding>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="COUNTRY"
-						legacy-type-code="17"
-					/>
-
-					<attribute-setting
-						config-name="LANGUAGE"
-						legacy-type-code="17"
-					/>
-
-					<attribute-setting
-						config-name="TIMEZONE"
-						legacy-type-code="17"
-					/>
-
-					<attribute-setting config-name="WRAPPER"/>
-
-					<attribute-setting
-						config-name="REFERENCE"
-						legacy-type-code="32"
-					/>
-
-					<attribute-setting config-name="CLASSIFICATION">
-						<export-binding impl="com.top_logic.model.io.bindings.ClassifierAttributeValueBinding"/>
-					</attribute-setting>
-
-					<attribute-setting config-name="COLLECTION"/>
-
-					<attribute-setting
-						config-name="ANY"
-						legacy-type-code="17"
-					/>
-
-					<attribute-setting config-name="LIST"/>
-
-					<attribute-setting config-name="COMPOSITION"/>
-
-					<attribute-setting config-name="GALLERY">
-						<label-position value="above-value"/>
-						<search-relevant value="false"/>
-						<fulltext-relevant value="false"/>
-						<pdf-renderer impl="com.top_logic.layout.image.gallery.GalleryPdfRenderer"/>
-					</attribute-setting>
-
-					<attribute-setting config-name="TYPEDSET"/>
-
-					<attribute-setting config-name="SINGLEWRAPPER"/>
-
-					<attribute-setting config-name="SINGLE_REFERENCE"/>
-
-					<attribute-setting
-						config-name="WEBFOLDER"
-						legacy-type-code="17"
-					>
-						<label-position value="hide-label"/>
-						<search-relevant value="false"/>
-						<fulltext-relevant value="false"/>
-						<column-info>
-							<comparator class="com.top_logic.layout.table.provider.WebFolderAttributeComparator"/>
-						</column-info>
-					</attribute-setting>
-
-					<attribute-setting config-name="SINGLE_STRUCTURE"/>
-
-					<attribute-setting config-name="STRUCTURE"/>
-
-					<attribute-setting config-name="DAP">
-						<fulltext-relevant value="false"/>
-					</attribute-setting>
-
-					<attribute-setting config-name="DAP_COLLECTION">
-						<fulltext-relevant value="false"/>
-					</attribute-setting>
-
-					<attribute-setting config-name="STRING_SET"/>
-
-					<attribute-setting config-name="DAP_FALLB">
-						<fulltext-relevant value="false"/>
-					</attribute-setting>
-
-					<attribute-setting
-						config-name="DOCUMENT"
-						legacy-type-code="17"
-					/>
-
-					<attribute-setting config-name="COMPLEX"/>
-
-					<attribute-setting
-						config-name="BINARY"
-						legacy-type-code="17"
-					>
-						<fulltext-relevant value="false"/>
-					</attribute-setting>
-
-					<attribute-setting config-name="HISTORIC_WRAPPER"/>
-
-					<attribute-setting
-						config-name="URL"
-						legacy-type-code="1"
-					/>
-					<attribute-setting
-						config-name="JSON"
-						legacy-type-code="1"
-					>
-						<column-info>
-							<labelProvider class="com.top_logic.layout.provider.label.JSONLabelProvider"
-								pretty="false"
-							/>
-							<renderer class="com.top_logic.layout.form.control.ConfiguredFirstLineRenderer">
-								<labelProvider class="com.top_logic.layout.form.control.FirstLineLabelProvider"
-									maxChars="50"
-								>
-									<fullTextProvider class="com.top_logic.layout.provider.label.JSONLabelProvider"
-										pretty="false"
-									/>
-								</labelProvider>
-								<tooltipRenderer class="com.top_logic.layout.renderers.PreformattedContentRenderer">
-									<content-renderer class="com.top_logic.layout.renderers.ConfiguredLabelRenderer">
-										<labels class="com.top_logic.layout.provider.label.JSONLabelProvider"
-											pretty="true"
-										/>
-									</content-renderer>
-								</tooltipRenderer>
-							</renderer>
-							<comparator class=""/>
-						</column-info>
-
-						<export-binding>
-							<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
-								format="com.top_logic.basic.config.format.JSONValueProvider"
-							/>
-						</export-binding>
-						<pdf-renderer>
-							<impl class="com.top_logic.layout.renderers.PDFRendererAdapter">
-								<renderer class="com.top_logic.layout.renderers.ConfiguredLabelRenderer">
-									<labels class="com.top_logic.layout.provider.label.JSONLabelProvider"
-										pretty="true"
-									/>
-								</renderer>
-							</impl>
-						</pdf-renderer>
-					</attribute-setting>
-					<attribute-setting
-						config-name="RESOURCE"
-						legacy-type-code="17"
-					>
-						<column-info>
-							<comparator class="com.top_logic.basic.col.MappedComparator"
-								mapping="com.top_logic.layout.Resource$UserObject"
-							/>
-						</column-info>
-					</attribute-setting>
-					<attribute-setting
-						config-name="ICON_RESOURCE"
-						legacy-type-code="17"
-					>
-						<column-info cssClass="center">
-							<comparator class="com.top_logic.basic.col.MappedComparator"
-								mapping="com.top_logic.layout.Resource$UserObject"
-							/>
-						</column-info>
-					</attribute-setting>
-				</attribute-settings>
-			</instance>
-		</config>
-       
 		<config service-class="com.top_logic.util.model.ModelService">
 			<instance class="com.top_logic.element.model.DynamicModelService">
 				<auto-upgrade>true</auto-upgrade>
@@ -609,9 +248,367 @@
 				</model-filter>
 			</instance>
 		</config>
-
 	</services>
 	<configs>
+		<config config:interface="com.top_logic.model.annotate.util.AttributeSettings$Config">
+			<attribute-settings>
+				<attribute-setting config-name="STRING">
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.StringValueProvider"
+						/>
+					</export-binding>
+				</attribute-setting>
+
+				<attribute-setting config-name="NAME" legacy-type-code="1">
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.StringValueProvider"
+						/>
+					</export-binding>
+				</attribute-setting>
+
+				<attribute-setting config-name="PASSWORD" legacy-type-code="1">
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.base.security.util.PasswordValueProvider"
+						/>
+					</export-binding>
+					<column-info>
+						<comparator class=""/>
+						<filterProvider class=""/>
+					</column-info>
+				</attribute-setting>
+
+				<attribute-setting config-name="SECRET" legacy-type-code="1">
+					<column-info>
+						<comparator class=""/>
+						<filterProvider class=""/>
+					</column-info>
+				</attribute-setting>
+
+				<attribute-setting config-name="DATE">
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.DateValueProvider"
+						/>
+					</export-binding>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="DATE_TIME"
+					legacy-type-code="2"
+				>
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.DateValueProvider"
+						/>
+					</export-binding>
+
+					<column-info>
+						<comparator class="com.top_logic.basic.col.NullSafeComparator">
+							<base-comparator class="com.top_logic.basic.col.ComparableComparator"/>
+						</comparator>
+						<descendingComparator class="com.top_logic.basic.col.NullSafeComparator">
+							<base-comparator class="com.top_logic.basic.col.InverseComparator">
+								<base-comparator class="com.top_logic.basic.col.ComparableComparator"/>
+							</base-comparator>
+						</descendingComparator>
+					</column-info>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="DAY"
+					legacy-type-code="2"
+				>
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.DateValueProvider"
+						/>
+					</export-binding>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="TIME"
+					legacy-type-code="2"
+				>
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.DateValueProvider"
+						/>
+					</export-binding>
+					<column-info>
+						<comparator class="com.top_logic.basic.col.TimeComparator$UserTimeComparator"/>
+						<descendingComparator class="com.top_logic.basic.col.InverseComparator">
+							<base-comparator class="com.top_logic.basic.col.TimeComparator$UserTimeComparator"/>
+						</descendingComparator>
+					</column-info>
+					<format>
+						<format-ref format-id="short-time"/>
+					</format>
+				</attribute-setting>
+
+				<attribute-setting config-name="LONG">
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.LongWrapperFormat"
+						/>
+					</export-binding>
+					<annotation config:interface="com.top_logic.model.annotate.ui.TLCssClass" value="num"/>
+				</attribute-setting>
+
+				<attribute-setting config-name="DURATION" legacy-type-code="4">
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.LongWrapperFormat"
+						/>
+					</export-binding>
+					<annotation config:interface="com.top_logic.model.annotate.ui.TLCssClass" value="num"/>
+					<format definition="com.top_logic.layout.form.format.DurationFormat$Factory"/>
+				</attribute-setting>
+
+				<attribute-setting config-name="FLOAT">
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.FloatWrapperFormat"
+						/>
+					</export-binding>
+					<annotation config:interface="com.top_logic.model.annotate.ui.TLCssClass" value="num"/>
+				</attribute-setting>
+
+				<attribute-setting config-name="BOOLEAN">
+					<fulltext-relevant value="false"/>
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.BooleanWrapperFormat"
+						/>
+					</export-binding>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="TRISTATE"
+					legacy-type-code="16"
+				>
+					<fulltext-relevant value="false"/>
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.BooleanWrapperFormat"
+						/>
+					</export-binding>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="CONFIGURATION"
+					legacy-type-code="1"
+				>
+					<export-binding impl="com.top_logic.model.io.bindings.ConfigurationAttributeValueBinding"/>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="FORM_DEFINITION"
+					legacy-type-code="1"
+				>
+					<export-binding impl="com.top_logic.model.io.bindings.ConfigurationAttributeValueBinding"/>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="ENUM"
+					legacy-type-code="1"
+				>
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.EnumFormat"
+						/>
+					</export-binding>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="COLOR"
+					legacy-type-code="17"
+				>
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.layout.form.format.ColorConfigFormat"
+						/>
+					</export-binding>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="ICON"
+					legacy-type-code="1"
+				>
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.layout.basic.ThemeImageConfigFormat"
+						/>
+					</export-binding>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="COUNTRY"
+					legacy-type-code="17"
+				/>
+
+				<attribute-setting
+					config-name="LANGUAGE"
+					legacy-type-code="17"
+				/>
+
+				<attribute-setting
+					config-name="TIMEZONE"
+					legacy-type-code="17"
+				/>
+
+				<attribute-setting config-name="WRAPPER"/>
+
+				<attribute-setting
+					config-name="REFERENCE"
+					legacy-type-code="32"
+				/>
+
+				<attribute-setting config-name="CLASSIFICATION">
+					<export-binding impl="com.top_logic.model.io.bindings.ClassifierAttributeValueBinding"/>
+				</attribute-setting>
+
+				<attribute-setting config-name="COLLECTION"/>
+
+				<attribute-setting
+					config-name="ANY"
+					legacy-type-code="17"
+				/>
+
+				<attribute-setting config-name="LIST"/>
+
+				<attribute-setting config-name="COMPOSITION"/>
+
+				<attribute-setting config-name="GALLERY">
+					<label-position value="above-value"/>
+					<search-relevant value="false"/>
+					<fulltext-relevant value="false"/>
+					<pdf-renderer impl="com.top_logic.layout.image.gallery.GalleryPdfRenderer"/>
+				</attribute-setting>
+
+				<attribute-setting config-name="TYPEDSET"/>
+
+				<attribute-setting config-name="SINGLEWRAPPER"/>
+
+				<attribute-setting config-name="SINGLE_REFERENCE"/>
+
+				<attribute-setting
+					config-name="WEBFOLDER"
+					legacy-type-code="17"
+				>
+					<label-position value="hide-label"/>
+					<search-relevant value="false"/>
+					<fulltext-relevant value="false"/>
+					<column-info>
+						<comparator class="com.top_logic.layout.table.provider.WebFolderAttributeComparator"/>
+					</column-info>
+				</attribute-setting>
+
+				<attribute-setting config-name="SINGLE_STRUCTURE"/>
+
+				<attribute-setting config-name="STRUCTURE"/>
+
+				<attribute-setting config-name="DAP">
+					<fulltext-relevant value="false"/>
+				</attribute-setting>
+
+				<attribute-setting config-name="DAP_COLLECTION">
+					<fulltext-relevant value="false"/>
+				</attribute-setting>
+
+				<attribute-setting config-name="STRING_SET"/>
+
+				<attribute-setting config-name="DAP_FALLB">
+					<fulltext-relevant value="false"/>
+				</attribute-setting>
+
+				<attribute-setting
+					config-name="DOCUMENT"
+					legacy-type-code="17"
+				/>
+
+				<attribute-setting config-name="COMPLEX"/>
+
+				<attribute-setting
+					config-name="BINARY"
+					legacy-type-code="17"
+				>
+					<fulltext-relevant value="false"/>
+				</attribute-setting>
+
+				<attribute-setting config-name="HISTORIC_WRAPPER"/>
+
+				<attribute-setting
+					config-name="URL"
+					legacy-type-code="1"
+				/>
+				<attribute-setting
+					config-name="JSON"
+					legacy-type-code="1"
+				>
+					<column-info>
+						<labelProvider class="com.top_logic.layout.provider.label.JSONLabelProvider"
+							pretty="false"
+						/>
+						<renderer class="com.top_logic.layout.form.control.ConfiguredFirstLineRenderer">
+							<labelProvider class="com.top_logic.layout.form.control.FirstLineLabelProvider"
+								maxChars="50"
+							>
+								<fullTextProvider class="com.top_logic.layout.provider.label.JSONLabelProvider"
+									pretty="false"
+								/>
+							</labelProvider>
+							<tooltipRenderer class="com.top_logic.layout.renderers.PreformattedContentRenderer">
+								<content-renderer class="com.top_logic.layout.renderers.ConfiguredLabelRenderer">
+									<labels class="com.top_logic.layout.provider.label.JSONLabelProvider"
+										pretty="true"
+									/>
+								</content-renderer>
+							</tooltipRenderer>
+						</renderer>
+						<comparator class=""/>
+					</column-info>
+
+					<export-binding>
+						<impl class="com.top_logic.model.io.bindings.PrimitiveAttributeValueBinding"
+							format="com.top_logic.basic.config.format.JSONValueProvider"
+						/>
+					</export-binding>
+					<pdf-renderer>
+						<impl class="com.top_logic.layout.renderers.PDFRendererAdapter">
+							<renderer class="com.top_logic.layout.renderers.ConfiguredLabelRenderer">
+								<labels class="com.top_logic.layout.provider.label.JSONLabelProvider"
+									pretty="true"
+								/>
+							</renderer>
+						</impl>
+					</pdf-renderer>
+				</attribute-setting>
+				<attribute-setting
+					config-name="RESOURCE"
+					legacy-type-code="17"
+				>
+					<column-info>
+						<comparator class="com.top_logic.basic.col.MappedComparator"
+							mapping="com.top_logic.layout.Resource$UserObject"
+						/>
+					</column-info>
+				</attribute-setting>
+				<attribute-setting
+					config-name="ICON_RESOURCE"
+					legacy-type-code="17"
+				>
+					<column-info cssClass="center">
+						<comparator class="com.top_logic.basic.col.MappedComparator"
+							mapping="com.top_logic.layout.Resource$UserObject"
+						/>
+					</column-info>
+				</attribute-setting>
+			</attribute-settings>
+		</config>
+
 		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
 			<type-systems>
 				<type-system name="Default">
@@ -635,7 +632,6 @@
 				</type-system>
 			</type-systems>
 		</config>
-		
 	</configs>
 	
 	<defaults>

@@ -37,7 +37,6 @@ import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.annotation.UnorderedEnum;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.search.expr.config.ExprFormat;
@@ -275,8 +274,7 @@ public class TestAttributeOptionsOrder extends TestCase {
 		return KBSetup.getSingleKBTest(TestAttributeOptionsOrder.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
-				ModelService.Module.INSTANCE));
+				CompatibilityService.Module.INSTANCE, ModelService.Module.INSTANCE));
 	}
 
 }

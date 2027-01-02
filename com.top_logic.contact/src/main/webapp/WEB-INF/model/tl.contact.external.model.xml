@@ -11,7 +11,7 @@
 					/>
 					
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="SINGLE_EXTERNAL_CONTACT"/>
+						<config-type value="SINGLE_EXTERNAL_CONTACT"/>
 						<storage-algorithm>
 							<implementation
 								class="com.top_logic.contact.external.meta.ExternalContactSingletonStorage">
@@ -27,7 +27,7 @@
 					/>
 					
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="EXTERNAL_CONTACT"/>
+						<config-type value="EXTERNAL_CONTACT"/>
 						<storage-algorithm>
 							<implementation
 								class="com.top_logic.contact.external.meta.ExternalContactStorage">

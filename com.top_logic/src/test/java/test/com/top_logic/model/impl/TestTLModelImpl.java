@@ -43,7 +43,6 @@ import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.binding.xml.ModelReader;
 import com.top_logic.model.binding.xml.ModelWriter;
 import com.top_logic.model.builtin.TLCore;
@@ -356,7 +355,7 @@ public class TestTLModelImpl extends BasicTestCase {
 	 */
 	public static Test suite() {
 		Test t = new TestSuite(TestTLModelImpl.class);
-		t = ServiceTestSetup.createSetup(t, CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE);
+		t = ServiceTestSetup.createSetup(t, CompatibilityService.Module.INSTANCE);
 		return TLTestSetup.createTLTestSetup(t);
 	}
 	

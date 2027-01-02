@@ -31,7 +31,6 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.security.AccessParentFunction;
 import com.top_logic.model.security.AnyOfRelation;
@@ -488,12 +487,11 @@ public class TestRestrictedDelegationTexts extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link ResourcesModule}, which translates the texts, and the
-	 * {@link AttributeSettings}, which the labels of types need.
+	 * Test suite requiring the {@link ResourcesModule}, which translates the texts.
 	 */
 	public static Test suite() throws ModuleException {
 		return TLTestSetup.createTLTestSetup(ServiceTestSetup.createSetup(TestRestrictedDelegationTexts.class,
-			TypeIndex.Module.INSTANCE, ResourcesModule.Module.INSTANCE, AttributeSettings.Module.INSTANCE));
+			TypeIndex.Module.INSTANCE, ResourcesModule.Module.INSTANCE));
 	}
 
 }

@@ -12,12 +12,10 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.TLTestSetup;
-import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassProperty;
 import com.top_logic.model.TLModule;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelUtil;
@@ -47,9 +45,7 @@ public class TestTLModelI18N extends TestCase {
 	}
 
 	public static Test suite() {
-		Test t = new TestSuite(TestTLModelI18N.class);
-		t = ServiceTestSetup.createSetup(t, AttributeSettings.Module.INSTANCE);
-		return TLTestSetup.createTLTestSetup(t);
+		return TLTestSetup.createTLTestSetup(new TestSuite(TestTLModelI18N.class));
 	}
 
 }

@@ -5,6 +5,20 @@
  */
 package com.top_logic.element.meta;
 
+import java.lang.reflect.Field;
+import java.util.HashMap;
+import java.util.Map;
+
+import com.top_logic.basic.UnreachableAssertion;
+import com.top_logic.element.meta.form.EditContext;
+import com.top_logic.element.model.imagegallery.GalleryImage;
+import com.top_logic.model.ModelKind;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.TLType;
+import com.top_logic.model.annotate.ConfigType;
+import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.annotate.util.AttributeSettings.AttributeSetting;
+
 /**
  * Constants that formerly identified attribute implementations.
  * 
@@ -18,7 +32,7 @@ public class LegacyTypeCodes {
 	/** Classification attribute. */
 	public static final int TYPE_CLASSIFICATION = 0x0040;    // 64
 	/** The type classification in String form */
-	public static final String IMPLEMENTATION_CLASSIFICATION = "CLASSIFICATION";
+	public static final String IMPLEMENTATION_CLASSIFICATION = AttributeSettings.CLASSIFICATION;
 	/** List of arbitrary wrappers attribute. */
 	public static final int TYPE_LIST           = 0x0088;   // 136
 	/** the type list */
@@ -125,5 +139,115 @@ public class LegacyTypeCodes {
 
 	/** The type boolean in String form */
 	public static final String IMPLEMENTATION_GALLERY = "GALLERY";
+
+	private static final Map<String, Integer> CODE_BY_NAME = new HashMap<>();
+
+	private static final Map<Integer, String> NAME_BY_CODE = new HashMap<>();
+
+	private static final String TYPE_PREFIX = "TYPE_";
+
+	static {
+		for (Field field : LegacyTypeCodes.class.getFields()) {
+			if (field.getName().startsWith(TYPE_PREFIX)) {
+				String name = field.getName().substring(TYPE_PREFIX.length());
+				try {
+					Integer code = (Integer) field.get(null);
+					CODE_BY_NAME.put(name, code);
+					NAME_BY_CODE.put(code, name);
+				} catch (IllegalAccessException ex) {
+					throw new UnreachableAssertion(ex);
+				}
+			}
+		}
+	}
+
+	/**
+	 * The {@link ConfigType} name of the given type code.
+	 * 
+	 * @throws IllegalArgumentException
+	 *         If there is no such type code.
+	 */
+	public static String getTypeName(int typeCode) {
+		String result = NAME_BY_CODE.get(typeCode);
+		if (result == null) {
+			throw new IllegalArgumentException("No such legacy type code: " + typeCode);
+		}
+		return result;
+	}
+
+	/**
+	 * The type code of the given attribute.
+	 */
+	static int getTypeCode(TLStructuredTypePart attribute) {
+		ConfigType annotation = attribute.getAnnotation(ConfigType.class);
+		if (annotation != null) {
+			return getTypeCode(annotation.getValue());
+		}
+		return getTypeCode(getConfigType(attribute.getType(), AttributeOperations.isComposition(attribute),
+			attribute.isMultiple(), attribute.isOrdered(), attribute.isBag()));
+	}
+
+	/**
+	 * The type code of the given edited attribute.
+	 */
+	static int getTypeCode(EditContext editContext) {
+		ConfigType annotation = editContext.getAnnotation(ConfigType.class);
+		if (annotation != null) {
+			return getTypeCode(annotation.getValue());
+		}
+		return getTypeCode(getConfigType(editContext.getType(), editContext.isComposition(), editContext.isMultiple(),
+			editContext.isOrdered(), editContext.isBag()));
+	}
+
+	/**
+	 * The type code of the given {@link ConfigType} name: the configured
+	 * {@link AttributeSetting#getLegacyTypeCode()}, or the constant of this class with that name.
+	 */
+	private static int getTypeCode(String configType) {
+		AttributeSetting setting = AttributeSettings.getSetting(configType);
+		if (setting != null && setting.getLegacyTypeCode() != null) {
+			return setting.getLegacyTypeCode();
+		}
+
+		Integer code = CODE_BY_NAME.get(configType);
+		if (code != null) {
+			return code;
+		}
+
+		// The type code itself may be used as name.
+		int typeCode;
+		try {
+			typeCode = configType.startsWith("0x") ? Integer.parseInt(configType.substring(2), 16)
+				: Integer.parseInt(configType);
+		} catch (NumberFormatException ex) {
+			throw new IllegalArgumentException("No legacy type code for config type '" + configType + "'.", ex);
+		}
+
+		// Make sure that the code is a valid one.
+		getTypeName(typeCode);
+		return typeCode;
+	}
+
+	private static String getConfigType(TLType type, boolean composite, boolean multiple, boolean ordered,
+			boolean bag) {
+		String typeConfigType = AttributeSettings.getConfigType(type);
+		if (typeConfigType != null) {
+			return typeConfigType;
+		}
+		if (type.getModelKind() != ModelKind.CLASS) {
+			return IMPLEMENTATION_COMPLEX;
+		}
+		if (composite) {
+			return IMPLEMENTATION_COMPOSITION;
+		}
+		if (type.getName().equals(GalleryImage.GALLERY_IMAGE_TYPE)
+			&& com.top_logic.layout.image.gallery.GalleryImage.isGallery(multiple, ordered)) {
+			return IMPLEMENTATION_GALLERY;
+		}
+		if (!multiple) {
+			return IMPLEMENTATION_WRAPPER;
+		}
+		return ordered && bag ? IMPLEMENTATION_LIST : IMPLEMENTATION_TYPEDSET;
+	}
 
 }

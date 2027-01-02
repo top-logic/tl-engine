@@ -57,7 +57,6 @@ import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.annotate.ui.MultiLine;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelUtil;
@@ -391,8 +390,7 @@ public class TestCompactCells extends TestCase {
 
 	/**
 	 * Test suite requiring the {@link ColumnProviderService} building the columns under test, the
-	 * {@link FieldControlService} building the cells being edited, the
-	 * {@link AttributeSettings} the test model is built with, the {@link CompatibilityService} the
+	 * {@link FieldControlService} building the cells being edited, the {@link CompatibilityService} the
 	 * transient parts hold their values through, the {@link ThemeFactory} providing the icon of the
 	 * button opening a compact field, the resources and label providers the displays use, and the
 	 * {@link ThreadContextManager} each test runs its interaction in, started on a knowledge base
@@ -404,7 +402,6 @@ public class TestCompactCells extends TestCase {
 				ThreadContextManager.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE,
 				CompatibilityService.Module.INSTANCE,
 				ThemeFactory.Module.INSTANCE,
 				ResourcesModule.Module.INSTANCE,

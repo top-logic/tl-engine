@@ -37,7 +37,6 @@ import com.top_logic.layout.view.list.ObjectListScope;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelUtil;
@@ -302,8 +301,7 @@ public class TestObjectListVeto extends BasicTestCase {
 	 */
 	public static Test suite() {
 		Test test = new TestSuite(TestObjectListVeto.class);
-		test = ServiceTestSetup.createSetup(test, CompatibilityService.Module.INSTANCE,
-			AttributeSettings.Module.INSTANCE);
+		test = ServiceTestSetup.createSetup(test, CompatibilityService.Module.INSTANCE);
 		return TLTestSetup.createTLTestSetup(test);
 	}
 

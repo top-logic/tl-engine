@@ -17,7 +17,6 @@ import junit.framework.Test;
 import junit.framework.TestCase;
 
 import test.com.top_logic.basic.ModuleTestSetup;
-import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -27,7 +26,6 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.listen.ModelChangeEvent;
@@ -517,12 +515,10 @@ public class TestRowSourceObserver extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link AttributeSettings} the creation of a transient object
-	 * consults for the annotations of its type.
+	 * Test suite requiring the configuration of the module.
 	 */
 	public static Test suite() {
-		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestRowSourceObserver.class, AttributeSettings.Module.INSTANCE));
+		return ModuleTestSetup.setupModule(TestRowSourceObserver.class);
 	}
 
 }

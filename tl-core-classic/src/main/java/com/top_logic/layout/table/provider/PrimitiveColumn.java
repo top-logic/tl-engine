@@ -199,8 +199,8 @@ public class PrimitiveColumn extends ColumnInfo {
 				{
 					BooleanPresentation booleanDisplay = DisplayAnnotations.getBooleanDisplay(typeContext);
 
-					// TODO: This should be routed through the AttributeSettings service after
-					// consolidating it in a common module. See BooleanTagProvider in tl-element.
+					// TODO: This should be routed through the AttributeSettings, see
+					// BooleanTagProvider in tl-element-classic.
 					CheckboxInputTag result = new CheckboxInputTag();
 					result.setDisplay(booleanDisplay);
 					result.setResetable(!isMandatory() && _tristate);

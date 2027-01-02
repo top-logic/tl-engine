@@ -13,7 +13,6 @@ import junit.framework.Test;
 import junit.framework.TestCase;
 
 import test.com.top_logic.ModuleLicenceTestSetup;
-import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.Logger;
@@ -23,7 +22,6 @@ import com.top_logic.element.config.DefinitionReader;
 import com.top_logic.element.config.ElementConfigUtil;
 import com.top_logic.element.config.ModelConfig;
 import com.top_logic.element.config.ModuleConfig;
-import com.top_logic.element.meta.AttributeSettings;
 import com.top_logic.model.config.ScopeConfig;
 
 /**
@@ -232,8 +230,7 @@ public class TestStructuredElementFactoryConfiguration extends TestCase {
      * Return the suite of tests to perform. 
      */
     public static Test suite () {
-		return ModuleLicenceTestSetup.setupModule(ServiceTestSetup.createSetup(
-			TestStructuredElementFactoryConfiguration.class, AttributeSettings.Module.INSTANCE));
+		return ModuleLicenceTestSetup.setupModule(TestStructuredElementFactoryConfiguration.class);
     }
 
 }

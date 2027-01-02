@@ -62,7 +62,6 @@ import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.migration.ContributedAttributes;
 import com.top_logic.knowledge.service.xml.annotation.InlineReferences.InlineReference;
 import com.top_logic.model.TLModel;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.element.config.ModelConfig;
 import com.top_logic.util.model.CompatibilityService;
 
@@ -1171,7 +1170,7 @@ public class TestDBColumnDerivation extends TestCase {
 
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(TestDBColumnDerivation.class,
-			DataAccessService.Module.INSTANCE, AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE));
+			DataAccessService.Module.INSTANCE, CompatibilityService.Module.INSTANCE));
 	}
 
 }

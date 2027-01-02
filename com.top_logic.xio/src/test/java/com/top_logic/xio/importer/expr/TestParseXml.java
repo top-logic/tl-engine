@@ -21,7 +21,6 @@ import com.top_logic.basic.thread.DryRun;
 import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.model.TLModel;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.FunctionCall;
@@ -98,7 +97,7 @@ public class TestParseXml extends TestCase {
 	public static Test suite() {
 		return ModuleLicenceTestSetup
 			.setupModule(ServiceTestSetup.createSetup(TestParseXml.class, SearchBuilder.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE));
+				CompatibilityService.Module.INSTANCE));
 	}
 
 }

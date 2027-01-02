@@ -54,7 +54,6 @@ import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.util.Resources;
 import com.top_logic.util.model.CompatibilityService;
@@ -379,7 +378,6 @@ public class TestValueInputEditMode extends TestCase {
 		return KBSetup.getSingleKBTest(TestValueInputEditMode.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
-				ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE));
+				CompatibilityService.Module.INSTANCE, ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE));
 	}
 }

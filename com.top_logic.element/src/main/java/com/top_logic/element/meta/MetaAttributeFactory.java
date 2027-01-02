@@ -29,7 +29,6 @@ import com.top_logic.model.TLStructuredTypePart;
  * @author    <a href="mailto:kbu@top-logic.com">Karsten Buch</a>
  */
 @ServiceDependencies({
-	AttributeSettings.Module.class,
 	PersistencyLayer.Module.class })
 @Label("Model attribute factory")
 @ServiceCategory.Of(ModelCategory.class)

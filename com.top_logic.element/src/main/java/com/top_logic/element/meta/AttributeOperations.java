@@ -39,7 +39,6 @@ import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MORepository;
-import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.config.annotation.FolderType;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.config.annotation.TLValidityCheck;
@@ -92,6 +91,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
 import com.top_logic.model.annotate.AttributeValueListener;
+import com.top_logic.model.annotate.ConfigType;
 import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.annotate.LabelPositionAnnotation;
 import com.top_logic.model.annotate.RenderWholeLineAnnotation;
@@ -1442,7 +1442,7 @@ public class AttributeOperations {
 	 */
 	@Deprecated
 	public static int getMetaAttributeType(TLStructuredTypePart metaAttribute) {
-		return AttributeSettings.getInstance().getImplementationId(AttributeSettings.getConfigType(metaAttribute));
+		return LegacyTypeCodes.getTypeCode(metaAttribute);
 	}
 
 	/**
@@ -1450,7 +1450,7 @@ public class AttributeOperations {
 	 */
 	@Deprecated
 	public static int getMetaAttributeType(EditContext editContext) {
-		return AttributeSettings.getInstance().getImplementationId(AttributeSettings.getConfigType(editContext));
+		return LegacyTypeCodes.getTypeCode(editContext);
 	}
 
 	/**

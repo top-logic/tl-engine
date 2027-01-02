@@ -30,7 +30,6 @@ import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.layout.view.table.ScriptedFilter;
 import com.top_logic.model.TLType;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
@@ -220,15 +219,14 @@ public class TestComputedContentColumns extends BasicTestCase {
 	}
 
 	/**
-	 * Test suite requiring the application model holding the types under test, the
-	 * {@link ColumnProviderService} building the columns and the {@link AttributeSettings} their
-	 * display consults.
+	 * Test suite requiring the application model holding the types under test and the
+	 * {@link ColumnProviderService} building the columns.
 	 */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(TestComputedContentColumns.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE,
-				ColumnProviderService.Module.INSTANCE, AttributeSettings.Module.INSTANCE));
+				ColumnProviderService.Module.INSTANCE));
 	}
 
 }

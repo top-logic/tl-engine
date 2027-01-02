@@ -38,7 +38,6 @@ import com.top_logic.basic.tooling.Workspace;
 import com.top_logic.basic.util.Computation;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.dsa.DataAccessService;
-import com.top_logic.element.meta.AttributeSettings;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModel;
@@ -450,7 +449,6 @@ public class WrapperGenerator {
 
 	private void startModules() throws ModuleException {
 		ModuleUtil.INSTANCE.startUp(SafeHTML.Module.INSTANCE);
-		ModuleUtil.INSTANCE.startUp(AttributeSettings.Module.INSTANCE);
 		ModuleUtil.INSTANCE.startUp(Settings.Module.INSTANCE);
 		ModuleUtil.INSTANCE.startUp(ThreadContextManager.Module.INSTANCE);
 		ModuleUtil.INSTANCE.startUp(DataAccessService.Module.INSTANCE);

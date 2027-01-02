@@ -50,7 +50,6 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.access.StorageMapping;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.providers.LabelProviderByExpression;
@@ -292,8 +291,7 @@ public class TestOptionLabels extends TestCase {
 		return KBSetup.getSingleKBTest(TestOptionLabels.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
-				ModelService.Module.INSTANCE, LabelProviderService.Module.INSTANCE,
+				CompatibilityService.Module.INSTANCE, ModelService.Module.INSTANCE, LabelProviderService.Module.INSTANCE,
 				ModelResolver.Module.INSTANCE, ColumnProviderService.Module.INSTANCE,
 				ThemeFactory.Module.INSTANCE));
 	}

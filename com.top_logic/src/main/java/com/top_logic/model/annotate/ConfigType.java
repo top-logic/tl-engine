@@ -3,17 +3,12 @@
  * 
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.element.config.annotation;
+package com.top_logic.model.annotate;
 
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.element.meta.AttributeSettings;
-import com.top_logic.model.annotate.AnnotationInheritance;
 import com.top_logic.model.annotate.AnnotationInheritance.Policy;
-import com.top_logic.model.annotate.DefaultStrategy;
 import com.top_logic.model.annotate.DefaultStrategy.Strategy;
-import com.top_logic.model.annotate.StringAnnotation;
-import com.top_logic.model.annotate.TLAnnotation;
-import com.top_logic.model.annotate.TLAttributeAnnotation;
+import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.TLTypeAnnotation;
 
 /**

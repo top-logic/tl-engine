@@ -75,8 +75,8 @@ import com.top_logic.bpe.bpml.model.UserTask;
 import com.top_logic.bpe.bpml.model.annotation.BPMLExtension;
 import com.top_logic.bpe.bpml.model.visit.EventDefinitionVisitor;
 import com.top_logic.bpe.bpml.model.visit.NodeVisitor;
-import com.top_logic.element.meta.AttributeSettings;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.io.AttributeValueBinding;
 
@@ -407,7 +407,7 @@ public class BPMLExporter
 			return cachedBinding;
 		}
 
-		AttributeValueBinding<Object> resolvedBinding = (AttributeValueBinding<Object>) AttributeSettings.getInstance()
+		AttributeValueBinding<Object> resolvedBinding = (AttributeValueBinding<Object>) AttributeSettings
 			.getExportBinding(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, attr);
 		_bindings.put(attr, resolvedBinding);
 		return resolvedBinding;

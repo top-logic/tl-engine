@@ -35,7 +35,6 @@ import com.top_logic.model.annotate.ui.TLColor;
 import com.top_logic.model.annotate.ui.TLDynamicColor;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.annotate.ui.ValueColorProvider;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.EnumConfig.ClassifierConfig;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
@@ -222,8 +221,7 @@ public class TestValueColorProvider extends BasicTestCase {
 	 */
 	public static Test suite() {
 		Test test = new TestSuite(TestValueColorProvider.class);
-		test = ServiceTestSetup.createSetup(test, CompatibilityService.Module.INSTANCE,
-			AttributeSettings.Module.INSTANCE);
+		test = ServiceTestSetup.createSetup(test, CompatibilityService.Module.INSTANCE);
 		return TLTestSetup.createTLTestSetup(test);
 	}
 

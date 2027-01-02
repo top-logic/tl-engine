@@ -31,7 +31,6 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelUtil;
@@ -178,7 +177,6 @@ public class TestNewAttributeMultiple extends TestCase {
 		return KBSetup.getSingleKBTest(TestNewAttributeMultiple.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
-				ModelService.Module.INSTANCE));
+				CompatibilityService.Module.INSTANCE, ModelService.Module.INSTANCE));
 	}
 }

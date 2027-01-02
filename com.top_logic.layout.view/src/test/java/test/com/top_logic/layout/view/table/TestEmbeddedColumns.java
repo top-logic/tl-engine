@@ -41,7 +41,6 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
@@ -580,15 +579,13 @@ public class TestEmbeddedColumns extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link ColumnProviderService} every column is built through, the
-	 * {@link AttributeSettings} the test model is built with, and the {@link CompatibilityService}
+	 * Test suite requiring the {@link ColumnProviderService} every column is built through and the {@link CompatibilityService}
 	 * the transient objects read and write their values through.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestEmbeddedColumns.class,
 				ColumnProviderService.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE,
 				CompatibilityService.Module.INSTANCE));
 	}
 

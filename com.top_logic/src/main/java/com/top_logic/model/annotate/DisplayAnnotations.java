@@ -722,8 +722,7 @@ public class DisplayAnnotations {
 		// Note: Defaults are not inherited by overriding parts. See the policy annotation at
 		// TLDefaultValue.
 
-		AttributeSettings attributeSettings = AttributeSettings.getInstance();
-		TLDefaultValue annotation = attributeSettings.getConfiguredPartAnnotation(TLDefaultValue.class, part);
+		TLDefaultValue annotation = AttributeSettings.getConfiguredPartAnnotation(TLDefaultValue.class, part);
 		if (annotation != null) {
 			return TypedConfigUtil.createInstance(annotation.getProvider());
 		}

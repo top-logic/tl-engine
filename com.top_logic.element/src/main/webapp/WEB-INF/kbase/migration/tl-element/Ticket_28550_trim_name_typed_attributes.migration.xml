@@ -16,7 +16,7 @@
 	</dependencies>
 	<processors>
 		<remove-annotations name="tl.core:Name">
-			<annotation class="com.top_logic.element.config.annotation.ConfigType"/>
+			<annotation class="com.top_logic.model.annotate.ConfigType"/>
 		</remove-annotations>
 		<add-annotations name="tl.core:Name">
 			<annotations>

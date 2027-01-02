@@ -117,7 +117,6 @@ import com.top_logic.knowledge.service.migration.processors.AddApplicationTypesP
 import com.top_logic.knowledge.service.migration.processors.AdoptTypeChangesProcessor;
 import com.top_logic.knowledge.service.migration.processors.AlignTableLayoutProcessor;
 import com.top_logic.layout.admin.component.TLServiceUtils;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.util.model.CompatibilityService;
 
 /**
@@ -160,7 +159,6 @@ import com.top_logic.util.model.CompatibilityService;
 	ConnectionPoolRegistry.Module.class,
 	/* Creation of temp file to dump KB */
 	Settings.Module.class,
-	AttributeSettings.Module.class,
 	CompatibilityService.Module.class,
 	/* Upload of binary content to blob stores */
 	BlobStoreService.Module.class,

@@ -21,7 +21,6 @@ import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.reflect.TypeIndex;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.util.model.CompatibilityService;
 import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.react.ReactContext;
@@ -270,8 +269,7 @@ public class TestAttributeSelectFollowsModel extends TestCase {
 		return KBSetup.getSingleKBTest(TestAttributeSelectFollowsModel.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
-				ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE));
+				CompatibilityService.Module.INSTANCE, ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE));
 	}
 
 }

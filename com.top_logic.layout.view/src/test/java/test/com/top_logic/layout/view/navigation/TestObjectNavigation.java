@@ -62,7 +62,6 @@ import com.top_logic.layout.view.tiles.TileStackElement;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelUtil;
@@ -1057,7 +1056,7 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 	public static Test suite() {
 		return ModuleLicenceTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestObjectNavigation.class,
-				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
-				ResourcesModule.Module.INSTANCE, ThemeFactory.Module.INSTANCE));
+				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
+				ThemeFactory.Module.INSTANCE));
 	}
 }

@@ -22,10 +22,9 @@ import test.com.top_logic.ModuleLicenceTestSetup;
 
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.element.meta.AttributeSettings;
-import com.top_logic.element.meta.AttributeSettings.AttributeSetting;
+import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.annotate.util.AttributeSettings.AttributeSetting;
 
 /**
  * Test of the configuration of <code>tl-model-search</code> without any classic UI module on the
@@ -224,27 +223,27 @@ public class TestCoreModelSearchConfig extends TestCase {
 		"com.top_logic.reporting.flex.chart.config.ChartConfig",
 	};
 
-	public void testCode() throws ConfigurationException {
+	public void testCode() {
 		assertSetting(CODE, "CODE");
 	}
 
-	public void testJson() throws ConfigurationException {
+	public void testJson() {
 		assertSetting(JSON, "JSON");
 	}
 
-	public void testExpr() throws ConfigurationException {
+	public void testExpr() {
 		assertSetting(EXPR, "EXPR");
 	}
 
-	public void testTemplate() throws ConfigurationException {
+	public void testTemplate() {
 		assertSetting(TEMPLATE, "TEMPLATE");
 	}
 
-	public void testReport() throws ConfigurationException {
+	public void testReport() {
 		assertSetting(REPORT, "REPORT");
 	}
 
-	public void testMacro() throws ConfigurationException {
+	public void testMacro() {
 		assertSetting(MACRO, "MACRO");
 	}
 
@@ -286,8 +285,7 @@ public class TestCoreModelSearchConfig extends TestCase {
 		assertEquals("Classes not available in " + CONFIG_FILE + ".", List.of(), missing);
 	}
 
-	private static void assertSetting(String expectedAnnotations, String configName)
-			throws ConfigurationException {
+	private static void assertSetting(String expectedAnnotations, String configName) {
 		AttributeSetting setting = settings().getAttributeSettings().get(configName);
 		assertNotNull("No attribute setting '" + configName + "'.", setting);
 		assertEquals(Integer.valueOf(1), setting.getLegacyTypeCode());
@@ -305,9 +303,8 @@ public class TestCoreModelSearchConfig extends TestCase {
 			.collect(Collectors.joining("\n"));
 	}
 
-	private static AttributeSettings.Config settings() throws ConfigurationException {
-		return (AttributeSettings.Config) ApplicationConfig.getInstance()
-			.getServiceConfiguration(com.top_logic.model.annotate.util.AttributeSettings.class);
+	private static AttributeSettings.Config settings() {
+		return ApplicationConfig.getInstance().getConfig(AttributeSettings.Config.class);
 	}
 
 	public static Test suite() {

@@ -37,7 +37,6 @@ import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.TLSize;
 import com.top_logic.model.annotate.TLVisibility;
 import com.top_logic.model.annotate.Visibility;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.CompatibilityService;
@@ -444,6 +443,6 @@ public class TestFormValidationModel extends TestCase {
 	 */
 	public static Test suite() {
 		return TLTestSetup.createTLTestSetup(ServiceTestSetup.createSetup(TestFormValidationModel.class,
-			AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE));
+			CompatibilityService.Module.INSTANCE));
 	}
 }

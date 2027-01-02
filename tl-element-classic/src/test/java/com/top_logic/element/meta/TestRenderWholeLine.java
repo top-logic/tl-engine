@@ -16,16 +16,18 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.form.FieldProviders;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
-import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ConfigType;
+import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.annotate.RenderWholeLineAnnotation;
 import com.top_logic.model.annotate.ui.MultiLine;
 import com.top_logic.model.annotate.ui.ReferenceDisplay;
@@ -67,7 +69,8 @@ public class TestRenderWholeLine extends TestCase {
 		Set<String> wide = new TreeSet<>();
 		Set<String> multiLineWide = new TreeSet<>();
 		Set<String> compositionWide = new TreeSet<>();
-		for (String configType : AttributeSettings.getInstance().getConfig().getAttributeSettings().keySet()) {
+		AttributeSettings.Config settings = ApplicationConfig.getInstance().getConfig(AttributeSettings.Config.class);
+		for (String configType : settings.getAttributeSettings().keySet()) {
 			for (boolean configTypeAtPart : new boolean[] { true, false }) {
 				for (Boolean multiLine : OPTIONAL_BOOLEAN) {
 					for (Boolean wholeLine : OPTIONAL_BOOLEAN) {
@@ -163,8 +166,7 @@ public class TestRenderWholeLine extends TestCase {
 
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestRenderWholeLine.class, AttributeSettings.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestRenderWholeLine.class, CompatibilityService.Module.INSTANCE));
 	}
 
 }

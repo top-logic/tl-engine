@@ -8,7 +8,6 @@ package com.top_logic.element.meta.form.tag;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.element.meta.AttributeSettings;
 import com.top_logic.element.meta.LegacyTypeCodes;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.layout.form.tag.CustomInputTag;
@@ -82,7 +81,7 @@ public class DefaultFormTagProvider extends IndirectDisplayProvider {
 
 			default:
 				throw new UnsupportedOperationException("Cannot create tag for type "
-					+ AttributeSettings.getInstance().getTypeAsString(type));
+					+ LegacyTypeCodes.getTypeName(type));
 		}
 	}
 

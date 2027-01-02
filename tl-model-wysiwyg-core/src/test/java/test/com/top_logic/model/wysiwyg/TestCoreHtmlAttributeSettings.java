@@ -13,10 +13,9 @@ import junit.framework.TestCase;
 import test.com.top_logic.ModuleLicenceTestSetup;
 
 import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.element.meta.AttributeSettings;
-import com.top_logic.element.meta.AttributeSettings.AttributeSetting;
+import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.annotate.util.AttributeSettings.AttributeSetting;
 
 /**
  * Test of the UI-independent {@link AttributeSettings} of the HTML types, without any classic UI
@@ -84,11 +83,11 @@ public class TestCoreHtmlAttributeSettings extends TestCase {
 	 */
 	private static final String CLASSIC_UI_CLASS = "com.top_logic.layout.wysiwyg.ui.StructuredTextControl";
 
-	public void testHtml() throws ConfigurationException {
+	public void testHtml() {
 		assertSetting(HTML, "HTML");
 	}
 
-	public void testI18NHtml() throws ConfigurationException {
+	public void testI18NHtml() {
 		assertSetting(I18N_HTML, "I18N_HTML");
 	}
 
@@ -101,8 +100,7 @@ public class TestCoreHtmlAttributeSettings extends TestCase {
 		}
 	}
 
-	private static void assertSetting(String expectedAnnotations, String configName)
-			throws ConfigurationException {
+	private static void assertSetting(String expectedAnnotations, String configName) {
 		AttributeSetting setting = settings().getAttributeSettings().get(configName);
 		assertNotNull("No attribute setting '" + configName + "'.", setting);
 		assertEquals(Integer.valueOf(1), setting.getLegacyTypeCode());
@@ -120,9 +118,8 @@ public class TestCoreHtmlAttributeSettings extends TestCase {
 			.collect(Collectors.joining("\n"));
 	}
 
-	private static AttributeSettings.Config settings() throws ConfigurationException {
-		return (AttributeSettings.Config) ApplicationConfig.getInstance()
-			.getServiceConfiguration(com.top_logic.model.annotate.util.AttributeSettings.class);
+	private static AttributeSettings.Config settings() {
+		return ApplicationConfig.getInstance().getConfig(AttributeSettings.Config.class);
 	}
 
 	public static Test suite() {

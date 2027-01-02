@@ -13,10 +13,9 @@ import junit.framework.TestCase;
 import test.com.top_logic.ModuleLicenceTestSetup;
 
 import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.element.meta.AttributeSettings;
-import com.top_logic.element.meta.AttributeSettings.AttributeSetting;
+import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.annotate.util.AttributeSettings.AttributeSetting;
 
 /**
  * Test of the effective {@link AttributeSettings} of the HTML types, in which the classic UI
@@ -126,16 +125,15 @@ public class TestHtmlAttributeSettings extends TestCase {
 		</annotation>
 		""";
 
-	public void testHtml() throws ConfigurationException {
+	public void testHtml() {
 		assertSetting(HTML, "HTML");
 	}
 
-	public void testI18NHtml() throws ConfigurationException {
+	public void testI18NHtml() {
 		assertSetting(I18N_HTML, "I18N_HTML");
 	}
 
-	private static void assertSetting(String expectedAnnotations, String configName)
-			throws ConfigurationException {
+	private static void assertSetting(String expectedAnnotations, String configName) {
 		AttributeSetting setting = settings().getAttributeSettings().get(configName);
 		assertNotNull("No attribute setting '" + configName + "'.", setting);
 		assertEquals(Integer.valueOf(1), setting.getLegacyTypeCode());
@@ -153,9 +151,8 @@ public class TestHtmlAttributeSettings extends TestCase {
 			.collect(Collectors.joining("\n"));
 	}
 
-	private static AttributeSettings.Config settings() throws ConfigurationException {
-		return (AttributeSettings.Config) ApplicationConfig.getInstance()
-			.getServiceConfiguration(com.top_logic.model.annotate.util.AttributeSettings.class);
+	private static AttributeSettings.Config settings() {
+		return ApplicationConfig.getInstance().getConfig(AttributeSettings.Config.class);
 	}
 
 	public static Test suite() {

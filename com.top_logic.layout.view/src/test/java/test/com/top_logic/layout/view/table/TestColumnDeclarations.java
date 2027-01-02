@@ -50,7 +50,6 @@ import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.annotate.ui.Format;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
@@ -645,14 +644,13 @@ public class TestColumnDeclarations extends TestCase {
 
 	/**
 	 * Test suite requiring the {@link ColumnProviderService}, which every declared column is built
-	 * through, the {@link AttributeSettings} its display of an attribute value consults, and the
+	 * through, and the
 	 * {@link CompatibilityService} an attribute is asked about its storage through.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestColumnDeclarations.class,
 				ColumnProviderService.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE,
 				CompatibilityService.Module.INSTANCE));
 	}
 

@@ -39,7 +39,6 @@ import com.top_logic.bpe.bpml.display.FormProvider;
 import com.top_logic.bpe.bpml.display.ProcessFormDefinition;
 import com.top_logic.bpe.bpml.display.SpecializedForm;
 import com.top_logic.bpe.bpml.exporter.BPMLExporter;
-import com.top_logic.element.meta.AttributeSettings;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
 import com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredText;
 import com.top_logic.model.TLClass;
@@ -47,6 +46,7 @@ import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.definition.FormDefinition;
 import com.top_logic.model.io.AttributeValueBinding;
@@ -171,7 +171,7 @@ public class HandleTLExtensions implements Handler {
 		Map<TLModelPart, AttributeValueBinding<?>> bindings = context.mkMap(BINDINGS);
 		AttributeValueBinding<?> binding = bindings.get(attribute);
 		if (binding == null && !bindings.containsKey(attribute)) {
-			binding = AttributeSettings.getInstance()
+			binding = AttributeSettings
 				.getExportBinding(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, attribute);
 			bindings.put(attribute, binding);
 		}

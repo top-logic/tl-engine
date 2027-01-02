@@ -28,7 +28,6 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.kbbased.storage.mappings.BooleanMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.FloatMapping;
@@ -50,13 +49,13 @@ import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
-import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.annotate.ConfigType;
 import com.top_logic.model.config.annotation.UnorderedEnum;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
-import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.ColumnAlignment;
+import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.Option;
 import com.top_logic.table.Row;
@@ -65,11 +64,11 @@ import com.top_logic.table.RowSource;
 import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.TreeStructure;
-import com.top_logic.table.impl.ListRowSource;
-import com.top_logic.table.impl.TreeRowSource;
-import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.filter.ComparableColumnFilter;
 import com.top_logic.table.filter.TextColumnFilter;
+import com.top_logic.table.impl.DefaultColumn;
+import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.table.impl.TreeRowSource;
 
 /**
  * Test for the columns a {@link ColumnProviderService} builds from a {@link ColumnType} descriptor
@@ -664,15 +663,13 @@ public class TestColumnProviderService extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link ColumnProviderService} that builds the columns under test and
-	 * the {@link AttributeSettings} its display of an attribute value consults.
+	 * Test suite requiring the {@link ColumnProviderService} that builds the columns under test.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestColumnProviderService.class,
 				ThreadContextManager.Module.INSTANCE,
-				ColumnProviderService.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE));
+				ColumnProviderService.Module.INSTANCE));
 	}
 
 }

@@ -113,8 +113,7 @@ public abstract class AbstractTLType extends AbstractTLNamedPart implements TLTy
 	 */
 	@FrameworkInternal
 	public static <T extends TLAnnotation> T getDefaultsFromType(Class<T> annotationInterface, TLType type) {
-		AttributeSettings attributeSettings = AttributeSettings.getInstance();
-		return attributeSettings.getConfiguredTypeAnnotation(annotationInterface, type);
+		return AttributeSettings.getConfiguredTypeAnnotation(annotationInterface, type);
 	}
 
 }

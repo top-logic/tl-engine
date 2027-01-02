@@ -71,7 +71,6 @@ import com.top_logic.model.annotate.TLValueCount;
 import com.top_logic.model.annotate.ui.BinaryDisplay;
 import com.top_logic.model.annotate.ui.BinaryDisplay.BinaryPresentation;
 import com.top_logic.model.annotate.ui.TLAcceptedTypes;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
@@ -670,15 +669,13 @@ public class TestFieldControlServiceMultiplicity extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link ColumnProviderService} building the columns under test, the
-	 * {@link AttributeSettings} their display of an attribute value consults, and the
+	 * Test suite requiring the {@link ColumnProviderService} building the columns under test and the
 	 * {@link ThemeFactory} providing the icon of the button opening a cell's values.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestFieldControlServiceMultiplicity.class,
 				ColumnProviderService.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE,
 				ThemeFactory.Module.INSTANCE));
 	}
 

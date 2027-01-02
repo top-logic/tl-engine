@@ -25,7 +25,6 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.access.DeleteConstraint;
 import com.top_logic.model.annotate.persistency.TLDeleteConstraints;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientTLObjectImpl;
 import com.top_logic.model.util.TLModelUtil;
@@ -262,8 +261,7 @@ public class TestDeleteChecker extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleTestSetup
-			.setupModule(ServiceTestSetup.createSetup(TestDeleteChecker.class, TypeIndex.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE));
+			.setupModule(ServiceTestSetup.createSetup(TestDeleteChecker.class, TypeIndex.Module.INSTANCE));
 	}
 
 }

@@ -12,6 +12,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.model.annotate.DefaultStrategy;
 import com.top_logic.model.annotate.DefaultStrategy.Strategy;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
+import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.TLTypeAnnotation;
 import com.top_logic.model.io.AttributeValueBinding;
 
@@ -20,8 +21,7 @@ import com.top_logic.model.io.AttributeValueBinding;
  * attribute or type.
  * 
  * <p>
- * The type default is configured in
- * <code>com.top_logic.element.meta.AttributeSettings.Config.AttributeSetting#getExportBinding()</code>.
+ * The defaults of the attribute kinds are configured in the {@link AttributeSettings}.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>

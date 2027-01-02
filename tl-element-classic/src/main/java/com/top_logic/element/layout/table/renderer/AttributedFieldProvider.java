@@ -12,7 +12,6 @@ import java.util.Comparator;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.element.meta.AttributeSettings;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.LegacyTypeCodes;
 import com.top_logic.element.meta.form.AttributeFormContext;
@@ -123,7 +122,7 @@ public class AttributedFieldProvider extends AbstractFieldProvider {
                 }
             }
 
-            throw new TopLogicException(AttributedFieldProvider.class, "field.create.unsupported", new Object[] {aModel, aName, AttributeSettings.getInstance().getTypeAsString(theType)});
+            throw new TopLogicException(AttributedFieldProvider.class, "field.create.unsupported", new Object[] {aModel, aName, LegacyTypeCodes.getTypeName(theType)});
         }
         catch (Exception ex) {
             throw new TopLogicException(AttributedFieldProvider.class, "field.create", new Object[] {aModel, aName}, ex);

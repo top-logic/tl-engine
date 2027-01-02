@@ -34,7 +34,6 @@ import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.builtin.TLCore;
 import com.top_logic.model.factory.TLFactory;
 import com.top_logic.model.util.TLModelUtil;
@@ -265,7 +264,7 @@ public abstract class TLModelTest extends BasicTestCase {
 	 */
 	protected static Test suiteTransient(Test t) {
 		return TLTestSetup.createTLTestSetup(
-			ServiceTestSetup.createSetup(t, AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE));
+			ServiceTestSetup.createSetup(t, CompatibilityService.Module.INSTANCE));
 	}
 
 }

@@ -54,7 +54,6 @@ import com.top_logic.model.TLTypePart;
 import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.AttributeValueListener;
 import com.top_logic.model.annotate.ModeSelector;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelNamingConvention;
@@ -672,7 +671,6 @@ public class TestModelEditAction extends TestCase {
 		return KBSetup.getSingleKBTest(TestModelEditAction.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
-				CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
-				ResourcesModule.Module.INSTANCE, ModelService.Module.INSTANCE));
+				CompatibilityService.Module.INSTANCE, ResourcesModule.Module.INSTANCE, ModelService.Module.INSTANCE));
 	}
 }

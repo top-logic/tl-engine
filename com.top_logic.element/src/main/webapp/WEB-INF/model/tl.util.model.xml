@@ -12,7 +12,7 @@
 					/>
 					
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="ANY"/>
+						<config-type value="ANY"/>
 					</annotations>
 				</datatype>
 				
@@ -20,7 +20,7 @@
 					<storage-mapping class="com.top_logic.element.meta.complex.ColorValueProvider" />
 					
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="COLOR"/>
+						<config-type value="COLOR"/>
 					</annotations>
 				</datatype>
 				
@@ -28,7 +28,7 @@
 					<storage-mapping class="com.top_logic.element.meta.complex.CountryValueProvider" />
 					
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="COUNTRY"/>
+						<config-type value="COUNTRY"/>
 					</annotations>
 				</datatype>
 				
@@ -36,7 +36,7 @@
 					<storage-mapping class="com.top_logic.element.meta.complex.LanguageValueProvider" />
 					
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="LANGUAGE"/>
+						<config-type value="LANGUAGE"/>
 					</annotations>
 				</datatype>
 				
@@ -44,7 +44,7 @@
 					<storage-mapping class="com.top_logic.element.meta.complex.TimeZoneValueProvider" />
 					
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="TIMEZONE"/>
+						<config-type value="TIMEZONE"/>
 					</annotations>
 				</datatype>
 				
@@ -55,7 +55,7 @@
 					/>
 					
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="URL"/>
+						<config-type value="URL"/>
 					</annotations>
 				</datatype>
 				
@@ -79,7 +79,7 @@
 					/>
 					
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="JSON"/>
+						<config-type value="JSON"/>
 					</annotations>
 				</datatype>
 				<datatype name="Resource" db_type="varchar" db_size="1333" kind="Custom">
@@ -88,7 +88,7 @@
 						application-type="com.top_logic.layout.Resource"
 					/>
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="RESOURCE"/>
+						<config-type value="RESOURCE"/>
 					</annotations>
 				</datatype>
 				<datatype name="IconResource" db_type="varchar" db_size="1333" kind="Custom">
@@ -97,7 +97,7 @@
 						application-type="com.top_logic.layout.Resource"
 					/>
 					<annotations>
-						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="ICON_RESOURCE"/>
+						<config-type value="ICON_RESOURCE"/>
 					</annotations>
 				</datatype>
 			</types>

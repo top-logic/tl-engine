@@ -22,7 +22,6 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.annotation.UnorderedEnum;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
@@ -78,8 +77,7 @@ public class TestFastListElementComparator extends TestCase {
 	/** Test suite requiring the {@link ThreadContextManager} creating the sessions. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(TestFastListElementComparator.class,
-			ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
-			AttributeSettings.Module.INSTANCE));
+			ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE));
 	}
 
 }

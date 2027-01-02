@@ -33,7 +33,6 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -46,9 +45,9 @@ import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.access.StorageMapping;
+import com.top_logic.model.annotate.ConfigType;
 import com.top_logic.model.annotate.ui.Format;
 import com.top_logic.model.annotate.ui.FormatBase;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
@@ -326,16 +325,14 @@ public class TestDateFormat extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link ColumnProviderService} that builds the columns under test and
-	 * the {@link AttributeSettings} its display of an attribute value consults.
+	 * Test suite requiring the {@link ColumnProviderService} that builds the columns under test.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestDateFormat.class,
 				ThreadContextManager.Module.INSTANCE,
 				TimeZones.Module.INSTANCE,
-				ColumnProviderService.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE));
+				ColumnProviderService.Module.INSTANCE));
 	}
 
 }

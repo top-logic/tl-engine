@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.model.search.react;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -32,6 +33,9 @@ import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.react.ScriptResultControl;
 import com.top_logic.model.util.TLModelI18N;
+import com.top_logic.table.CellContent;
+import com.top_logic.table.Column;
+import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.ColumnOption;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.Row;
@@ -53,6 +57,15 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 
 	/** A type declaring its attribute {@link #SUBJECT} as ID column. */
 	private static final String TITLED = "TestScriptActions:Titled";
+
+	/** A type with an attribute of each of several kinds, see {@link #TASK_ATTRIBUTES}. */
+	private static final String TASK = "TestScriptActions:Task";
+
+	/** A truth value, whose display is not empty where it is not set. */
+	private static final String DONE = "done";
+
+	/** The attributes only a {@link #TASK} has. */
+	private static final List<String> TASK_ATTRIBUTES = List.of(DONE, "approved", "effort", "due", "memo");
 
 	private static final String NAME = "name";
 
@@ -198,6 +211,72 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 		TableView<?> mixed = show(List.of(titled, _memo));
 		assertEquals(main, width(mixed, SUBJECT));
 		assertEquals(main, width(mixed, NAME));
+	}
+
+	/** An attribute has the same column in every result, whatever else the result contains. */
+	public void testSameColumnForSameAttribute() {
+		TLObject task = newObject(TASK, "task");
+		TableView<?> expected = show(List.of(task));
+		ColumnProviderService service = ColumnProviderService.getInstance();
+
+		for (Object result : List.of(List.of(task, _memo), List.of(_memo, task), List.of("text", task),
+			List.of(Integer.valueOf(1), _memo, task))) {
+			TableView<?> view = show(result);
+			for (String attribute : TASK_ATTRIBUTES) {
+				Column<?, ?> column = view.column(attribute);
+				assertEquals(attribute, service.defaultWidth(ColumnType.of(task.tType().getPart(attribute))),
+					column.defaultWidth());
+				assertEquals(attribute, filterKinds(expected.column(attribute)), filterKinds(column));
+				assertEquals(attribute, expected.column(attribute).sort().isPresent(), column.sort().isPresent());
+				assertEquals(attribute, expected.column(attribute).alignment(), column.alignment());
+			}
+		}
+	}
+
+	private static List<String> filterKinds(Column<?, ?> column) {
+		return column.filters().stream().map(ColumnFilter::kind).toList();
+	}
+
+	/**
+	 * A row has an empty cell in the column of an attribute its element does not have, and the display
+	 * of the value, also of an empty one, in the column of an attribute it has.
+	 */
+	public void testCellsOfMissingAttributes() {
+		TLObject task = newObject(TASK, "task");
+
+		TableView<?> objects = show(List.of(task, _memo));
+		for (String attribute : TASK_ATTRIBUTES) {
+			assertFalse(attribute, emptyCell(objects, attribute, 0));
+			assertTrue(attribute, emptyCell(objects, attribute, 1));
+		}
+		assertTrue(emptyCell(objects, SUBJECT, 0));
+		assertFalse(emptyCell(objects, SUBJECT, 1));
+		assertFalse(emptyCell(objects, NAME, 0));
+		assertFalse(emptyCell(objects, NAME, 1));
+
+		TableView<?> mixed = show(Arrays.asList("text", Integer.valueOf(1), null, _memo, task));
+		for (String attribute : TASK_ATTRIBUTES) {
+			for (int row = 0; row < 4; row++) {
+				assertTrue(attribute, emptyCell(mixed, attribute, row));
+				assertNull(attribute, cell(mixed, attribute, row));
+			}
+			assertFalse(attribute, emptyCell(mixed, attribute, 4));
+		}
+		assertTrue(emptyCell(mixed, NAME, 0));
+		assertFalse(emptyCell(mixed, NAME, 3));
+		assertFalse(emptyCell(mixed, RESULT, 0));
+		assertFalse(emptyCell(mixed, RESULT, 1));
+	}
+
+	/** Equal elements of a result that is no list of objects only have a row each. */
+	public void testEqualValues() {
+		TableView<?> view = show(List.of("text", "text", _memo, _memo));
+		assertEquals(4, view.rows(0, 4).stream().map(Row::key).distinct().count());
+	}
+
+	private static <R> boolean emptyCell(TableView<R> view, String column, int index) {
+		Row<R> row = view.rows(index, index + 1).get(0);
+		return CellContent.empty().equals(view.column(column).renderCell(row.data()));
 	}
 
 	private static int width(TableView<?> view, String column) {

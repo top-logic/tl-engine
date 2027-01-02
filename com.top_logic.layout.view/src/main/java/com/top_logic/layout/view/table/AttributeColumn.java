@@ -195,7 +195,7 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 	 * value, an unchecked checkbox, say -, while a row holding it shows its value, also an empty one.
 	 * A deleted object, which the row of an edit session may stand for, holds no attribute.
 	 */
-	private static boolean holdsAttribute(Object row, String attribute) {
+	public static boolean holdsAttribute(Object row, String attribute) {
 		if (!(row instanceof TLObject object)) {
 			return true;
 		}

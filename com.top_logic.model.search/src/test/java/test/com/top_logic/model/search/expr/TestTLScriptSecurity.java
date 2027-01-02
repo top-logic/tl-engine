@@ -576,7 +576,10 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		Revision revision = HistoryUtils.getLastRevision();
 
 		assertComputedForExecutingUser("obj -> filterSecurity($obj) != null", _p1);
-		assertComputedForExecutingUser("obj -> rev -> inRevision($obj, $rev) != null", _p1, revision);
+		if (kb().getHistoryManager().hasHistory()) {
+			// Without history, no object exists in a revision, whoever asks for it.
+			assertComputedForExecutingUser("obj -> rev -> inRevision($obj, $rev) != null", _p1, revision);
+		}
 		assertComputedForExecutingUser("obj -> inCurrent($obj) != null", _p1);
 	}
 

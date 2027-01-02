@@ -205,6 +205,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 
 	private static Map<String, String> current() {
 		Map<String, String> result = new LinkedHashMap<>(ALPHA5_OF_8_1);
+		result.put("tl", "Ticket_27718_metrics");
 		result.put("tl-element", COMPUTED_ATTRIBUTES);
 		result.put("tl-contact", COMPUTED_ATTRIBUTES);
 		return result;

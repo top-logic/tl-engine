@@ -12,10 +12,10 @@
 		module="tl-ai-core"
 	/>
 	<dependencies>
-		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+		<dependency name="Ticket_27718_metrics"
 			module="tl"
 		/>
-		<dependency name="Ticket_30978_currency_constraints"
+		<dependency name="Ticket_31106_computed_attributes"
 			module="tl-element"
 		/>
 		<dependency name="Ticket_30712_fulltext_relevant"
@@ -27,7 +27,7 @@
 		<dependency name="Ticket_30712_delete_reindexing"
 			module="tl-layout-view"
 		/>
-		<dependency name="Ticket_30084_direct_script_annotations"
+		<dependency name="Ticket_31106_computed_attributes"
 			module="tl-contact"
 		/>
 		<dependency name="Ticket_30712_fulltext_relevant"
@@ -36,7 +36,7 @@
 		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_31057_visible_characters"
+		<dependency name="Ticket_31106_computed_attributes"
 			module="tl-ai-core"
 		/>
 	</dependencies>

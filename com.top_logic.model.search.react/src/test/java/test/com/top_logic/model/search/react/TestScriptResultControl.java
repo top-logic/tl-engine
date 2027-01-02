@@ -28,6 +28,7 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.react.ScriptResultControl;
 import com.top_logic.model.util.TLModelI18N;
@@ -49,6 +50,9 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 
 	/** A type with an attribute {@link #SUBJECT} that has a label of its own. */
 	private static final String LETTER = "TestScriptActions:Letter";
+
+	/** A type declaring its attribute {@link #SUBJECT} as ID column. */
+	private static final String TITLED = "TestScriptActions:Titled";
 
 	private static final String NAME = "name";
 
@@ -164,6 +168,40 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 
 		assertEquals(List.of(RESULT), shown(view));
 		assertEquals(List.of(), offered(view));
+	}
+
+	/**
+	 * The columns showing the name of an object or a value are wider than the others, in every kind of
+	 * result. The name of a type is the attribute it declares as its ID column.
+	 */
+	public void testWidthOfMainColumns() {
+		TLObject titled = newObject(TITLED, "titled");
+		int main = ScriptResultControl.MAIN_COLUMN_WIDTH;
+		int text = ColumnProviderService.getInstance().defaultWidth(ColumnType.of(_memo.tType().getPart(SUBJECT)));
+		assertTrue(text < main);
+
+		for (Object result : List.of(List.of(_memo), List.of(_memo, _item), List.of("text", _memo),
+			List.of("text", _memo, _item))) {
+			TableView<?> view = show(result);
+			assertEquals(main, width(view, NAME));
+			assertEquals(text, width(view, SUBJECT));
+			if (shown(view).contains(RESULT)) {
+				assertEquals(main, width(view, RESULT));
+			}
+		}
+		assertEquals(main, width(show(List.of("text", Integer.valueOf(1))), RESULT));
+
+		TableView<?> declared = show(List.of(titled));
+		assertEquals(main, width(declared, SUBJECT));
+		assertEquals(text, width(declared, NAME));
+
+		TableView<?> mixed = show(List.of(titled, _memo));
+		assertEquals(main, width(mixed, SUBJECT));
+		assertEquals(main, width(mixed, NAME));
+	}
+
+	private static int width(TableView<?> view, String column) {
+		return view.column(column).defaultWidth();
 	}
 
 	private TableView<?> show(Object result) {

@@ -29,14 +29,17 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.layout.view.table.ComputedContentColumn;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLNamed;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.annotate.ui.TLIDColumn;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
+import com.top_logic.table.impl.DelegatingColumn;
 import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.util.TLCollator;
 
@@ -65,6 +68,12 @@ import com.top_logic.util.TLCollator;
  * </p>
  *
  * <p>
+ * The columns identifying an element - the {@link #RESULT_COLUMN result} column and the one showing
+ * the name of an object - start out at least {@link #MAIN_COLUMN_WIDTH} pixels wide, since they
+ * display names or arbitrary values.
+ * </p>
+ *
+ * <p>
  * A {@link DefaultTableView}'s columns are fixed at construction, so a changed result rebuilds the
  * whole {@link TableViewControl} and swaps it in. This control is the wrapper that performs the
  * swap: a {@link ReactPanelControl} that follows its content - the table fills the height its
@@ -83,6 +92,9 @@ public class ScriptResultControl extends ReactPanelControl {
 	 * attributes are identified by the name of the attribute.
 	 */
 	public static final String RESULT_COLUMN = "#result";
+
+	/** The minimum default width in pixels of a column that identifies an element of the result. */
+	public static final int MAIN_COLUMN_WIDTH = 250;
 
 	/**
 	 * One result row of the generic (mixed/primitive) table, wrapping a result element with its
@@ -167,8 +179,9 @@ public class ScriptResultControl extends ReactPanelControl {
 		Set<TLStructuredType> types = objectTypes(elements);
 		for (TLStructuredTypePart part : parts.values()) {
 			String name = part.getName();
-			columns.add(columnService.createColumn(name, ColumnDeclarations.attributeLabel(types, name),
-				ColumnType.of(part), row -> ColumnProviderService.attributeValue(row, name)));
+			columns.add(widenMainColumn(types,
+				columnService.createColumn(name, ColumnDeclarations.attributeLabel(types, name),
+					ColumnType.of(part), row -> ColumnProviderService.attributeValue(row, name))));
 		}
 		ListRowSource<Object> source = new ListRowSource<>(elements, columns);
 		DefaultTableView<Object> view = DefaultTableView.create(columns, source);
@@ -211,7 +224,8 @@ public class ScriptResultControl extends ReactPanelControl {
 		columns.add(resultColumn(row -> ColumnProviderService.label(row.value())));
 		Set<TLStructuredType> types = objectTypes(elements);
 		for (TLStructuredTypePart part : attributeUnion(elements).values()) {
-			columns.add(attributeColumn(part, ColumnDeclarations.attributeLabel(types, part.getName())));
+			columns.add(widenMainColumn(types,
+				attributeColumn(part, ColumnDeclarations.attributeLabel(types, part.getName()))));
 		}
 
 		ListRowSource<ScriptResultRow> source =
@@ -267,6 +281,28 @@ public class ScriptResultControl extends ReactPanelControl {
 	}
 
 	/**
+	 * The given attribute column, at least {@link #MAIN_COLUMN_WIDTH} pixels wide where it
+	 * {@link #mainAttribute(TLStructuredType) identifies} the objects of one of the given types.
+	 */
+	private static <R, V> Column<R, V> widenMainColumn(Set<TLStructuredType> types, Column<R, V> column) {
+		if (column.defaultWidth() >= MAIN_COLUMN_WIDTH
+			|| types.stream().noneMatch(type -> column.name().equals(mainAttribute(type)))) {
+			return column;
+		}
+		return DelegatingColumn.withDefaultWidth(column, MAIN_COLUMN_WIDTH);
+	}
+
+	/**
+	 * The name of the attribute identifying an object of the given type: the one the type
+	 * {@link DisplayAnnotations#getIDColumn(com.top_logic.model.TLType) declares}, by default its
+	 * {@link TLNamed#NAME_ATTRIBUTE name}.
+	 */
+	private static String mainAttribute(TLStructuredType type) {
+		TLIDColumn annotation = DisplayAnnotations.getIDColumn(type);
+		return annotation == null ? TLNamed.NAME_ATTRIBUTE : annotation.getValue();
+	}
+
+	/**
 	 * The sortable, text-filterable column showing the label of the element a row stands for.
 	 *
 	 * @param label
@@ -275,6 +311,7 @@ public class ScriptResultControl extends ReactPanelControl {
 	private static <R> Column<R, String> resultColumn(Function<? super R, String> label) {
 		return DefaultColumn.<R, String> builder(RESULT_COLUMN, label)
 			.label(I18NConstants.SCRIPT_RESULT_COLUMN)
+			.width(MAIN_COLUMN_WIDTH)
 			.renderer(CellContent::text)
 			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(text -> text))

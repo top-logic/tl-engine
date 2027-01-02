@@ -1169,7 +1169,7 @@
 									<columns>
 										<column
 											attribute="name"
-											width="220"
+											width="250"
 										/>
 										<column attribute="firstName"/>
 										<column attribute="lastName"/>

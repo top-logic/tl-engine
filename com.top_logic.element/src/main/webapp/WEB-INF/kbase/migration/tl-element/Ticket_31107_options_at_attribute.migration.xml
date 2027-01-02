@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Replaces options and filters referenced by name in the stored model (Ticket #31107), and removes
+	the filter from the stored table definition.
+
+	The replacement happens in the pre-processors, since the processors of other migrations read the
+	annotations of the attributes they change. The columns are addressed with their names in the
+	database, since the stored table definition is readable only after all migrations.
+
+	The annotation "options" may also be given at a type.
+
+	The filter "CurrentAttributedDocument" depends on the security parents of a folder that the
+	application configures. It cannot be replaced in general and is kept.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31107_options_at_attribute"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-element"
+		/>
+	</dependencies>
+	<pre-processors>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltTableDefinitionBaselineProcessor"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_31107_options_at_attribute.schema.xslt"
+		/>
+		<processor class="com.top_logic.element.model.migration.XsltModelBaselineProcessor"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="META_ATTRIBUTE"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="META_ELEMENT"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="TL_DATATYPE"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="FAST_LIST"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="FAST_LIST_ELT"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="TL_MODULE"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="TL_MODEL"
+			transform="/WEB-INF/kbase/migration/tl-element/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+	</pre-processors>
+</migration>

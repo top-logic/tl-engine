@@ -262,6 +262,36 @@ public class SizeConversion implements PropertyValueConversion {
 
 The rule gets the application value and returns the one of the target property, or `null` for no value. An exception marks a value that cannot be converted. The rule cannot access the knowledge base, since the processors of a migration run before it is started. A `<migration-script>` is no alternative: it runs as startup action, when the old values are already deleted.
 
+## Changing annotations without losing own settings
+
+The model can be changed in the running application, too. A migration that replaces an annotation of a delivered attribute can keep such a change:
+
+```xml
+<processors>
+	<remove-annotations name="my.module:MyType#owner">
+		<annotation class="com.top_logic.element.config.annotation.TLOptions">
+			<annotations>
+				<options>
+					<options-by-expression function="x -> all(`my.module:Owner`)"/>
+				</options>
+			</annotations>
+		</annotation>
+	</remove-annotations>
+	<add-annotations name="my.module:MyType#number"
+		only-if-absent="true"
+	>
+		<annotations>
+			<label-position value="above-value"/>
+		</annotations>
+	</add-annotations>
+</processors>
+```
+
+- `<remove-annotations>` removes an annotation with a value in `<annotations>` only if the stored annotation equals this value. Without a value, it always removes the annotation.
+- `<add-annotations>` with `only-if-absent="true"` keeps an annotation of the same type that the attribute already has. By default, it replaces it.
+
+The automatic upgrade of the model at the start of the application does not make this distinction: if an annotation differs between the delivered model and the one of the last start, it replaces the stored annotation in any case. After both processors the two models are equal, so that the automatic upgrade does not touch the attribute.
+
 ## Replacing `<historic-storage>`
 
 `<historic-storage>` stores a reference to a certain version of an object in four rows of `FLEX_DATA` with the suffixes `_BRC`, `_REV`, `_ID` and `_TYPE`. It is deprecated: a reference with `history-type="historic"` and [`<with-db-columns/>`](doc:persistency/type-systems#references-in-columns) stores the same information in columns of the table.

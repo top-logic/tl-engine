@@ -12,6 +12,7 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.knowledge.service.migration.MigrationContext;
@@ -28,7 +29,7 @@ import com.top_logic.util.TLContext;
 
 /**
  * {@link MigrationProcessor} for adding annotations to a model element. Already existing
- * annotations are replaced.
+ * annotations are replaced, unless {@link Config#isOnlyIfAbsent()} is set.
  * 
  * @see RemoveTLAnnotations
  * @see UpdateTLAnnotations
@@ -44,6 +45,9 @@ public class AddTLAnnotations extends TLModelBaseLineMigrationProcessor<AddTLAnn
 	public interface Config extends TLModelBaseLineMigrationProcessor.Config<AddTLAnnotations>,
 			AnnotatedConfig<TLAnnotation> {
 
+		/** Configuration name of {@link #isOnlyIfAbsent()}. */
+		String ONLY_IF_ABSENT = "only-if-absent";
+
 		/**
 		 * Qualified name of the {@link TLModelPart} to add annotations to.
 		 */
@@ -54,6 +58,17 @@ public class AddTLAnnotations extends TLModelBaseLineMigrationProcessor<AddTLAnn
 		 * Setter for {@link #getName()}.
 		 */
 		void setName(String value);
+
+		/**
+		 * Whether to add only those annotations that the model element does not have.
+		 *
+		 * <p>
+		 * An annotation of the same type the model element already has is kept, e.g. because it was
+		 * defined in the running application. By default, it is replaced.
+		 * </p>
+		 */
+		@Name(ONLY_IF_ABSENT)
+		boolean isOnlyIfAbsent();
 
 	}
 
@@ -83,15 +98,19 @@ public class AddTLAnnotations extends TLModelBaseLineMigrationProcessor<AddTLAnn
 		}
 	}
 
+	private boolean replace() {
+		return !getConfig().isOnlyIfAbsent();
+	}
+
 	private boolean internalDoMigration(MigrationContext context, Log log, PooledConnection connection,
 			Document tlModel) throws Exception {
 		String name = getConfig().getName();
 		int moduleTypeSepIdx = name.indexOf(TLModelUtil.QUALIFIED_NAME_SEPARATOR);
 		if (moduleTypeSepIdx < 0) {
-			_util.addModuleAnnotations(log, connection, name, getConfig());
+			_util.addModuleAnnotations(log, connection, name, getConfig(), replace());
 			if (tlModel != null) {
 				try {
-					MigrationUtils.addModuleAnnotations(log, tlModel, name, getConfig());
+					MigrationUtils.addModuleAnnotations(log, tlModel, name, getConfig(), replace());
 				} catch (MigrationException ex) {
 					log.error("Unable to add annotations to module '" + name + "'.", ex);
 					return false;
@@ -109,7 +128,7 @@ public class AddTLAnnotations extends TLModelBaseLineMigrationProcessor<AddTLAnn
 		if (typePartSepIdx < 0) {
 			String typeName = name.substring(moduleTypeSepIdx + 1);
 			if (module != null) {
-				_util.addTypeAnnotations(log, connection, module, typeName, getConfig());
+				_util.addTypeAnnotations(log, connection, module, typeName, getConfig(), replace());
 			}
 			if (tlModel != null) {
 				try {
@@ -139,7 +158,7 @@ public class AddTLAnnotations extends TLModelBaseLineMigrationProcessor<AddTLAnn
 			if (type == null) {
 				log.info("No type '" + TLModelUtil.qualifiedName(moduleName, typeName) + "' found.", Log.WARN);
 			} else {
-				_util.addTypePartAnnotations(log, connection, type, partName, getConfig());
+				_util.addTypePartAnnotations(log, connection, type, partName, getConfig(), replace());
 			}
 		}
 		if (tlModel != null) {
@@ -168,7 +187,7 @@ public class AddTLAnnotations extends TLModelBaseLineMigrationProcessor<AddTLAnn
 			log.info("No type '" + TLModelUtil.qualifiedName(moduleName, typeName) + "' found.", Log.WARN);
 			return;
 		}
-		MigrationUtils.addTypePartAnnotations(log, type, partName, getConfig());
+		MigrationUtils.addTypePartAnnotations(log, type, partName, getConfig(), replace());
 	}
 
 	private void addTypeAnnotations(Log log, Document document, String moduleName, String typeName)
@@ -180,7 +199,7 @@ public class AddTLAnnotations extends TLModelBaseLineMigrationProcessor<AddTLAnn
 			log.info("No module with name '" + moduleName + "' found.", Log.WARN);
 			return;
 		}
-		MigrationUtils.addTypeAnnotations(log, module, typeName, getConfig());
+		MigrationUtils.addTypeAnnotations(log, module, typeName, getConfig(), replace());
 	}
 
 }

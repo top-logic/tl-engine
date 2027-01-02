@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Replaces options and filters of tl-contact referenced by name in the stored model (Ticket #31107).
+
+	The replacement happens in the pre-processors, since the processors of other migrations read the
+	annotations of the attributes they change. The columns are addressed with their names in the
+	database, since the stored table definition is readable only after all migrations.
+
+	The head and the members of an organizational unit have no options of their own: The type of the
+	attributes has the offered contacts as its only instances. Options defined in the application are
+	kept.
+
+	The number of an organizational unit is the default value of its attribute.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31107_options_at_attribute"
+		module="tl-contact"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_31107_options_at_attribute"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-contact"
+		/>
+	</dependencies>
+	<pre-processors>
+		<processor class="com.top_logic.element.model.migration.XsltModelBaselineProcessor"
+			transform="/WEB-INF/kbase/migration/tl-contact/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="META_ATTRIBUTE"
+			transform="/WEB-INF/kbase/migration/tl-contact/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="META_ELEMENT"
+			transform="/WEB-INF/kbase/migration/tl-contact/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="TL_DATATYPE"
+			transform="/WEB-INF/kbase/migration/tl-contact/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="FAST_LIST"
+			transform="/WEB-INF/kbase/migration/tl-contact/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="TL_MODULE"
+			transform="/WEB-INF/kbase/migration/tl-contact/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+	</pre-processors>
+	<processors>
+		<remove-annotations name="orgStructure:OrgUnit.base#boss">
+			<annotation class="com.top_logic.element.config.annotation.TLOptions">
+				<annotations>
+					<options>
+						<options-by-expression function="x -> all(`Contacts:PersonContact`)"/>
+					</options>
+				</annotations>
+			</annotation>
+		</remove-annotations>
+		<remove-annotations name="orgStructure:OrgUnit.base#member">
+			<annotation class="com.top_logic.element.config.annotation.TLOptions">
+				<annotations>
+					<options>
+						<options-by-expression function="x -> all(`Contacts:PersonContact`)"/>
+					</options>
+				</annotations>
+			</annotation>
+		</remove-annotations>
+		<add-annotations name="orgStructure:OrgUnit.base#orgID"
+			only-if-absent="true"
+		>
+			<annotations>
+				<default-value>
+					<provider class="com.top_logic.element.structured.util.NumberHandlerDefaultProvider"
+						number-pattern="00000"
+						pattern="O%NUMBER%"
+						sequence-name="OrgUnit"
+					/>
+				</default-value>
+			</annotations>
+		</add-annotations>
+	</processors>
+</migration>

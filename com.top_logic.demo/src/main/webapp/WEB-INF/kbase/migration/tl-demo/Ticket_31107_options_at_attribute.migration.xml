@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Replaces options and filters of tl-demo referenced by name in the stored model (Ticket #31107).
+
+	The replacement happens in the pre-processors, since the processors of other migrations read the
+	annotations of the attributes they change. The columns are addressed with their names in the
+	database, since the stored table definition is readable only after all migrations.
+
+	The replacement does not know the name of the attribute it changes. The processors write the
+	options in the form of the model, where the model has a script of its own.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31107_options_at_attribute"
+		module="tl-demo"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_31107_options_at_attribute"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_31107_options_at_attribute"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-security-selfservice"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-layout-formeditor"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_29715_mail_url"
+			module="tl-mail"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-bpe"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_remove_search_lucene"
+			module="tl-bpe-app"
+		/>
+		<dependency name="Ticket_30712_remove_search_lucene"
+			module="tl-doc"
+		/>
+		<dependency name="Ticket_31106_computed_attributes"
+			module="tl-demo"
+		/>
+	</dependencies>
+	<pre-processors>
+		<processor class="com.top_logic.element.model.migration.XsltModelBaselineProcessor"
+			transform="/WEB-INF/kbase/migration/tl-demo/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="META_ATTRIBUTE"
+			transform="/WEB-INF/kbase/migration/tl-demo/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="META_ELEMENT"
+			transform="/WEB-INF/kbase/migration/tl-demo/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="TL_DATATYPE"
+			transform="/WEB-INF/kbase/migration/tl-demo/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltColumnProcessor"
+			column="ANNOTATIONS"
+			raw-table-names="true"
+			table="FAST_LIST"
+			transform="/WEB-INF/kbase/migration/tl-demo/Ticket_31107_options_at_attribute.transform.xslt"
+		/>
+	</pre-processors>
+	<processors>
+		<add-annotations name="DemoTypes:DemoTypes.A#list">
+			<annotations>
+				<options>
+					<options-by-expression>
+						<function><![CDATA[// All siblings with an even number in their name
+x -> {
+    even = regex("[02468]([^0-9]|$)");
+    $x.get(`tl.element:StructuredElement#parent`)
+        .get(`tl.element:StructuredElementContainer#children`)
+        .filter(s -> $s != $x)
+        .filter(s -> $even.regexSearch($s.get(`DemoTypes:DemoTypes.All#name`)))
+}]]></function>
+					</options-by-expression>
+				</options>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="DemoPlain:DemoPlain.A#typedWrapperFiltered">
+			<annotations>
+				<options>
+					<options-by-expression function="x -> all(`DemoPlain:DemoPlain.A`).filter(o -> $o.get(`DemoPlain:DemoPlain.A#boolean`))"/>
+				</options>
+			</annotations>
+		</add-annotations>
+	</processors>
+</migration>

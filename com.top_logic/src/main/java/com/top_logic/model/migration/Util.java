@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import javax.xml.stream.XMLStreamException;
@@ -2681,9 +2682,12 @@ public class Util {
 
 	/**
 	 * Removes the given annotations from {@link TLModule#getAnnotations()}.
+	 *
+	 * @param toRemove
+	 *        Decides which annotations are removed.
 	 */
 	public void removeModuleAnnotations(Log log, PooledConnection con, String moduleName,
-			Collection<Class<? extends TLAnnotation>> toRemove)
+			Predicate<? super TLAnnotation> toRemove)
 			throws SQLException, MigrationException {
 		String moduleAnnotations = getModuleAnnotations(log, con, TLContext.TRUNK_ID, moduleName);
 		if (moduleAnnotations == null) {
@@ -2701,9 +2705,13 @@ public class Util {
 
 	/**
 	 * Adds the given annotations increment to {@link TLModule#getAnnotations()}.
+	 *
+	 * @param replace
+	 *        Whether an added annotation replaces an existing one of the same type. Otherwise, the
+	 *        existing one is kept.
 	 */
 	public void addModuleAnnotations(Log log, PooledConnection con, String moduleName,
-			AnnotatedConfig<? extends TLAnnotation> increment)
+			AnnotatedConfig<? extends TLAnnotation> increment, boolean replace)
 			throws SQLException, MigrationException {
 		String moduleAnnotations = getModuleAnnotations(log, con, TLContext.TRUNK_ID, moduleName);
 		if (moduleAnnotations == null) {
@@ -2712,7 +2720,7 @@ public class Util {
 		}
 		AnnotatedConfig<? extends TLAnnotation> newAnnotations;
 		try {
-			newAnnotations = addAnnotations(moduleAnnotations, increment);
+			newAnnotations = addAnnotations(moduleAnnotations, increment, replace);
 		} catch (ConfigurationException ex) {
 			throw new MigrationException("Unable to parse annotations for module '" + moduleName + "'.", ex);
 		}
@@ -2721,18 +2729,13 @@ public class Util {
 
 	@SuppressWarnings({ "rawtypes", "unchecked" })
 	private AnnotatedConfig<? extends TLAnnotation> removeAnnotations(String persistentAnnotations,
-			Collection<Class<? extends TLAnnotation>> toRemove) throws ConfigurationException {
+			Predicate<? super TLAnnotation> toRemove) throws ConfigurationException {
 		AnnotatedConfig newAnnotations;
 		if (persistentAnnotations.isEmpty()) {
 			newAnnotations = TypedConfiguration.newConfigItem(AnnotationConfigs.class);
 		} else {
 			newAnnotations = (AnnotatedConfig) TypedConfiguration.fromString(persistentAnnotations);
-			for (Class<? extends TLAnnotation> annotationType : toRemove) {
-				TLAnnotation formerAnnotation = newAnnotations.getAnnotation(annotationType);
-				if (formerAnnotation != null) {
-					newAnnotations.getAnnotations().remove(formerAnnotation);
-				}
-			}
+			newAnnotations.getAnnotations().removeIf(toRemove);
 		}
 		return newAnnotations;
 	}
@@ -2743,11 +2746,16 @@ public class Util {
 	 * 
 	 * @param persistentAnnotations
 	 *        Serialized {@link AnnotationConfigs} or empty.
+	 * @param increment
+	 *        The annotations to add.
+	 * @param replace
+	 *        Whether an added annotation replaces an existing one of the same type. Otherwise, the
+	 *        existing one is kept.
 	 */
 	@SuppressWarnings({ "rawtypes", "unchecked" })
 	@FrameworkInternal
 	public static AnnotatedConfig<? extends TLAnnotation> addAnnotations(String persistentAnnotations,
-			AnnotatedConfig<? extends TLAnnotation> increment) throws ConfigurationException {
+			AnnotatedConfig<? extends TLAnnotation> increment, boolean replace) throws ConfigurationException {
 		AnnotatedConfig newAnnotations;
 		if (persistentAnnotations.isEmpty()) {
 			newAnnotations = increment;
@@ -2757,6 +2765,9 @@ public class Util {
 				TLAnnotation formerAnnotation =
 					newAnnotations.getAnnotation(annotation.getConfigurationInterface());
 				if (formerAnnotation != null) {
+					if (!replace) {
+						continue;
+					}
 					newAnnotations.getAnnotations().remove(formerAnnotation);
 				}
 				newAnnotations.getAnnotations().add(TypedConfiguration.copy(annotation));
@@ -2855,9 +2866,12 @@ public class Util {
 
 	/**
 	 * Removes the given annotations from {@link TLType#getAnnotations()}.
+	 *
+	 * @param toRemove
+	 *        Decides which annotations are removed.
 	 */
 	public void removeTypeAnnotations(Log log, PooledConnection con, Module module, String typeName,
-			Collection<Class<? extends TLAnnotation>> toRemove)
+			Predicate<? super TLAnnotation> toRemove)
 			throws SQLException, MigrationException {
 		boolean success = false;
 		if (!success) {
@@ -2880,22 +2894,25 @@ public class Util {
 
 	/**
 	 * Adds the given annotations increment to {@link TLType#getAnnotations()}.
+	 *
+	 * @param replace
+	 *        Whether an added annotation replaces an existing one of the same type. Otherwise, the
+	 *        existing one is kept.
 	 */
 	public void addTypeAnnotations(Log log, PooledConnection con, Module module, String typeName,
-			AnnotatedConfig<? extends TLAnnotation> increment)
+			AnnotatedConfig<? extends TLAnnotation> increment, boolean replace)
 			throws SQLException, MigrationException {
 		boolean success = false;
 		if (!success) {
-			success = addTypeAnnotations(log, con, module, ApplicationObjectUtil.META_ELEMENT_OBJECT_TYPE, typeName,
-				increment);
+			success = addTypeAnnotations(log, con, module, ApplicationObjectUtil.META_ELEMENT_OBJECT_TYPE, typeName,				increment, replace);
 		}
 		if (!success) {
 			success =
-				addTypeAnnotations(log, con, module, TlModelFactory.KO_NAME_TL_ENUMERATION, typeName, increment);
+				addTypeAnnotations(log, con, module, TlModelFactory.KO_NAME_TL_ENUMERATION, typeName, increment, replace);
 		}
 		if (!success) {
 			success =
-				addTypeAnnotations(log, con, module, TlModelFactory.KO_NAME_TL_PRIMITIVE, typeName, increment);
+				addTypeAnnotations(log, con, module, TlModelFactory.KO_NAME_TL_PRIMITIVE, typeName, increment, replace);
 		}
 		if (!success) {
 			String qTypeName = TLModelUtil.qualifiedName(module.getModuleName(), typeName);
@@ -2904,7 +2921,7 @@ public class Util {
 	}
 
 	private boolean removeTypeAnnotations(Log log, PooledConnection con, Module module, String table, String typeName,
-			Collection<Class<? extends TLAnnotation>> toRemove)
+			Predicate<? super TLAnnotation> toRemove)
 			throws SQLException, MigrationException {
 		String currentAnnotations = getTypeAnnotations(log, con, module, table, typeName);
 		if (currentAnnotations == null) {
@@ -2922,7 +2939,7 @@ public class Util {
 	}
 
 	private boolean addTypeAnnotations(Log log, PooledConnection con, Module module, String table, String typeName,
-			AnnotatedConfig<? extends TLAnnotation> annotations)
+			AnnotatedConfig<? extends TLAnnotation> annotations, boolean replace)
 			throws SQLException, MigrationException {
 		String currentAnnotations = getTypeAnnotations(log, con, module, table, typeName);
 		if (currentAnnotations == null) {
@@ -2930,7 +2947,7 @@ public class Util {
 		}
 		AnnotatedConfig<? extends TLAnnotation> newAnnotations;
 		try {
-			newAnnotations = addAnnotations(currentAnnotations, annotations);
+			newAnnotations = addAnnotations(currentAnnotations, annotations, replace);
 		} catch (ConfigurationException ex) {
 			String qTypeName = TLModelUtil.qualifiedName(module.getModuleName(), typeName);
 			throw new MigrationException("Unable to parse annotations for type '" + qTypeName + "'.", ex);
@@ -3029,9 +3046,12 @@ public class Util {
 
 	/**
 	 * Removes the given annotations from{@link TLTypePart#getAnnotations()}.
+	 *
+	 * @param toRemove
+	 *        Decides which annotations are removed.
 	 */
 	public void removeTypePartAnnotations(Log log, PooledConnection con, Type owner, String partName,
-			Collection<Class<? extends TLAnnotation>> toRemove)
+			Predicate<? super TLAnnotation> toRemove)
 			throws SQLException, MigrationException {
 		boolean success = false;
 		if (!success) {
@@ -3051,18 +3071,22 @@ public class Util {
 
 	/**
 	 * Adds the given annotations increment to {@link TLTypePart#getAnnotations()}.
+	 *
+	 * @param replace
+	 *        Whether an added annotation replaces an existing one of the same type. Otherwise, the
+	 *        existing one is kept.
 	 */
 	public void addTypePartAnnotations(Log log, PooledConnection con, Type owner, String partName,
-			AnnotatedConfig<? extends TLAnnotation> increment)
+			AnnotatedConfig<? extends TLAnnotation> increment, boolean replace)
 			throws SQLException, MigrationException {
 		boolean success = false;
 		if (!success) {
 			success = addTypePartAnnotations(log, con, owner, ApplicationObjectUtil.META_ATTRIBUTE_OBJECT_TYPE,
-				partName, increment);
+				partName, increment, replace);
 		}
 		if (!success) {
 			success =
-				addTypePartAnnotations(log, con, owner, TlModelFactory.KO_NAME_TL_CLASSIFIER, partName, increment);
+				addTypePartAnnotations(log, con, owner, TlModelFactory.KO_NAME_TL_CLASSIFIER, partName, increment, replace);
 		}
 		if (!success) {
 			String qPartName = TLModelUtil.qualifiedName(owner.getModule().getModuleName(), owner.getTypeName(), partName);
@@ -3071,7 +3095,7 @@ public class Util {
 	}
 
 	private boolean removeTypePartAnnotations(Log log, PooledConnection con, Type owner, String table, String partName,
-			Collection<Class<? extends TLAnnotation>> toRemove)
+			Predicate<? super TLAnnotation> toRemove)
 			throws SQLException, MigrationException {
 		String currentAnnotations = getTypePartAnnotations(log, con, owner, table, partName);
 		if (currentAnnotations == null) {
@@ -3090,7 +3114,7 @@ public class Util {
 	}
 
 	private boolean addTypePartAnnotations(Log log, PooledConnection con, Type owner, String table, String partName,
-			AnnotatedConfig<? extends TLAnnotation> annotations)
+			AnnotatedConfig<? extends TLAnnotation> annotations, boolean replace)
 			throws SQLException, MigrationException {
 		String currentAnnotations = getTypePartAnnotations(log, con, owner, table, partName);
 		if (currentAnnotations == null) {
@@ -3098,7 +3122,7 @@ public class Util {
 		}
 		AnnotatedConfig<? extends TLAnnotation> newAnnotations;
 		try {
-			newAnnotations = addAnnotations(currentAnnotations, annotations);
+			newAnnotations = addAnnotations(currentAnnotations, annotations, replace);
 		} catch (ConfigurationException ex) {
 			String qTypePartName =
 				TLModelUtil.qualifiedName(owner.getModule().getModuleName(), owner.getTypeName(), partName);

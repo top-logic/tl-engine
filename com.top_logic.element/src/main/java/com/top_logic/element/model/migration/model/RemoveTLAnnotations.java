@@ -5,25 +5,26 @@
  */
 package com.top_logic.element.model.migration.model;
 
+import java.util.Collection;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.function.Predicate;
 
 import org.w3c.dom.Document;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Log;
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.model.TLModelPart;
+import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.migration.Util;
 import com.top_logic.model.migration.data.Module;
@@ -72,7 +73,7 @@ public class RemoveTLAnnotations extends TLModelBaseLineMigrationProcessor<Remov
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
-	public interface AnnotationConfig extends ConfigurationItem {
+	public interface AnnotationConfig extends AnnotatedConfig<TLAnnotation> {
 
 		/** Configuration name of {@link #getAnnotationClass()}. */
 		String CLASS = "class";
@@ -88,6 +89,18 @@ public class RemoveTLAnnotations extends TLModelBaseLineMigrationProcessor<Remov
 		 * Setter for {@link #getAnnotationClass()}.
 		 */
 		void setAnnotationClass(Class<? extends TLAnnotation> value);
+
+		/**
+		 * The value of the annotation to remove.
+		 *
+		 * <p>
+		 * If given, the annotation is removed only if it equals this value. Another value, e.g. one
+		 * that was defined in the running application, is kept. Without a value, the annotation is
+		 * always removed.
+		 * </p>
+		 */
+		@Override
+		Collection<TLAnnotation> getAnnotations();
 	}
 
 	private Util _util;
@@ -116,14 +129,24 @@ public class RemoveTLAnnotations extends TLModelBaseLineMigrationProcessor<Remov
 		}
 	}
 
+	private boolean isToRemove(TLAnnotation annotation) {
+		AnnotationConfig removal = getConfig().getAnnotations()
+			.stream()
+			.filter(candidate -> candidate.getAnnotationClass() == annotation.getConfigurationInterface())
+			.findFirst()
+			.orElse(null);
+		if (removal == null) {
+			return false;
+		}
+		return removal.getAnnotations().isEmpty() || removal.getAnnotations()
+			.stream()
+			.anyMatch(value -> ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(value, annotation));
+	}
+
 	private boolean internalDoMigration(MigrationContext context, Log log, PooledConnection connection,
 			Document tlModel) throws Exception {
 		String name = getConfig().getName();
-		Set<Class<? extends TLAnnotation>> toRemove =
-			getConfig().getAnnotations()
-				.stream()
-				.map(AnnotationConfig::getAnnotationClass)
-				.collect(Collectors.toSet());
+		Predicate<TLAnnotation> toRemove = this::isToRemove;
 		int moduleTypeSepIdx = name.indexOf(TLModelUtil.QUALIFIED_NAME_SEPARATOR);
 		if (moduleTypeSepIdx < 0) {
 			_util.removeModuleAnnotations(log, connection, name, toRemove);
@@ -155,7 +178,7 @@ public class RemoveTLAnnotations extends TLModelBaseLineMigrationProcessor<Remov
 	}
 
 	private boolean migratePart(Log log, PooledConnection connection, Document tlModel, Module module, String name,
-			int moduleTypeSepIdx, int typePartSepIdx, Set<Class<? extends TLAnnotation>> toRemove) throws Exception {
+			int moduleTypeSepIdx, int typePartSepIdx, Predicate<TLAnnotation> toRemove) throws Exception {
 		String moduleName = name.substring(0, moduleTypeSepIdx);
 		String typeName = name.substring(moduleTypeSepIdx + 1, typePartSepIdx);
 		String partName = name.substring(typePartSepIdx + 1);

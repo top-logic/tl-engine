@@ -7,6 +7,7 @@ package com.top_logic.ai.core.migration;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -132,6 +133,13 @@ public class TestMigrationScheduling extends BasicTestCase {
 	/** The migration that replaces the navigation steps of the computed attributes. */
 	private static final String COMPUTED_ATTRIBUTES = "Ticket_31106_computed_attributes";
 
+	/** The migration of the engine modules that replaces the options and filters referenced by name. */
+	private static final String OPTIONS_AT_ATTRIBUTE = "Ticket_31107_options_at_attribute";
+
+	private static final String TL_ELEMENT = "tl-element";
+
+	private static final String TL_CONTACT = "tl-contact";
+
 	/**
 	 * The engine versions a database created or last started by tl-ai 2.0.4 stores - the heads of
 	 * 8.0.0-alpha8, read from such a database.
@@ -202,8 +210,16 @@ public class TestMigrationScheduling extends BasicTestCase {
 
 	private static Map<String, String> current() {
 		Map<String, String> result = new LinkedHashMap<>(ALPHA5_OF_8_1);
-		result.put("tl-element", COMPUTED_ATTRIBUTES);
-		result.put("tl-contact", COMPUTED_ATTRIBUTES);
+		result.put(TL_ELEMENT, OPTIONS_AT_ATTRIBUTE);
+		result.put(TL_CONTACT, OPTIONS_AT_ATTRIBUTE);
+		return result;
+	}
+
+	/** The engine versions of a database whose last migration was {@link #COMPUTED_ATTRIBUTES}. */
+	private static Map<String, String> beforeOptionsAtAttribute() {
+		Map<String, String> result = new LinkedHashMap<>(CURRENT);
+		result.put(TL_ELEMENT, COMPUTED_ATTRIBUTES);
+		result.put(TL_CONTACT, COMPUTED_ATTRIBUTES);
 		return result;
 	}
 
@@ -323,6 +339,43 @@ public class TestMigrationScheduling extends BasicTestCase {
 	}
 
 	/**
+	 * The options and filters referenced by name are replaced on a database of each preview release,
+	 * after the computed attributes, with and without a migration of the application written on that
+	 * release.
+	 */
+	public void testOptionsAtAttribute() throws Exception {
+		for (String module : List.of(TL_ELEMENT, TL_CONTACT)) {
+			for (String application : Arrays.asList(null, CONVERSATION_PROMPT)) {
+				assertLast(pending(module, ALPHA3_OF_8_1, CONVERSATION_PROMPT, application));
+				assertLast(pending(module, ALPHA4_OF_8_1, CONVERSATION_PROMPT, application));
+			}
+			for (String application : Arrays.asList(null, TICKET_30712)) {
+				assertLast(pending(module, ALPHA5_OF_8_1, TICKET_30712, application));
+			}
+			assertLast(pending(module, ALPHA8, ISSUE_230, ISSUE_230));
+		}
+	}
+
+	private static void assertLast(List<String> pending) {
+		int size = pending.size();
+		assertTrue("Not scheduled: " + pending, size >= 2);
+		assertEquals(List.of(COMPUTED_ATTRIBUTES, OPTIONS_AT_ATTRIBUTE), pending.subList(size - 2, size));
+	}
+
+	/**
+	 * On a database that has executed {@link #COMPUTED_ATTRIBUTES}, only the migration of the options
+	 * is left, and no migration of {@code tl-ai-core}.
+	 */
+	public void testOptionsAtAttributeAfterComputedAttributes() throws Exception {
+		Map<String, String> versions = beforeOptionsAtAttribute();
+		for (String application : Arrays.asList(null, COMPUTED_ATTRIBUTES)) {
+			assertEquals(List.of(OPTIONS_AT_ATTRIBUTE), pending(TL_ELEMENT, versions, COMPUTED_ATTRIBUTES, application));
+			assertEquals(List.of(OPTIONS_AT_ATTRIBUTE), pending(TL_CONTACT, versions, COMPUTED_ATTRIBUTES, application));
+			assertEquals(List.of(), pending(versions, COMPUTED_ATTRIBUTES, application));
+		}
+	}
+
+	/**
 	 * The {@code tl-ai-core} migrations the engine schedules on a database with the engine versions
 	 * {@link #ALPHA8}.
 	 *
@@ -348,6 +401,17 @@ public class TestMigrationScheduling extends BasicTestCase {
 	 */
 	private List<String> pending(Map<String, String> engineVersions, String storedVersion, String appDependency)
 			throws Exception {
+		return pending(MODULE, engineVersions, storedVersion, appDependency);
+	}
+
+	/**
+	 * The migrations of the given module the engine schedules on a database with the given stored
+	 * versions.
+	 *
+	 * @see #pending(Map, String, String)
+	 */
+	private List<String> pending(String scheduledModule, Map<String, String> engineVersions, String storedVersion,
+			String appDependency) throws Exception {
 		List<String> modules = new ArrayList<>(MigrationUtil.getMigrationModules());
 		assertTrue("Not a migration module in this setup: " + modules, modules.contains(MODULE));
 
@@ -388,7 +452,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 
 		return migrations.stream()
 			.map(MigrationConfig::getVersion)
-			.filter(v -> MODULE.equals(v.getModule()))
+			.filter(v -> scheduledModule.equals(v.getModule()))
 			.map(Version::getName)
 			.collect(Collectors.toList());
 	}

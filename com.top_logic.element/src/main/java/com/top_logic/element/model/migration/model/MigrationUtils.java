@@ -8,8 +8,6 @@ package com.top_logic.element.model.migration.model;
 
 import java.io.StringWriter;
 import java.sql.SQLException;
-import java.util.Collection;
-import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -718,9 +716,13 @@ public class MigrationUtils {
 
 	/**
 	 * Adds the given annotations increment to {@link TLModule#getAnnotations()}.
+	 *
+	 * @param replace
+	 *        Whether an added annotation replaces an existing one of the same type. Otherwise, the
+	 *        existing one is kept.
 	 */
 	public static void addModuleAnnotations(Log log, Document model, String moduleName,
-			AnnotatedConfig<? extends TLAnnotation> increment) throws MigrationException {
+			AnnotatedConfig<? extends TLAnnotation> increment, boolean replace) throws MigrationException {
 		Element module;
 		try {
 			module = getTLModuleOrFail(model, moduleName);
@@ -729,14 +731,14 @@ public class MigrationUtils {
 			return;
 		}
 		try {
-			addModelPartAnnotations(log, module, increment);
+			addModelPartAnnotations(log, module, increment, replace);
 		} catch (ConfigurationException ex) {
 			throw new MigrationException("Unable to parse annotations for module '" + moduleName + "'.", ex);
 		}
 	}
 
 	private static void addModelPartAnnotations(Log log, Element part,
-			AnnotatedConfig<? extends TLAnnotation> increment)
+			AnnotatedConfig<? extends TLAnnotation> increment, boolean replace)
 			throws ConfigurationException {
 		Element moduleAnnotations = getModelPartAnnotations(log, part);
 		AnnotatedConfig<? extends TLAnnotation> newAnnotations;
@@ -746,7 +748,7 @@ public class MigrationUtils {
 		} else {
 			baseAnnotations = toAnnotationConfigs(moduleAnnotations);
 		}
-		newAnnotations = Util.addAnnotations(baseAnnotations, increment);
+		newAnnotations = Util.addAnnotations(baseAnnotations, increment, replace);
 		updateModelPartAnnotations(log, part, moduleAnnotations, Util.toString(newAnnotations));
 	}
 
@@ -761,15 +763,11 @@ public class MigrationUtils {
 	}
 
 	private static boolean removeModelPartAnnotations(Log log, Element part,
-			Collection<? extends Class<? extends TLAnnotation>> toRemove) {
-		if (toRemove.isEmpty()) {
-			return false;
-		}
+			Predicate<? super TLAnnotation> toRemove) {
 		Element moduleAnnotations = getModelPartAnnotations(log, part);
 		if (moduleAnnotations == null) {
 			return false;
 		}
-		boolean changes = false;
 		AnnotationConfigs annotationConfigs;
 		try {
 			annotationConfigs = Util.parsePersistentAnnotations(toAnnotationConfigs(moduleAnnotations));
@@ -777,13 +775,7 @@ public class MigrationUtils {
 			log.error("Unable to parse anntations for part '" + part.getTagName() + "'.", ex);
 			return false;
 		}
-		for (Class<? extends TLAnnotation> annotationClass : toRemove) {
-			TLAnnotation existingAnnotation = annotationConfigs.getAnnotation(annotationClass);
-			if (existingAnnotation != null) {
-				changes = true;
-				annotationConfigs.getAnnotations().remove(existingAnnotation);
-			}
-		}
+		boolean changes = annotationConfigs.getAnnotations().removeIf(toRemove);
 		if (changes) {
 			updateModelPartAnnotations(log, part, moduleAnnotations, Util.toString(annotationConfigs));
 		}
@@ -859,9 +851,13 @@ public class MigrationUtils {
 
 	/**
 	 * Adds the given annotations increment to {@link TLType#getAnnotations()}.
+	 *
+	 * @param replace
+	 *        Whether an added annotation replaces an existing one of the same type. Otherwise, the
+	 *        existing one is kept.
 	 */
 	public static void addTypeAnnotations(Log log, Element module, String typeName,
-			AnnotatedConfig<? extends TLAnnotation> annotations) throws MigrationException {
+			AnnotatedConfig<? extends TLAnnotation> annotations, boolean replace) throws MigrationException {
 		Element type;
 		try {
 			type = getTLTypeOrFail(log, module, typeName);
@@ -872,7 +868,7 @@ public class MigrationUtils {
 		}
 
 		try {
-			addModelPartAnnotations(log, type, annotations);
+			addModelPartAnnotations(log, type, annotations, replace);
 		} catch (ConfigurationException ex) {
 			String qTypeName = TLModelUtil.qualifiedName(name(module), typeName);
 			throw new MigrationException("Unable to parse annotations for type '" + qTypeName + "'.", ex);
@@ -881,9 +877,13 @@ public class MigrationUtils {
 
 	/**
 	 * Adds the given annotations increment to {@link TLTypePart#getAnnotations()}.
+	 *
+	 * @param replace
+	 *        Whether an added annotation replaces an existing one of the same type. Otherwise, the
+	 *        existing one is kept.
 	 */
 	public static void addTypePartAnnotations(Log log, Element owner, String partName,
-			AnnotatedConfig<? extends TLAnnotation> increment) throws MigrationException {
+			AnnotatedConfig<? extends TLAnnotation> increment, boolean replace) throws MigrationException {
 		Element part;
 		try {
 			part = getTLTypePartOrFail(log, owner, partName);
@@ -893,7 +893,7 @@ public class MigrationUtils {
 			return;
 		}
 		try {
-			addModelPartAnnotations(log, part, increment);
+			addModelPartAnnotations(log, part, increment, replace);
 		} catch (ConfigurationException ex) {
 			throw new MigrationException("Unable to parse annotations for part '" + name(owner)
 					+ TLModelUtil.QUALIFIED_NAME_PART_SEPARATOR + partName + "'.",
@@ -1204,7 +1204,7 @@ public class MigrationUtils {
 	 * @return Whether the model baseline was changed.
 	 */
 	public static boolean removeModuleAnnotations(Log log, Document tlModel, String moduleName,
-			Collection<? extends Class<? extends TLAnnotation>> toRemove) {
+			Predicate<? super TLAnnotation> toRemove) {
 		Element module;
 		try {
 			module = getTLModuleOrFail(tlModel, moduleName);
@@ -1226,7 +1226,7 @@ public class MigrationUtils {
 	 */
 	public static boolean removeTypeAnnotations(Log log, Document tlModel,
 			String moduleName, String typeName,
-			Set<Class<? extends TLAnnotation>> toRemove) {
+			Predicate<? super TLAnnotation> toRemove) {
 		Element type;
 		try {
 			Element module = getTLModuleOrFail(tlModel, moduleName);
@@ -1249,7 +1249,7 @@ public class MigrationUtils {
 	 */
 	public static boolean removeTypePartAnnotations(Log log, Document tlModel,
 			String moduleName, String typeName, String partName,
-			Set<Class<? extends TLAnnotation>> toRemove) {
+			Predicate<? super TLAnnotation> toRemove) {
 		Element part;
 		try {
 			Element module = getTLModuleOrFail(tlModel, moduleName);

@@ -48,17 +48,17 @@ public class SequenceIdGenerator implements NumberHandler {
 	public static final String SEQUENCE_SUFFIX = "_SequenceId";
 
 	/**
-	 * @see ConfiguredNumberHandler.UIConfig#getNumberPattern()
+	 * @see NumberHandlerDefaultProvider.Config#getNumberPattern()
 	 */
 	public static final String NUMBER_PLACEHOLDER = "%NUMBER%";
 
 	/**
-	 * @see ConfiguredNumberHandler.UIConfig#getDatePattern()
+	 * @see NumberHandlerDefaultProvider.Config#getDatePattern()
 	 */
 	public static final String DATE_PLACEHOLDER = "%DATE%";
 
 	/**
-	 * @see ConfiguredNumberHandler.UIConfig#getDynamicSequenceName()
+	 * @see NumberHandlerDefaultProvider.Config#getDynamicSequenceName()
 	 */
 	public static final String OBJECT_PLACEHOLDER = "%OBJECT%";
 
@@ -87,15 +87,15 @@ public class SequenceIdGenerator implements NumberHandler {
 	 *        The base name of the sequence to use. Generators with the same value take numbers from
 	 *        the same number group.
 	 * @param idPattern
-	 *        See {@link ConfiguredNumberHandler.UIConfig#getPattern()}.
+	 *        See {@link NumberHandlerDefaultProvider.Config#getPattern()}.
 	 * @param numberPattern
-	 *        See {@link ConfiguredNumberHandler.UIConfig#getNumberPattern()}.
+	 *        See {@link NumberHandlerDefaultProvider.Config#getNumberPattern()}.
 	 * @param datePattern
-	 *        See {@link ConfiguredNumberHandler.UIConfig#getDatePattern()}.
+	 *        See {@link NumberHandlerDefaultProvider.Config#getDatePattern()}.
 	 * @param dynamicSequenceName
-	 *        See {@link ConfiguredNumberHandler.UIConfig#getDynamicSequenceName()}.
+	 *        See {@link NumberHandlerDefaultProvider.Config#getDynamicSequenceName()}.
 	 * @param retryCount
-	 *        See {@link ConfiguredNumberHandler.Config#getRetryCount()}.
+	 *        How often allocating a number is tried, before {@link #generateId(Object)} fails.
 	 */
 	public SequenceIdGenerator(String sequenceName, String idPattern, String numberPattern, String datePattern,
 			DynamicSequenceName dynamicSequenceName, int retryCount) {
@@ -148,7 +148,7 @@ public class SequenceIdGenerator implements NumberHandler {
 
 			return result;
 		} catch (SQLException e) {
-			Logger.error("Unable to generate number due to SQLException.", e, ConfiguredNumberHandler.class);
+			Logger.error("Unable to generate number due to SQLException.", e, SequenceIdGenerator.class);
 			throw (GenerateNumberException) new GenerateNumberException(
 				"Unable to generate number due to SQLException.").initCause(e);
 		}

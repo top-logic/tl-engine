@@ -33,7 +33,6 @@ import com.top_logic.element.core.TLElementVisitor;
 import com.top_logic.element.core.TraversalFactory;
 import com.top_logic.element.core.util.AllElementVisitor;
 import com.top_logic.element.structured.StructuredElement;
-import com.top_logic.element.structured.util.NumberHandlerFactory;
 import com.top_logic.importer.excel.transformer.Transformer;
 import com.top_logic.importer.logger.ImportLogger;
 import com.top_logic.importer.logger.ImportMessageLogger;
@@ -260,7 +259,6 @@ public class TestExcelTransformerWrappers extends AbstractTestExcelTransformer {
 		test = new CreateDefaultTestContacts(test);
 		test = ServiceTestSetup.createSetup(ThreadContextDecorator.INSTANCE, test,
 			LabelProviderService.Module.INSTANCE,
-			NumberHandlerFactory.Module.INSTANCE,
 			ModelService.Module.INSTANCE);
 
 		return PersonManagerSetup.createPersonManagerSetup(test);

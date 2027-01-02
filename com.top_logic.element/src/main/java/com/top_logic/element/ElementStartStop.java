@@ -21,18 +21,12 @@ public class ElementStartStop extends StartStopListener {
     @Override
 	protected void initSubClassHook(ServletContext aContext) throws Exception {
         this.setupElementFactories();
-		this.setupNumberHandler();
 
         this.setupInitialDisplayDescriptions();
         
         // Cannot call this later alas this result in some strange dependencies
         super.initSubClassHook(aContext);
     }
-
-	/** This method sets up the default number handler. */
-	protected void setupNumberHandler() throws Exception {
-		// Ignore.
-	}
 
     /**
      * Setup all the meta factories for your project.

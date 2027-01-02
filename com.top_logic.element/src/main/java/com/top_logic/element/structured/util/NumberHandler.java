@@ -5,9 +5,6 @@
  */
 package com.top_logic.element.structured.util;
 
-import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.NamedConfigMandatory;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 
 /**
@@ -17,16 +14,6 @@ import com.top_logic.basic.config.annotation.Label;
  */
 @Label("ID generator")
 public interface NumberHandler {
-
-	/**
-	 * {@link ConfigurationItem} which must be used to configure a number handler.
-	 * 
-	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
-	 */
-	public interface NumberHandlerConfig<I extends NumberHandler>
-			extends PolymorphicConfiguration<I>, NamedConfigMandatory {
-		// Pure sum interface
-	}
 
     /**
 	 * Generates a unique ID in the context of the given object.

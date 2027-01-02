@@ -52,6 +52,13 @@
 							type="tl.core:String"
 						>
 							<annotations>
+								<default-value>
+									<provider class="com.top_logic.element.structured.util.NumberHandlerDefaultProvider"
+										number-pattern="00000"
+										pattern="O%NUMBER%"
+										sequence-name="OrgUnit"
+									/>
+								</default-value>
 								<size-constraint upper-bound="10"/>
 								<sort-order value="20.0"/>
 								<delete-protected/>

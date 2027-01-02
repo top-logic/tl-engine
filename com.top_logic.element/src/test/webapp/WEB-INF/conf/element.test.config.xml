@@ -44,21 +44,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.element.structured.util.NumberHandlerFactory">
-			<instance>
-				<handlers>
-					<handler name="TestConfiguredNumberHandler_testConcurrent"
-						date-pattern="yyyy-MM-dd"
-						number-pattern="0000"
-						pattern="N-%DATE%-%NUMBER%"
-					/>
-					<custom-handler class="test.com.top_logic.element.structured.util.TestConfiguredNumberHandler$NumberHandlerForTest"
-						name="TestConfiguredNumberHandler.Custom"
-					/>
-				</handlers>
-			</instance>
-		</config>
-
 		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
 			<instance class="com.top_logic.element.boundsec.manager.StorageAccessManager">
 				<storage class="com.top_logic.element.boundsec.ElementSecurityStorage"/>

@@ -32,9 +32,9 @@ import com.top_logic.util.error.TopLogicException;
  * {@link DefaultProvider} that creates a default value for an integer attribute from a sequence.
  * 
  * <p>
- * The created identifiers are guaranteed to be continuous. Those identifiers can only be created
- * during the commit of a transaction. Therefore, the attribute that uses this default provider must
- * be hidden in create context.
+ * The created identifiers are guaranteed to be continuous. Therefore, an identifier is only created
+ * in the transaction that creates the object. In a create form, the attribute is still empty and
+ * should be hidden.
  * </p>
  * 
  * @see NumberHandler
@@ -70,8 +70,6 @@ public class SequenceDefaultProvider extends AbstractConfiguredInstance<Sequence
 		 * Using different {@link #getSequenceName()}s result in the same number to be assigned to
 		 * different attributes with such a default specification.
 		 * </p>
-		 * 
-		 * @see NumberHandler.NumberHandlerConfig#getName()
 		 */
 		@Name(SEQUENCE_NAME)
 		@Mandatory

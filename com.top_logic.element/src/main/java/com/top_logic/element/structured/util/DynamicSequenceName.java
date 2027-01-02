@@ -8,7 +8,7 @@ package com.top_logic.element.structured.util;
 /**
  * Function selecting the context of uniqueness of generated IDs.
  * 
- * @see ConfiguredNumberHandler.UIConfig#getDynamicSequenceName()
+ * @see NumberHandlerDefaultProvider.Config#getDynamicSequenceName()
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

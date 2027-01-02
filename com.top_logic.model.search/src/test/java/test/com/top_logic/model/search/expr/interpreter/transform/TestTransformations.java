@@ -80,9 +80,13 @@ public class TestTransformations extends TestCase {
 	}
 
 	public void testBooleanIfElse() {
-		// The disjunction created first is distributed: or(and(a, b1), and(not(a), b2)).
-		assertSimplified(and(or(and(C, EQ), not(C)), or(and(C, EQ), not(EQ))), ifElse(C, EQ, not(EQ)));
-		assertSimplified(and(or(C, not(C)), C), ifElse(C, TRUE, FALSE));
+		assertSimplified(or(and(C, EQ), and(not(C), not(EQ))), ifElse(C, EQ, not(EQ)));
+		assertSimplified(and(C, EQ), ifElse(C, EQ, FALSE));
+		assertSimplified(not(C), ifElse(C, FALSE, TRUE));
+		// The result is a boolean, whatever the value of the condition is.
+		assertSimplified(not(not(C)), ifElse(C, TRUE, FALSE));
+		assertSimplified(EQ, ifElse(EQ, TRUE, FALSE));
+		assertSimplified(or(not(not(C)), and(not(C), EQ)), ifElse(C, TRUE, EQ));
 	}
 
 	public void testBooleanIfElseNotMatching() {
@@ -122,6 +126,7 @@ public class TestTransformations extends TestCase {
 		assertSimplified(EQ, not(not(EQ)));
 		assertSimplified(TRUE, not(not(TRUE)));
 		assertUnchanged(not(not(A)));
+		assertSimplified(or(not(not(A)), EQ), not(not(or(A, EQ))));
 		assertUnchanged(not(not(compareOp(CompareKind.GT, A, B))));
 	}
 
@@ -132,50 +137,33 @@ public class TestTransformations extends TestCase {
 		assertUnchanged(not(ifElse(A, B, C)));
 	}
 
-	public void testDistributeOrAnd() {
-		assertSimplified(and(or(A, B), or(A, C)), or(A, and(B, C)));
-		// The order of evaluation would change.
+	/** An <code>or</code> is not multiplied out. */
+	public void testOrAnd() {
+		assertUnchanged(or(A, and(B, C)));
 		assertUnchanged(or(and(A, B), C));
 		assertUnchanged(and(A, or(B, C)));
 	}
 
-	public void testDistributeLeftAnd() {
-		assertEquals(and(or(A, C), or(B, C)).toString(), Transformations.distribute(or(and(A, B), C)).toString());
-		// All other rules are applied, too.
-		assertEquals(and(or(A, C), or(B, C)).toString(),
-			Transformations.distribute(or(and(and(A, TRUE), B), C)).toString());
-
-		assertNull(Transformations.distribute(or(A, and(B, C))));
-		assertNull(Transformations.distribute(and(A, TRUE)));
-		assertNull(Transformations.distribute(and(or(A, B), C)));
-	}
-
-	/** A condition is distributed completely, or not at all, if it would become too large. */
+	/** No <code>if</code> is replaced in a condition that would become too large. */
 	public void testMaxSize() {
-		SearchExpression two = ofSize(2);
-		SearchExpression three = ofSize(3);
-
-		// The result has 2 * size + 1 + 2 + 3 nodes.
-		SearchExpression large = ofSize((Transformations.MAX_SIMPLIFIED_SIZE - 6) / 2);
-		assertSimplified(and(or(large, A), or(large, two)), or(large, and(A, two)));
-		assertUnchanged(or(large, and(A, three)));
-
-		// The result has 3 * size + 12 nodes.
-		SearchExpression condition = ofSize((Transformations.MAX_SIMPLIFIED_SIZE - 12) / 3);
-		assertSimplified(and(or(and(condition, not(A)), not(condition)), or(and(condition, not(A)), not(B))),
-			ifElse(condition, not(A), not(B)));
+		// The result has 2 * size + 8 nodes: the condition twice, and, not, and, or, and two negations.
+		SearchExpression condition = ofSize((Transformations.MAX_SIMPLIFIED_SIZE - 8) / 2);
+		SearchExpression largest = ifElse(condition, not(A), not(B));
+		assertSimplified(or(and(condition, not(A)), and(not(condition), not(B))), largest);
 		assertUnchanged(ifElse(condition, EQ, not(B)));
 
-		SearchExpression filterPart = ofSize((Transformations.MAX_DISTRIBUTED_SIZE - 6) / 2);
-		assertEquals(and(or(A, filterPart), or(two, filterPart)).toString(),
-			Transformations.distribute(or(and(A, two), filterPart)).toString());
-		assertNull(Transformations.distribute(or(and(A, three), filterPart)));
-
 		// The limit applies to the whole condition.
-		assertUnchanged(and(or(A, and(B, C)), or(large, and(A, B))));
+		assertUnchanged(and(ifElse(A, not(B), not(C)), largest));
 		// Another condition is not affected.
-		assertSimplified(filter(or(large, and(A, three)), lambda("x", and(or(A, B), or(A, C)))),
-			filter(or(large, and(A, three)), lambda("x", or(A, and(B, C)))));
+		assertSimplified(filter(ifElse(condition, EQ, not(B)), lambda("x", or(and(A, not(B)), and(not(A), not(C))))),
+			filter(ifElse(condition, EQ, not(B)), lambda("x", ifElse(A, not(B), not(C)))));
+
+		// Each level doubles the size.
+		SearchExpression nested = not(A);
+		for (int n = 0; n < 100; n++) {
+			nested = ifElse(nested, not(B), not(C));
+		}
+		assertUnchanged(nested);
 	}
 
 	/** An expression with the given number of nodes that no rule matches. */

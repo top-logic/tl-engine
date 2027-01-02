@@ -8,8 +8,6 @@ package com.top_logic.model.search.expr.interpreter.transform;
 import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
 
 import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.model.search.expr.And;
@@ -47,55 +45,29 @@ import com.top_logic.model.search.expr.Union;
 public final class Transformations {
 
 	/**
-	 * Maximum number of nodes of a condition created by {@link #simplify(SearchExpression)}.
+	 * Maximum number of nodes of a condition after replacing each <code>if</code> with boolean branches.
 	 * 
 	 * <p>
-	 * Some rules use a part of the condition twice: they move an <code>and</code> out of an
-	 * <code>or</code>, or replace an <code>if</code> with boolean branches. Applied repeatedly, they
-	 * double the condition again and again: for {@code (a1 and b1) or (a2 and b2) or ...}, each additional
-	 * group doubles the number of comparisons. These rules are not applied to a condition that would
-	 * become larger than this limit. Its value is the same without them, but a filter using it may have
-	 * a smaller part that is evaluated by the database.
+	 * The replacement of an <code>if</code> uses its condition twice. With an <code>if</code> in the
+	 * condition of another one, each additional level doubles the size. In a condition that would become
+	 * larger, no <code>if</code> is replaced. Its value is the same, but the database cannot evaluate
+	 * the <code>if</code>.
 	 * </p>
-	 * 
-	 * @see #MAX_DISTRIBUTED_SIZE
-	 */
-	public static final int MAX_SIMPLIFIED_SIZE = 600_000;
-
-	/**
-	 * Maximum number of nodes of a condition created by {@link #distribute(SearchExpression)}.
 	 * 
 	 * <p>
-	 * The limit is smaller than {@link #MAX_SIMPLIFIED_SIZE}, since the result is analyzed for parts that
-	 * can be evaluated by the database.
+	 * A comparison has about five nodes, and one or two parameters in the SQL statement. A database
+	 * accepts a limited number of them, e.g. 2100.
 	 * </p>
 	 */
-	public static final int MAX_DISTRIBUTED_SIZE = 200_000;
-
-	private final boolean _distributeLeftAnd;
-
-	private final int _maxSize;
-
-	private boolean _leftAndDistributed;
+	public static final int MAX_SIMPLIFIED_SIZE = 5_000;
 
 	/**
-	 * Whether the rules that use a part twice are applied in the condition being transformed,
-	 * <code>null</code> outside of a condition.
+	 * Whether an <code>if</code> is replaced in the condition being transformed.
 	 */
-	private Boolean _duplicating;
+	private boolean _replaceIf;
 
-	/** Results of {@link #mayDuplicate(SearchExpression)} by the identity of the condition. */
-	private final Map<SearchExpression, Boolean> _mayDuplicate = new IdentityHashMap<>();
-
-	/**
-	 * Number of nodes of the condition {@link #mayDuplicate(SearchExpression)} is testing, <code>0</code>
-	 * outside of a test.
-	 */
-	private long _testedSize;
-
-	private Transformations(boolean distributeLeftAnd, int maxSize) {
-		_distributeLeftAnd = distributeLeftAnd;
-		_maxSize = maxSize;
+	private Transformations() {
+		// Created by simplify(...).
 	}
 
 	/**
@@ -106,27 +78,7 @@ public final class Transformations {
 	 * @return An expression with the same result. The given expression, if no rule matches.
 	 */
 	public static SearchExpression simplify(SearchExpression expr) {
-		return new Transformations(false, MAX_SIMPLIFIED_SIZE).transform(expr);
-	}
-
-	/**
-	 * Simplifies the given expression, and rewrites {@code (b1 and b2) or b3} to
-	 * {@code (b1 or b3) and (b2 or b3)} in addition.
-	 * 
-	 * <p>
-	 * The result does not keep the evaluation order of the given expression: for
-	 * {@code b1 == false} and {@code b3 == true}, the original never evaluates {@code b2}, the
-	 * rewritten expression does.
-	 * </p>
-	 * 
-	 * @param expr
-	 *        An expression without side effects.
-	 * @return The rewritten expression, <code>null</code>, if it contains no {@code (b1 and b2) or b3}.
-	 */
-	public static SearchExpression distribute(SearchExpression expr) {
-		Transformations transformations = new Transformations(true, MAX_DISTRIBUTED_SIZE);
-		SearchExpression result = transformations.transform(expr);
-		return transformations._leftAndDistributed ? result : null;
+		return new Transformations().transform(expr);
 	}
 
 	private SearchExpression transform(SearchExpression expr) {
@@ -165,13 +117,10 @@ public final class Transformations {
 			return transformNode(expr, isCondition);
 		}
 
-		boolean mayDuplicate = mayDuplicate(expr);
-		Boolean outer = _duplicating;
-		_duplicating = mayDuplicate;
+		boolean outer = _replaceIf;
+		_replaceIf = sizeWithoutIf(expr) <= MAX_SIMPLIFIED_SIZE;
 		SearchExpression result = transformNode(expr, true);
-		_duplicating = outer;
-		// The next pass continues with the same decision.
-		_mayDuplicate.put(result, mayDuplicate);
+		_replaceIf = outer;
 		return result;
 	}
 
@@ -183,48 +132,6 @@ public final class Transformations {
 			if (result == before) {
 				return result;
 			}
-		}
-	}
-
-	/**
-	 * Whether the given condition stays within the size limit, if the rules that use a part twice are
-	 * applied until none of them matches.
-	 */
-	private boolean mayDuplicate(SearchExpression condition) {
-		Boolean known = _mayDuplicate.get(condition);
-		if (known != null) {
-			return known;
-		}
-		boolean result = testDuplication(condition);
-		_mayDuplicate.put(condition, result);
-		return result;
-	}
-
-	private boolean testDuplication(SearchExpression condition) {
-		Boolean outerDuplicating = _duplicating;
-		long outerSize = _testedSize;
-		boolean leftAndDistributed = _leftAndDistributed;
-		try {
-			_duplicating = true;
-			SearchExpression result = condition;
-			while (true) {
-				SearchExpression before = result;
-				_testedSize = size(before);
-				if (_testedSize > _maxSize) {
-					return false;
-				}
-				result = transformNode(before, true);
-				if (_testedSize > _maxSize) {
-					return false;
-				}
-				if (result == before) {
-					return true;
-				}
-			}
-		} finally {
-			_duplicating = outerDuplicating;
-			_testedSize = outerSize;
-			_leftAndDistributed = leftAndDistributed;
 		}
 	}
 
@@ -253,9 +160,10 @@ public final class Transformations {
 			case IfElse(var condition, var s1, var s2) when isLiteral(condition, true) -> s1;
 			case IfElse(var condition, var s1, var s2) when isLiteral(condition, false) -> s2;
 
-			// A condition with boolean branches.
-			case IfElse(var condition, var b1, var b2) when isBoolean(b1) && isBoolean(b2) ->
-				duplicate(expr, or(and(condition, b1), and(not(condition), b2)));
+			// A condition with boolean branches. An `or` returns the value of its first operand, if it
+			// counts as true. Therefore, this operand must be a boolean.
+			case IfElse(var condition, var b1, var b2) when _replaceIf && isBoolean(b1) && isBoolean(b2) ->
+				or(isLiteral(b1, true) ? toBoolean(condition) : and(condition, b1), and(not(condition), b2));
 
 			case And(var left, var right) when isLiteral(left, false) -> left;
 			case And(var left, var right) when isLiteral(right, false) -> right;
@@ -270,52 +178,34 @@ public final class Transformations {
 			case Not(Literal(Boolean value)) -> literal(Boolean.valueOf(!value.booleanValue()));
 
 			// Around another value, two negations convert it to a boolean.
-			case Not(Not(var b)) when isBoolean(b) -> b;
+			case Not(Not(var b)) when hasBooleanValue(b) -> b;
 
 			// A negation is moved to the operands.
 			case Not(And(var b1, var b2)) -> or(not(b1), not(b2));
 			case Not(Or(var b1, var b2)) -> and(not(b1), not(b2));
-
-			// The conjunction is moved to the outside.
-			case Or(var b1, And(var b2, var b3)) -> duplicate(expr, and(or(b1, b2), or(b1, b3)));
-			case Or(And(var b1, var b2), var b3) when _distributeLeftAnd -> {
-				SearchExpression result = duplicate(expr, and(or(b1, b3), or(b2, b3)));
-				if (result != expr) {
-					_leftAndDistributed = true;
-				}
-				yield result;
-			}
 
 			default -> expr;
 		};
 	}
 
 	/**
-	 * The given replacement of a node that uses a part of the node twice, or the node itself, if the
-	 * condition would become too large.
+	 * The approximate number of nodes of the given expression after replacing each <code>if</code> with
+	 * boolean branches.
 	 */
-	private SearchExpression duplicate(SearchExpression node, SearchExpression replacement) {
-		boolean duplicating = _duplicating == null ? mayDuplicate(node) : _duplicating;
-		if (!duplicating) {
-			return node;
+	private static long sizeWithoutIf(SearchExpression expr) {
+		if (expr instanceof IfElse(var condition, var b1, var b2) && isConditionNode(expr)) {
+			return limited(4 + 2 * sizeWithoutIf(condition) + sizeWithoutIf(b1) + sizeWithoutIf(b2));
 		}
-		if (_testedSize > 0) {
-			if (_testedSize > _maxSize) {
-				// The test has failed already.
-				return node;
-			}
-			_testedSize += size(replacement) - size(node);
-		}
-		return replacement;
-	}
-
-	/** The number of nodes of the given expression. */
-	private static long size(SearchExpression expr) {
 		long result = 1;
 		for (SearchExpression part : expr.parts()) {
-			result += size(part);
+			result = limited(result + sizeWithoutIf(part));
 		}
 		return result;
+	}
+
+	/** Prevents an overflow. */
+	private static long limited(long size) {
+		return Math.min(size, MAX_SIMPLIFIED_SIZE + 1);
 	}
 
 	/**
@@ -347,8 +237,22 @@ public final class Transformations {
 		return expr instanceof Literal(var value) && Boolean.valueOf(expected).equals(value);
 	}
 
+	private static SearchExpression toBoolean(SearchExpression expr) {
+		return hasBooleanValue(expr) ? expr : not(not(expr));
+	}
+
 	/**
-	 * Whether the value of the given expression is known to be a boolean.
+	 * Whether the value of the given expression is <code>true</code> or <code>false</code>.
+	 * 
+	 * @implNote The value of an <code>or</code> is the value of one of its operands.
+	 */
+	private static boolean hasBooleanValue(SearchExpression expr) {
+		return expr instanceof Or(var left, var right) ? hasBooleanValue(left) && hasBooleanValue(right)
+			: isBoolean(expr);
+	}
+
+	/**
+	 * Whether the given expression is a condition.
 	 * 
 	 * @implNote The value of a {@link CompareOp} is <code>null</code>, if one of the compared values is
 	 *           <code>null</code>.

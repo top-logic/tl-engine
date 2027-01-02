@@ -68,13 +68,9 @@ import com.top_logic.model.search.expr.interpreter.transform.Transformations;
  * </p>
  *
  * <p>
- * A filter function {@code (b1 and b2) or b3} whose part {@code b2} cannot be compiled has no
- * compiled part, since an <code>or</code> is only compiled if both of its sides are. Its
- * distributed form {@code (b1 or b3) and (b2 or b3)} has the compiled part {@code b1 or b3}. The
- * distributed form evaluates {@code b2} where the original does not ({@code b1 == false},
- * {@code b3 == true}), which changes the result if {@code b2} reads a value the current user must
- * not read. The distributed form therefore only provides the database condition, and the original
- * filter function is evaluated on each database hit.
+ * For a filter function {@code (b1 and b2) or b3} whose part {@code b2} cannot be compiled, the
+ * database condition {@code b1 or b3} pre-selects the objects, and the whole <code>or</code> is
+ * evaluated on each database hit.
  * </p>
  *
  * <p>
@@ -179,12 +175,9 @@ public class FilterCompiler {
 	 * Compiles the given filter function.
 	 *
 	 * <p>
-	 * If the filter function is not compiled completely, its form distributed with
-	 * {@link Transformations#distribute(SearchExpression)} is compiled as well. If the distributed form has a
-	 * compiled part, it provides the database condition, and the original filter function is
-	 * evaluated on each database hit ({@link Compilation#recheck()}). This is exact: for readable
-	 * values, the distributed form has the same result as the original, so that the database
-	 * delivers each object the original keeps; the evaluation in memory drops every other one.
+	 * If the filter function is not compiled completely, it is {@link Transformations#simplify simplified}
+	 * before: a part that can be compiled is not found below a negation. The simplified function has the
+	 * same result.
 	 * </p>
 	 *
 	 * @param function
@@ -198,42 +191,21 @@ public class FilterCompiler {
 	 */
 	private static Compilation compileFunction(Lambda function, MetaObject tableType, Set<TLClass> concreteTypes,
 			Supplier<ReadChecks> readChecks) {
-		ReadChecks originalChecks = readChecks.get();
-		Value original = new ExpressionCompiler(function.key(), tableType, concreteTypes, originalChecks)
-			.compile(function.body());
-		Compilation originalCompilation = new Compilation(original, originalChecks, false);
-		if (!original.hasInterpretedPart()) {
-			return originalCompilation;
+		Compilation compilation = compileBody(function, tableType, concreteTypes, readChecks.get());
+		if (!compilation.evaluator().hasInterpretedPart() || HasSideEffects.test(function)) {
+			return compilation;
 		}
-
-		Lambda distributed = distribute(function);
-		if (distributed == null) {
-			return originalCompilation;
-		}
-		ReadChecks distributedChecks = readChecks.get();
-		Value distributedValue = new ExpressionCompiler(distributed.key(), tableType, concreteTypes, distributedChecks)
-			.compile(distributed.body());
-		if (!distributedValue.hasCompiledPart()) {
-			return originalCompilation;
-		}
-		return new Compilation(distributedValue, distributedChecks, true);
+		// Changes nothing, if the function is part of an expression without side effects.
+		Lambda simplified = (Lambda) Transformations.simplify(function);
+		return simplified == function ? compilation
+			: compileBody(simplified, tableType, concreteTypes, readChecks.get());
 	}
 
-	/**
-	 * The form of the given filter function distributed with
-	 * {@link Transformations#distribute(SearchExpression)}, or <code>null</code>, if the transformation does
-	 * not apply.
-	 *
-	 * <p>
-	 * A function with side effects is not distributed, since the distributed form evaluates some of
-	 * its parts more than once.
-	 * </p>
-	 */
-	private static Lambda distribute(Lambda function) {
-		if (HasSideEffects.test(function)) {
-			return null;
-		}
-		return (Lambda) Transformations.distribute(function);
+	private static Compilation compileBody(Lambda function, MetaObject tableType, Set<TLClass> concreteTypes,
+			ReadChecks readChecks) {
+		Value evaluator = new ExpressionCompiler(function.key(), tableType, concreteTypes, readChecks)
+			.compile(function.body());
+		return new Compilation(evaluator, readChecks);
 	}
 
 	/**
@@ -358,11 +330,8 @@ public class FilterCompiler {
 	 *        The compiled filter function with its compiled and its interpreted part.
 	 * @param readChecks
 	 *        The {@link ReadChecks} observed during the compilation.
-	 * @param distributed
-	 *        Whether the {@link #evaluator()} is compiled from the distributed form of the filter
-	 *        function, see {@link FilterCompiler#compileFunction}.
 	 */
-	private static record Compilation(Value evaluator, ReadChecks readChecks, boolean distributed) {
+	private static record Compilation(Value evaluator, ReadChecks readChecks) {
 
 		/**
 		 * Whether the compiled part of the {@link #evaluator()} only pre-selects, so that the
@@ -370,13 +339,12 @@ public class FilterCompiler {
 		 * part of the {@link #evaluator()}.
 		 *
 		 * <p>
-		 * This is the case, if the compiled part is compiled from the distributed form of the
-		 * filter function, or if it contains an access with a read check, which the database does
-		 * not apply (see {@link ReadChecks#compiledSecuredAccess()}).
+		 * This is the case, if it contains an access with a read check, which the database does not
+		 * apply (see {@link ReadChecks#compiledSecuredAccess()}).
 		 * </p>
 		 */
 		boolean recheck() {
-			return evaluator.hasCompiledPart() && (distributed || readChecks.compiledSecuredAccess());
+			return evaluator.hasCompiledPart() && readChecks.compiledSecuredAccess();
 		}
 	}
 

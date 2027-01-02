@@ -1247,9 +1247,9 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A secured filter {@code (b and r) or a} with a part {@code r} that cannot be compiled gets a
-	 * database condition from the distributed form {@code (b or a) and (r or a)}, while the original
-	 * filter function is evaluated on the database hits.
+	 * A secured filter {@code (b and r) or a} with a part {@code r} that cannot be compiled gets the
+	 * database condition {@code b or a}, while the original filter function is evaluated on the
+	 * database hits.
 	 *
 	 * <p>
 	 * For {@code b == false} and {@code a == true}, the original never reads the denied value in
@@ -1279,8 +1279,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * The distributed form of a filter function using a variable of the enclosing script provides
-	 * a database condition comparing with the value of the variable.
+	 * A filter function {@code (b and r) or a} using a variable of the enclosing script gets a
+	 * database condition comparing with the value of the variable.
 	 */
 	public void testOrOfAndWithOuterVariable() throws Exception {
 		setConfidential(_p1, "s1");
@@ -1337,9 +1337,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * In a filter of an unsecured script, the distributed form of {@code (b and r) or a} also
-	 * provides the database condition, and the original filter function is evaluated on the
-	 * database hits.
+	 * In a filter of an unsecured script, {@code (b and r) or a} also gets the database condition
+	 * {@code b or a}, and the original filter function is evaluated on the database hits.
 	 */
 	public void testOrOfAndUnsecuredGetsDatabaseCondition() throws Exception {
 		setConfidential(_p1, "s1");

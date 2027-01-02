@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import junit.framework.Test;
 
@@ -18,19 +17,18 @@ import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.And;
+import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.KBQuery;
-import com.top_logic.model.search.expr.Or;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.interpreter.transform.Transformations;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
- * Tests that the compiled form of a large condition stays small, and that a condition that can be
- * distributed within the limits keeps its database condition.
+ * Tests that the compiled form of a large condition stays small, and that the database evaluates as
+ * much of it as possible.
  * 
  * @see Transformations#MAX_SIMPLIFIED_SIZE
- * @see Transformations#MAX_DISTRIBUTED_SIZE
  */
 public class TestConditionGrowth extends AbstractSearchExpressionTest {
 
@@ -45,106 +43,84 @@ public class TestConditionGrowth extends AbstractSearchExpressionTest {
 	/** Number of test objects. */
 	private static final int OBJECTS = 42;
 
+	/** Numbers of groups in the tested conditions. */
+	private static final int[] COUNTS = { 5, 15, 30 };
+
+	/** Maximum depth of <code>if</code>s in conditions that are replaced. */
+	private static final int LARGEST_DEPTH = 8;
+
 	/** Number of different names of the test objects. */
 	private static final int NAMES = 7;
 
 	/**
-	 * Maximum number of nodes of the compiled form of a condition that is too large to be distributed.
-	 * 
-	 * <p>
-	 * It is far below the limits for distributed conditions, since such a condition is not distributed in
-	 * part.
-	 * </p>
+	 * Maximum number of comparisons in the query for a condition with a nested <code>if</code>. The
+	 * comparison with a text has two parameters.
 	 */
-	private static final int MAX_KEPT_SIZE = 10_000;
+	private static final int MAX_COMPARISONS = 1_000;
 
-	/** A condition of few groups is distributed completely. */
-	public void testBelowLimit() throws Exception {
-		SearchExpression compiled = compileFunction(groups(6, 2, TestConditionGrowth::databaseCondition));
+	/**
+	 * The database evaluates a condition without a part for the memory completely, in the form it is
+	 * written.
+	 */
+	public void testCompletelyInDatabase() throws Exception {
+		createObjects();
 
-		assertFalse(containsOrAnd(compiled));
-		assertEquals(630, size(compiled));
+		for (int count : COUNTS) {
+			assertDatabaseResult(2 * count, join(" or ", count, TestConditionGrowth::range));
+			assertDatabaseResult(2 * count, join(" and ", count, n -> "!" + range(n)));
+			assertDatabaseResult(2 * count, "!(" + join(" and ", count, n -> "!" + range(n)) + ")");
+			assertDatabaseResult(2 * count, join(" and ", count, TestConditionGrowth::alternative));
+			assertDatabaseResult(4 * count, groups(count, 4, TestConditionGrowth::databaseCondition));
+		}
 	}
 
 	/**
-	 * The largest conditions that are distributed completely: with one more group, the limit is
-	 * exceeded.
+	 * The database selects the objects that may fulfill the condition, if it cannot evaluate each part.
 	 */
-	public void testLargestDistributed() throws Exception {
-		assertEquals(327670, size(compileFunction(groups(15, 2, TestConditionGrowth::databaseCondition))));
-		assertKept(compileFunction(groups(16, 2, TestConditionGrowth::databaseCondition)));
+	public void testPreselection() throws Exception {
+		createObjects();
 
-		assertNotNull(distributed(groups(11, 2, TestConditionGrowth::condition)));
-		assertNull(distributed(groups(12, 2, TestConditionGrowth::condition)));
+		for (int count : COUNTS) {
+			// Every third condition is evaluated in memory.
+			assertPreselectedResult(2 * count - 2 * count / 3, groups(count, 2, TestConditionGrowth::condition));
+			assertPreselectedResult(4 * count - 4 * count / 3, groups(count, 4, TestConditionGrowth::condition));
+			// A single one.
+			assertPreselectedResult(2 * count - 1,
+				groups(count, 2, n -> n == 1 ? condition(2) : databaseCondition(n)));
+		}
 	}
 
-	/**
-	 * The parts of a condition the database can evaluate are found, even if each alternative has to be
-	 * combined with each other one.
-	 */
-	public void testDatabaseCondition() throws Exception {
-		String query = query(groups(6, 2, TestConditionGrowth::condition));
+	/** The form of the pre-selection. */
+	public void testPreselectedCondition() throws Exception {
+		KBQuery query = unrestricted(groups(3, 2, TestConditionGrowth::condition));
 
-		// Groups 0 and 3 can be evaluated by the database completely, each other one has a single
-		// condition for the database.
-		String expected = and(and(and(
-			alternatives("int > 0", "int > 21", "double < 20.0", "int > 1", "int > 22", "double < 7.0"),
-			alternatives("double < 5.0", "int > 21", "double < 20.0", "int > 1", "int > 22", "double < 7.0")),
-			alternatives("int > 0", "int > 21", "double < 20.0", "double < 35.0", "int > 22", "double < 7.0")),
-			alternatives("double < 5.0", "int > 21", "double < 20.0", "double < 35.0", "int > 22", "double < 7.0"));
-		assertTrue(query, query.endsWith(", " + expected + ")"));
+		String expected = "(((" + compared("int > 0") + " && " + compared("double < 5.0") + ") || "
+			+ compared("int > 21") + ") || " + compared("double < 20.0") + ")";
+		assertTrue(query.query().toString(), query.query().toString().endsWith(", " + expected + ")"));
 	}
 
-	/** Alternatives of several conditions. */
-	public void testAlternatives() throws Exception {
-		SearchExpression compiled = compileFunction(groups(24, 2, TestConditionGrowth::databaseCondition));
-		assertTrue(containsOrAnd(compiled));
-		assertKept(compiled);
-
-		assertKept(compileFilter(groups(9, 4, TestConditionGrowth::databaseCondition)));
-		assertKept(compileFilter(groups(12, 4, TestConditionGrowth::databaseCondition)));
-		assertKept(compileFilter(groups(9, 4, TestConditionGrowth::condition)));
-		assertKept(compileFilter(groups(12, 4, TestConditionGrowth::condition)));
-	}
-
-	/** The negation of an <code>and</code> is an <code>or</code>. */
-	public void testNegation() throws Exception {
-		assertKept(compileFunction(negatedGroups(24, TestConditionGrowth::databaseCondition)));
-		assertKept(compileFilter(negatedGroups(24, TestConditionGrowth::databaseCondition)));
-		assertKept(compileFilter(negatedGroups(24, TestConditionGrowth::condition)));
+	/** An alternative that the database cannot evaluate at all does not allow a pre-selection. */
+	public void testNoPreselection() throws Exception {
+		assertEquals(0, comparisons(compileFilter(databaseCondition(0) + " or " + condition(2))));
 	}
 
 	/** An <code>if</code> with boolean branches is replaced by <code>and</code> and <code>or</code>. */
 	public void testNestedIf() throws Exception {
-		assertKept(compileFilter(nestedIf(0, 24, TestConditionGrowth::databaseCondition)));
-		assertKept(compileFilter(nestedIf(0, 24, TestConditionGrowth::condition)));
-	}
-
-	/**
-	 * The compiled form of a condition has the same result as the condition, whether it is distributed
-	 * completely or not.
-	 */
-	public void testResults() throws Exception {
 		createObjects();
 
-		assertSameResult(true, groups(4, 2, TestConditionGrowth::condition));
-		assertSameResult(true, groups(6, 2, TestConditionGrowth::condition));
-		assertSameResult(true, groups(8, 2, TestConditionGrowth::condition));
-		assertSameResult(true, groups(11, 2, TestConditionGrowth::condition));
-		assertSameResult(false, groups(12, 2, TestConditionGrowth::condition));
-		assertSameResult(false, groups(9, 4, TestConditionGrowth::condition));
+		assertDatabaseResult(3 * 24 - 1, nestedIf(0, 24, TestConditionGrowth::databaseCondition));
+		assertPreselectedResult(3 * 24 - 1 - 24, nestedIf(0, 24, TestConditionGrowth::condition));
 	}
 
-	/** The database evaluates conditions that are passed to it completely, whatever their size. */
-	public void testCompletelyInDatabase() throws Exception {
+	/** Each <code>if</code> in the condition of another one doubles the size up to the limit. */
+	public void testIfInCondition() throws Exception {
 		createObjects();
 
-		for (int count : new int[] { 5, 8, 15, 30 }) {
-			assertDatabaseResult(join(" or ", count, TestConditionGrowth::range));
-			assertDatabaseResult(join(" and ", count, n -> "!" + range(n)));
-			assertDatabaseResult("!(" + join(" and ", count, n -> "!" + range(n)) + ")");
-			assertDatabaseResult(join(" and ", count, TestConditionGrowth::alternative));
-		}
+		assertDatabaseResult(3 * (1 << LARGEST_DEPTH) - 2, ifInCondition(LARGEST_DEPTH));
+		assertTrue(3 * (1 << LARGEST_DEPTH) - 2 < MAX_COMPARISONS);
+		String tooLarge = ifInCondition(LARGEST_DEPTH + 1);
+		assertEquals(0, comparisons(compileFilter(tooLarge)));
+		assertSameResult(filter(tooLarge));
 	}
 
 	/** <code>(int > n and int < m)</code>, each range contains a single number. */
@@ -157,10 +133,34 @@ public class TestConditionGrowth extends AbstractSearchExpressionTest {
 		return "(" + value(INT) + " < " + (OBJECTS - 5 - n) + " or " + value(DOUBLE) + " > " + (10 + n) + ")";
 	}
 
-	private void assertDatabaseResult(String condition) throws Exception {
-		KBQuery query = (KBQuery) compileFilter(condition);
-		assertEquals(List.of(), query.unrestricted().filters());
+	private void assertDatabaseResult(int comparisons, String condition) throws Exception {
+		KBQuery query = unrestricted(condition);
+		assertEquals("No evaluation in memory.", List.of(), query.filters());
+		assertEquals(KBQuery.Execution.DATABASE,
+			((KBQuery) compileFilter(condition)).getExecution(new EvalContext(kb(), model(), null, null)));
+		assertEquals(comparisons, comparisons(query));
 		assertSameResult(filter(condition));
+	}
+
+	private void assertPreselectedResult(int comparisons, String condition) throws Exception {
+		KBQuery query = unrestricted(condition);
+		assertEquals(1, query.filters().size());
+		assertEquals(comparisons, comparisons(query));
+		assertSameResult(filter(condition));
+	}
+
+	/** The query for a user who may read all values. */
+	private static KBQuery unrestricted(String condition) throws Exception {
+		return ((KBQuery) compileFilter(condition)).unrestricted();
+	}
+
+	/** The number of comparisons the database evaluates, without the tests for missing values. */
+	private static int comparisons(SearchExpression query) {
+		SearchExpression base = query;
+		while (base instanceof Filter filter) {
+			base = filter.base();
+		}
+		return ((KBQuery) base).query().toString().split("(?<!isNull )attribute\\(", -1).length - 1;
 	}
 
 	private static void assertSameResult(String script) throws Exception {
@@ -181,77 +181,23 @@ public class TestConditionGrowth extends AbstractSearchExpressionTest {
 		}
 	}
 
-	/**
-	 * @param distributed
-	 *        Whether the condition is small enough to be distributed to find the parts for the database.
-	 */
-	private void assertSameResult(boolean distributed, String condition) throws Exception {
-		assertEquals(distributed, query(condition).contains(attribute(INT)));
-		assertSameResult(filter(condition));
-	}
-
-	private static void assertKept(SearchExpression compiled) {
-		int size = size(compiled);
-		assertTrue("Too large: " + size, size <= MAX_KEPT_SIZE);
-	}
-
-	private static SearchExpression compileFunction(String condition) throws Exception {
-		return QueryExecutor.compileExpr(kb(), model(), search("x -> " + condition));
-	}
-
 	private static SearchExpression compileFilter(String condition) throws Exception {
 		return QueryExecutor.compileExpr(kb(), model(), search(filter(condition)));
 	}
 
-	private static SearchExpression distributed(String condition) throws Exception {
-		return Transformations.distribute(QueryExecutor.resolve(search("x -> " + condition)));
-	}
-
-	/** The query for the objects matching the given condition. */
-	private static String query(String condition) throws Exception {
-		return ((KBQuery) compileFilter(condition)).query().toString();
-	}
-
-	private static String and(String left, String right) {
-		return "(" + left + " && " + right + ")";
-	}
-
-	/** The text of an <code>or</code> in a query, each condition starts with the name of its attribute. */
-	private static String alternatives(String... conditions) {
-		return Stream.of(conditions)
-			.map(condition -> condition.split(" ", 2))
-			.map(parts -> "(" + attribute(parts[0]) + " " + parts[1] + ")")
-			.reduce((left, right) -> "(" + left + " || " + right + ")")
-			.get();
-	}
-
-	/** The text of an attribute access in a query. */
-	private static String attribute(String name) {
-		return "attribute(context(), WithDatabaseColumns." + name + ")";
+	/** The text of a comparison in a query, the given one starts with the name of the attribute. */
+	private static String compared(String comparison) {
+		String[] parts = comparison.split(" ", 2);
+		return "(attribute(context(), WithDatabaseColumns." + parts[0] + ") " + parts[1] + ")";
 	}
 
 	private static String filter(String condition) {
 		return "all(`" + TYPE + "`).filter(x -> " + condition + ")";
 	}
 
-	private static int size(SearchExpression expr) {
-		return 1 + expr.parts().stream().mapToInt(TestConditionGrowth::size).sum();
-	}
-
-	/** Whether the given expression contains a place that is not distributed. */
-	private static boolean containsOrAnd(SearchExpression expr) {
-		return expr instanceof Or or && or.right() instanceof And
-			|| expr.parts().stream().anyMatch(TestConditionGrowth::containsOrAnd);
-	}
-
 	/** <code>(c0 and c1) or (c2 and c3) or ...</code> */
 	private static String groups(int count, int size, IntFunction<String> conditions) {
 		return join(" or ", count, n -> group(" and ", n, size, conditions));
-	}
-
-	/** <code>!((c0 or c1) and (c2 or c3) and ...)</code> */
-	private static String negatedGroups(int count, IntFunction<String> conditions) {
-		return "!(" + join(" and ", count, n -> group(" or ", n, 2, conditions)) + ")";
 	}
 
 	private static String group(String operator, int n, int size, IntFunction<String> conditions) {
@@ -263,6 +209,13 @@ public class TestConditionGrowth extends AbstractSearchExpressionTest {
 		return n == depth ? "false"
 			: "if(" + conditions.apply(2 * n) + ", !(" + conditions.apply(2 * n + 1) + "), "
 				+ nestedIf(n + 1, depth, conditions) + ")";
+	}
+
+	/** <code>if(if(if(c0, !c1, !c2), !c3, !c4), ...)</code> */
+	private static String ifInCondition(int depth) {
+		return depth == 0 ? databaseCondition(0)
+			: "if(" + ifInCondition(depth - 1) + ", !(" + databaseCondition(2 * depth - 1) + "), !("
+				+ databaseCondition(2 * depth) + "))";
 	}
 
 	private static String join(String operator, int count, IntFunction<String> operands) {

@@ -200,7 +200,7 @@ public abstract class CompiledExpression extends CompiledValue {
 			}
 			return new CompiledOr(this, otherCompiled);
 		}
-		return new InterpretedExpression(orig);
+		return CombinedAndValue.or(orig, this, other);
 	}
 
 	@Override

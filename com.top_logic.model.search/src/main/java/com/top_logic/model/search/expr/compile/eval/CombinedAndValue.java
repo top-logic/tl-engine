@@ -7,8 +7,10 @@ package com.top_logic.model.search.expr.compile.eval;
 
 import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.model.search.expr.And;
+import com.top_logic.model.search.expr.Or;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
+import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
 
 /**
  * Special {@link Value} that represents an {@link And} operation where one part can be
@@ -33,6 +35,30 @@ public class CombinedAndValue extends AbstractValue {
 	public CombinedAndValue(CompiledValue compiled, SearchExpression interpreted) {
 		_compiled = compiled;
 		_interpreted = interpreted;
+	}
+
+	/**
+	 * Combines the operands of an <code>or</code> that cannot be evaluated by the database completely.
+	 * 
+	 * <p>
+	 * The <code>or</code> can only be fulfilled, if the {@link #compiled() compiled part} of at least one
+	 * operand is. Therefore, the database selects the objects for which this is the case, and the whole
+	 * <code>or</code> is evaluated on each of them: {@code (a and x) or (b and y)} is the same as
+	 * {@code (a or b) and ((a and x) or (b and y))}.
+	 * </p>
+	 * 
+	 * @param orig
+	 *        The <code>or</code> with the given operands.
+	 */
+	static Value or(Or orig, Value left, Value right) {
+		if (isCondition(left.compiled()) && isCondition(right.compiled()) && !HasSideEffects.test(orig)) {
+			return new CombinedAndValue(new CompiledOr(left.compiled(), right.compiled()), orig);
+		}
+		return new InterpretedExpression(orig);
+	}
+
+	private static boolean isCondition(CompiledValue value) {
+		return value != null && value.notifyExpectedCompiledType(MOPrimitive.BOOLEAN);
 	}
 
 	@Override

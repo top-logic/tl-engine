@@ -45,7 +45,7 @@ c -> a -> b -> if(if($c, false, false), $a, $b)
 
 # Rule booleanIfElse
 c -> x -> y -> if($c, isEmpty($x), $y == 1)
-  => (c -> (x -> (y -> and(or(and($c, isEmpty($x)), not($c)), or(and($c, isEmpty($x)), isEqual($y, 1.0))))))
+  => (c -> (x -> (y -> or(and($c, isEmpty($x)), and(not($c), isEqual($y, 1.0))))))
   secured: 0 of 0
 
 # Rule andFalse1
@@ -75,7 +75,7 @@ c -> x -> if($c, false, false) || isEmpty($x)
 
 # Rule orFalse2
 c -> x -> isEmpty($x) || if($c, false, false)
-  => (c -> (x -> and(or(isEmpty($x), not($c)), isEmpty($x))))
+  => (c -> (x -> isEmpty($x)))
   secured: 0 of 0
 
 # Rule orTrue1
@@ -118,12 +118,12 @@ a -> b -> !($a || $b)
   => (a -> (b -> and(not($a), not($b))))
   secured: 0 of 0
 
-# Rule distributeOrAnd2
+# An or with an and as second operand is not multiplied out
 a -> b -> c -> $a || ($b && $c)
-  => (a -> (b -> (c -> and(or($a, $b), or($a, $c)))))
+  => (a -> (b -> (c -> or($a, and($b, $c)))))
   secured: 0 of 0
 
-# Rule distributeOrAnd1 is not applied outside of database conditions
+# An or with an and as first operand is not multiplied out
 a -> b -> c -> ($a && $b) || $c
   => (a -> (b -> (c -> or(and($a, $b), $c))))
   secured: 0 of 0
@@ -145,12 +145,12 @@ x -> union($x, all(`TestTransformUtil:A`)).filter(x -> $x.get(`TestTransformUtil
 
 # Rule booleanIfElse with a constant branch
 c -> x -> if($c, true, isEmpty($x))
-  => (c -> (x -> and(or($c, not($c)), or($c, isEmpty($x)))))
+  => (c -> (x -> or(not(not($c)), and(not($c), isEmpty($x)))))
   secured: 0 of 0
 
 # Rule booleanIfElse with a constant branch
 c -> x -> if($c, isEmpty($x), false)
-  => (c -> (x -> and(or(and($c, isEmpty($x)), not($c)), and($c, isEmpty($x)))))
+  => (c -> (x -> and($c, isEmpty($x))))
   secured: 0 of 0
 
 # Rule booleanIfElse does not apply to a branch that is no boolean
@@ -160,22 +160,22 @@ c -> x -> if($c, true, $x)
 
 # Several rules
 a -> b -> c -> !(!isEmpty($a) && ($b || !($c && isEmpty($b))))
-  => (a -> (b -> (c -> and(or(isEmpty($a), not($b)), and(or(isEmpty($a), not(not($c))), or(isEmpty($a), isEmpty($b)))))))
+  => (a -> (b -> (c -> or(isEmpty($a), and(not($b), and(not(not($c)), isEmpty($b)))))))
   secured: 0 of 0
 
-# Rule distributeOrAnd1 in a database condition
+# Pre-selection for an or that cannot be evaluated by the database completely
 all(`TestTLScriptSecurity:Project`).filter(p -> ($p.get(`TestTLScriptSecurity:Project#budget`) > 500 and $p.get(`TestTLScriptSecurity:Project#confidential`).stringStartsWith('s')) or $p.get(`TestTLScriptSecurity:Project#budget`) > 150)
   => query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), ((attribute(context(), TLSecProject.budget) > 500) || (attribute(context(), TLSecProject.budget) > 150))) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget > 500.0, stringStartsWith($p.confidential, "s", false)), $p.budget > 150.0)), unrestricted: query(filter(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})), ((attribute(context(), TLSecProject.budget) > 500) || (attribute(context(), TLSecProject.budget) > 150))) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget > 500.0, stringStartsWith($p.confidential, "s", false)), $p.budget > 150.0))))
   secured: 8 of 8
 
-# Rule distributeOrAnd1 in a database condition with a variable
+# Pre-selection with a variable
 limit -> all(`TestTLScriptSecurity:Project`).filter(p -> ($p.get(`TestTLScriptSecurity:Project#budget`) < $limit and $p.get(`TestTLScriptSecurity:Project#confidential`).stringStartsWith('s')) or $p.get(`TestTLScriptSecurity:Project#budget`) > $limit)
   => (limit -> query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget < $limit, stringStartsWith($p.confidential, "s", false)), $p.budget > $limit)), unrestricted: query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget < $limit, stringStartsWith($p.confidential, "s", false)), $p.budget > $limit)))))
   dynamic: ((attribute(context(), TLSecProject.budget) < 150) || (attribute(context(), TLSecProject.budget) > 150))
   dynamic: ((attribute(context(), TLSecProject.budget) < 150) || (attribute(context(), TLSecProject.budget) > 150))
   secured: 8 of 8
 
-# Rule distributeOrAnd1 does not give a database condition
+# No pre-selection, if one of the operands cannot be evaluated by the database at all
 all(`TestTLScriptSecurity:Project`).filter(p -> ($p.get(`TestTLScriptSecurity:Project#name`).stringStartsWith('a') and $p.get(`TestTLScriptSecurity:Project#confidential`).stringStartsWith('s')) or $p.get(`TestTLScriptSecurity:Project#budget`) > 150)
   => query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and(stringStartsWith($p.name, "a", false), stringStartsWith($p.confidential, "s", false)), $p.budget > 150.0)), unrestricted: query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and(stringStartsWith($p.name, "a", false), stringStartsWith($p.confidential, "s", false)), $p.budget > 150.0))))
   secured: 8 of 8
@@ -364,7 +364,7 @@ all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchEx
   => foreach(query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)) : TestSearchExpression:WithDatabaseColumns, filter: (x -> $x.int > 1.0), unrestricted: query(filter(filter(all(WithDatabaseColumns), in(reference(context(), WithDatabaseColumns.tType:name), {TestSearchExpression:WithDatabaseColumns})), (attribute(context(), WithDatabaseColumns.int) > 1)) : TestSearchExpression:WithDatabaseColumns)), (x -> $x.update(`TestSearchExpression:WithDatabaseColumns#int`, 1.0)))
   secured: 4 of 4
 
-# Filter function with a side effect is not distributed
+# No pre-selection for a filter function with a side effect
 limit -> all(`TestTLScriptSecurity:Project`).filter(p -> ($p.get(`TestTLScriptSecurity:Project#budget`) < $limit and { $p.set(`TestTLScriptSecurity:Project#budget`, 1); true }) or $p.get(`TestTLScriptSecurity:Project#budget`) > $limit)
   => (limit -> query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget < $limit, {$p.update(`TestTLScriptSecurity:Project#budget`, 1.0); true; }), $p.budget > $limit)), unrestricted: query(filter(all(TLSecProject), in(reference(context(), TLSecProject.tType:name), {TestTLScriptSecurity:Project, TestTLScriptSecurity:SpecialProject})) : TestTLScriptSecurity:Project, filter: (p -> or(and($p.budget < $limit, {$p.update(`TestTLScriptSecurity:Project#budget`, 1.0); true; }), $p.budget > $limit)))))
   secured: 8 of 8
@@ -471,7 +471,7 @@ a -> b -> list(containsElement($a, $b), containsAll($a, $b), containsSome($a, $b
 
 # Comparison of texts
 a -> b -> flag -> list(isStringEqual($a, $b, true), isStringGreater($a, $b), stringContains($a, $b, $flag), stringStartsWith($a, $b), stringEndsWith($a, $b))
-  => (a -> (b -> (flag -> list(isStringEqual($a, $b, true), isStringGreater($a, $b, false), and(or(and($flag, stringContains($a, $b, true)), not($flag)), or(and($flag, stringContains($a, $b, true)), stringContains($a, $b, false))), stringStartsWith($a, $b, false), stringEndsWith($a, $b, false)))))
+  => (a -> (b -> (flag -> list(isStringEqual($a, $b, true), isStringGreater($a, $b, false), or(and($flag, stringContains($a, $b, true)), and(not($flag), stringContains($a, $b, false))), stringStartsWith($a, $b, false), stringEndsWith($a, $b, false)))))
   secured: 0 of 0
 
 # Comparison of numbers and dates

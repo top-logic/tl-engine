@@ -401,6 +401,10 @@ public record KBQuery(TableInstances instances, SetExpression query, List<Compil
 			} catch (CompiledValue.IncompatibleTypes ex) {
 				// Could not be resolved to valid expression. Store for later in memory evaluation.
 				deferredFilterParts.add(part);
+				Expression preselection = part.buildPreselection(definitions);
+				if (preselection != null) {
+					query = ExpressionFactory.filter(query, preselection);
+				}
 			}
 		}
 

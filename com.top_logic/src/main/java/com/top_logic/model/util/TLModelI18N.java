@@ -38,7 +38,7 @@ import com.top_logic.util.Resources;
 public class TLModelI18N {
 
 	/** Separator of the labels in {@link #getCommonI18NKey(Collection)}. */
-	public static final String LABEL_SEPARATOR = " / ";
+	public static final String LABEL_SEPARATOR = " | ";
 
 	/**
 	 * Get the internationalized name of the given {@link TLStructuredTypePart} using

@@ -18,9 +18,11 @@ import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.mode.HideActiveIfNot;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.view.command.WithResultActions;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.Continuation;
+import com.top_logic.layout.view.command.RetractableFailures;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.model.search.expr.config.ScriptParser;
 import com.top_logic.model.search.expr.config.ScriptSyntaxException;
@@ -49,6 +51,11 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * The changes are committed with the configured commit message, by default with a message naming
  * the executed script.
+ * </p>
+ *
+ * <p>
+ * Each evaluation takes back the message about a failed one of the same panel, so that the message
+ * does not stand next to the result of another script.
  * </p>
  *
  * @implNote The source is parsed per invocation by the {@link ScriptParser}, since it
@@ -93,15 +100,28 @@ public class EvaluateDynamicScriptAction extends AbstractScriptAction {
 
 	@Override
 	public void execute(ReactContext context, ActionArguments arguments, Continuation continuation) {
+		RetractableFailures failures = RetractableFailures.of(context);
+		if (failures != null) {
+			failures.retract();
+		}
+		Object result;
+		try {
+			result = evaluate(arguments);
+		} catch (RuntimeException ex) {
+			throw failures == null ? ex : CommandErrors.correctable(ex, failures);
+		}
+		continuation.resume(result);
+	}
+
+	private Object evaluate(ActionArguments arguments) {
 		Object input = arguments.value();
 		String source = input == null ? "" : input.toString();
 		if (source.isBlank()) {
-			continuation.resume(Collections.emptyList());
-			return;
+			return Collections.emptyList();
 		}
 		List<String> names = arguments.names();
 		QueryExecutor script = QueryExecutor.compile(parse(source), names);
-		continuation.resume(evaluate(() -> script.execute(arguments.values(names).toArray()), source));
+		return evaluate(() -> script.execute(arguments.values(names).toArray()), source);
 	}
 
 	private Expr parse(String source) {

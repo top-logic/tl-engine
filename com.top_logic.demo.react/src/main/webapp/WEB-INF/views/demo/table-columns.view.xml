@@ -1167,7 +1167,10 @@
 									types="tl.accounts:Person,tl.accounts:Group"
 								>
 									<columns>
-										<column attribute="name"/>
+										<column
+											attribute="name"
+											width="220"
+										/>
 										<column attribute="firstName"/>
 										<column attribute="lastName"/>
 									</columns>

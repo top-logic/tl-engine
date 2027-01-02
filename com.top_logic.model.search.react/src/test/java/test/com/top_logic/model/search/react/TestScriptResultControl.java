@@ -6,6 +6,7 @@
 package test.com.top_logic.model.search.react;
 
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
 
@@ -13,7 +14,9 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.I18NConstants;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -27,10 +30,12 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.react.ScriptResultControl;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.table.ColumnOption;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
+import com.top_logic.util.Resources;
 
 /**
  * Tests the columns of the table a {@link ScriptResultControl} shows for a result: the type of the
@@ -42,9 +47,12 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 
 	private static final String MEMO = "TestScriptActions:Memo";
 
+	/** A type with an attribute {@link #SUBJECT} that has a label of its own. */
+	private static final String LETTER = "TestScriptActions:Letter";
+
 	private static final String NAME = "name";
 
-	/** An attribute of a {@link #MEMO} only. */
+	/** An attribute of a {@link #MEMO} and of a {@link #LETTER}. */
 	private static final String SUBJECT = "subject";
 
 	private static final String RESULT = ScriptResultControl.RESULT_COLUMN;
@@ -97,6 +105,31 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 
 		assertEquals(List.of(NAME, SUBJECT), shown(view));
 		assertEquals(List.of(), offered(view));
+	}
+
+	/**
+	 * A column showing different attributes of the types of the result is labelled by all their
+	 * labels, whether the result consists of objects only or not.
+	 */
+	public void testLabelOfAttributesOfTwoTypes() {
+		TLObject letter = newObject(LETTER, "letter");
+		String memoLabel = text(TLModelI18N.getI18NKey(_memo.tType().getPart(SUBJECT)));
+		String letterLabel = text(I18NConstants.SUBSESSION_LOAD);
+
+		assertEquals(memoLabel + TLModelI18N.LABEL_SEPARATOR + letterLabel,
+			label(show(List.of(_memo, letter)), SUBJECT));
+		assertEquals(letterLabel + TLModelI18N.LABEL_SEPARATOR + memoLabel,
+			label(show(List.of("text", letter, _memo)), SUBJECT));
+		assertEquals(memoLabel, label(show(List.of(_memo, _item)), SUBJECT));
+		assertEquals(letterLabel, label(show(List.of(letter)), SUBJECT));
+	}
+
+	private static String label(TableView<?> view, String column) {
+		return text(view.column(column).label());
+	}
+
+	private static String text(ResKey label) {
+		return Resources.getInstance(Locale.ENGLISH).getString(label);
 	}
 
 	/**

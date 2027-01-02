@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
@@ -31,7 +32,6 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
-import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.filter.TextColumnFilter;
@@ -164,9 +164,10 @@ public class ScriptResultControl extends ReactPanelControl {
 		if (hasSeveralTypes(elements)) {
 			columns.add(resultColumn(ColumnProviderService::label));
 		}
+		Set<TLStructuredType> types = objectTypes(elements);
 		for (TLStructuredTypePart part : parts.values()) {
 			String name = part.getName();
-			columns.add(columnService.createColumn(name, TLModelNamingConvention.getTypePartLabelKey(part),
+			columns.add(columnService.createColumn(name, ColumnDeclarations.attributeLabel(types, name),
 				ColumnType.of(part), row -> ColumnProviderService.attributeValue(row, name)));
 		}
 		ListRowSource<Object> source = new ListRowSource<>(elements, columns);
@@ -208,8 +209,9 @@ public class ScriptResultControl extends ReactPanelControl {
 
 		List<Column<ScriptResultRow, ?>> columns = new ArrayList<>();
 		columns.add(resultColumn(row -> ColumnProviderService.label(row.value())));
+		Set<TLStructuredType> types = objectTypes(elements);
 		for (TLStructuredTypePart part : attributeUnion(elements).values()) {
-			columns.add(attributeColumn(part));
+			columns.add(attributeColumn(part, ColumnDeclarations.attributeLabel(types, part.getName())));
 		}
 
 		ListRowSource<ScriptResultRow> source =
@@ -288,12 +290,12 @@ public class ScriptResultControl extends ReactPanelControl {
 	 * after every value. An attribute showing {@link ColumnProviderService#isComputedContent(ColumnType)
 	 * content computed per element} is neither sorted, filtered, searched nor grouped by.
 	 */
-	private static Column<ScriptResultRow, Object> attributeColumn(TLStructuredTypePart part) {
+	private static Column<ScriptResultRow, Object> attributeColumn(TLStructuredTypePart part, ResKey label) {
 		String name = part.getName();
 		ColumnType type = ColumnType.of(part);
 		DefaultColumn.Builder<ScriptResultRow, Object> builder = DefaultColumn
 			.<ScriptResultRow, Object> builder(name, row -> ColumnProviderService.attributeValue(row.value(), name))
-			.label(TLModelNamingConvention.getTypePartLabelKey(part))
+			.label(label)
 			.renderer(value -> ColumnProviderService.displayContent(type, value))
 			.rowRenderer((row, value) -> ColumnProviderService.displayContent(type, owner(row), value));
 		if (ColumnProviderService.getInstance().isComputedContent(type)) {

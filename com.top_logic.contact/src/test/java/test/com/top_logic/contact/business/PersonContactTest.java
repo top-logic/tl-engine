@@ -14,7 +14,6 @@ import test.com.top_logic.knowledge.KBSetup;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.contact.business.ContactFactory;
 import com.top_logic.contact.business.PersonContact;
-import com.top_logic.contact.filter.PersonContactFilter;
 import com.top_logic.contact.layout.ContactResourceProvider;
 import com.top_logic.element.model.storage.ComputedAttributeChecks;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -39,10 +38,6 @@ public class PersonContactTest extends BasicTestCase {
 		assertEquals(1, ComputedAttributeChecks.checkEmptyForOtherImplementation("Contacts"));
         KnowledgeBase theBase = thePerson.tKnowledgeBase();
         theBase.commit();
-        
-        PersonContactFilter pfc = new PersonContactFilter();
-        assertTrue (pfc.accept(thePerson));
-        assertFalse(pfc.accept(theFac)   );
         
 		ContactResourceProvider clr = TypedConfigUtil.newConfiguredInstance(ContactResourceProvider.class);
 		assertTrue(clr.getLabel(thePerson).startsWith("Prof.Dr. Herberger"));

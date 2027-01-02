@@ -7,10 +7,8 @@ package test.com.top_logic.element.core;
 
 import static com.top_logic.model.util.TLModelUtil.*;
 
-import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Set;
 
 import junit.framework.Assert;
 import junit.framework.Test;
@@ -21,9 +19,8 @@ import test.com.top_logic.element.util.ElementWebTestSetup;
 
 import com.top_logic.basic.col.Filter;
 import com.top_logic.basic.col.filter.FilterFactory;
-import com.top_logic.element.core.TLElementFilter;
 import com.top_logic.element.core.TraversalFactory;
-import com.top_logic.element.core.util.ElementTypeFilter;
+import com.top_logic.element.core.util.AllElementVisitor;
 import com.top_logic.element.core.util.FilteredVisitor;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.element.structured.StructuredElementFactory;
@@ -47,54 +44,6 @@ public class TestFilters extends BasicTestCase {
         super(aName);
     }
 
-    public void testTLElementFilter() throws Exception {
-        StructuredElement theRoot   = this.getStructure();
-        StructuredElement         theChild  = theRoot.getChildren(null).get(0);
-        TLElementFilter   theFilter = new TLElementFilter(theChild);
-
-        Assert.assertNotNull("Unable to get filter for test!", theFilter);
-
-        Assert.assertFalse("null value has been accepted by TLElementFilter!", theFilter.accept(null));
-        Assert.assertFalse("No value has been accepted by TLElementFilter!", theFilter.accept("HELLO"));
-        Assert.assertFalse("Root element is accepted by TLElementFilter!", theFilter.accept(theRoot));
-        Assert.assertTrue("Starting point for filter is not accepted by TLElementFilter!", theFilter.accept(theChild));
-
-        Collection theList = theFilter.getElementList();
-
-        Assert.assertNotNull("No list available from getElementList!", theList);
-
-        try {
-            theList.add(theFilter.toString());
-
-            Assert.fail("GetElementList returned a modifyable list");
-        }
-        catch (Exception ex) {
-            // expected
-        }
-    }
-
-    @SuppressWarnings("unused")
-	public void testElementTypeFilter() throws Exception {
-        try {
-			new ElementTypeFilter((Set<String>) null);
-            Assert.fail("Can initialize ElementTypeFilter with null");
-        }
-        catch (IllegalArgumentException ex) {
-            // expected
-        }
-
-        StructuredElement theRoot   = this.getStructure();
-        StructuredElement         theChild  = theRoot.getChildren(null).get(0);
-		ElementTypeFilter theFilter = new ElementTypeFilter(localNames(theRoot.getChildrenTypes()));
-
-        Assert.assertNotNull("Unable to get filter for test!", theFilter);
-
-        Assert.assertFalse("null value has been accepted by TLElementFilter!", theFilter.accept(null));
-        Assert.assertFalse("No value has been accepted by TLElementFilter!", theFilter.accept("HELLO"));
-        Assert.assertFalse("Root element is accepted by TLElementFilter!", theFilter.accept(theRoot));
-        Assert.assertTrue("Starting point for filter is not accepted by TLElementFilter!", theFilter.accept(theChild));
-    }
-
     /**
      * Test the {@link FilteredVisitor}
      */
@@ -107,7 +56,9 @@ public class TestFilters extends BasicTestCase {
 
         StructuredElement theRoot    = this.getStructure();
         StructuredElement         theChild   = theRoot.getChildren(null).get(0);
-        TLElementFilter   theFilter  = new TLElementFilter(theChild);
+		AllElementVisitor descendants = new AllElementVisitor();
+		TraversalFactory.traverse(theChild, descendants, TraversalFactory.DEPTH_FIRST);
+		Filter<Object> theFilter = descendants.getList()::contains;
         FilteredVisitor   theVisitor = new FilteredVisitor(theFilter);
 
         assertTrue("Failed to traverse " + theRoot, 

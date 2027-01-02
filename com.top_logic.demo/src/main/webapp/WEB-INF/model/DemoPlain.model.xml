@@ -172,9 +172,16 @@
 							type="DemoTypes:DemoTypes.All"
 						>
 							<annotations>
-								<constraint>
-									<config-reference name="HasEvenNumberInName"/>
-								</constraint>
+								<options>
+									<options-by-expression>
+										<function><![CDATA[// All objects with an even number in their name
+x -> {
+    even = regex("[02468]([^0-9]|$)");
+    all(`DemoTypes:DemoTypes.All`)
+        .filter(o -> $even.regexSearch($o.get(`DemoTypes:DemoTypes.All#name`)))
+}]]></function>
+									</options-by-expression>
+								</options>
 							</annotations>
 						</reference>
 						<property name="long"
@@ -233,9 +240,9 @@
 							type="DemoPlain.All"
 						>
 							<annotations>
-								<constraint>
-									<config-reference name="IsAssignable"/>
-								</constraint>
+								<options>
+									<options-by-expression function="x -> all(`DemoPlain:DemoPlain.All`).filter(o -> $o.get(`DemoTypes:DemoTypes.C.All#isAssignable`))"/>
+								</options>
 							</annotations>
 						</reference>
 						<reference name="untypedWrapper"

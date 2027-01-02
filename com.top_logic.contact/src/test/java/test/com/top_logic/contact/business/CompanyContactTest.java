@@ -19,7 +19,6 @@ import com.top_logic.contact.business.AddressHolder;
 import com.top_logic.contact.business.CompanyContact;
 import com.top_logic.contact.business.ContactFactory;
 import com.top_logic.contact.business.PersonContact;
-import com.top_logic.contact.filter.CompanyContactFilter;
 import com.top_logic.contact.layout.ContactResourceProvider;
 import com.top_logic.knowledge.service.KnowledgeBase;
 
@@ -59,10 +58,6 @@ public class CompanyContactTest extends BasicTestCase {
             
             assertTrue(theBase.commit());
 
-            CompanyContactFilter ccf = new CompanyContactFilter();
-            assertTrue (ccf.accept(newCompany));
-            assertFalse(ccf.accept(theFac)   );
-     
             ContactResourceProvider clr = newContactResourceProvider();
             assertTrue(clr.getLabel(newCompany).startsWith("BOS GmbH"));
      

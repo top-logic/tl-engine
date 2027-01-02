@@ -14,7 +14,6 @@ import com.top_logic.element.meta.AttributeUpdate.StoreAlgorithm;
 import com.top_logic.element.meta.AttributeUpdate.UpdateCheck;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
-import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.model.form.EditContextBase;
 
@@ -74,14 +73,5 @@ public interface EditContext extends EditContextBase {
 	 */
 	@FrameworkInternal
 	void setStoreAlgorithm(StoreAlgorithm storeAlgorithm);
-
-	/**
-	 * {@link AttributedValueFilter} relevant for the current context.
-	 */
-	@FrameworkInternal
-	@Deprecated
-	default AttributedValueFilter getFilter() {
-		return null;
-	}
 
 }

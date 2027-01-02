@@ -58,15 +58,6 @@
 			<instance report-lock-owner-details="true" />
 		</config>
 
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.FilterFactory">
-			<instance>
-				<filters>
-					<filter name="ChildOfDependency1" impl="com.top_logic.demo.model.types.util.ChildOfDependency1Filter"/>
-					<filter name="HasEvenNumberInName" impl="com.top_logic.demo.model.types.util.HasEvenNumberFilter"/>
-				</filters>
-			</instance>
-		</config>
-	
 		<config service-class="com.top_logic.tool.export.ExportQueueManager">
 			<instance class="com.top_logic.tool.export.ExportQueueManager"
 				activated="true"

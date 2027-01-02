@@ -24,8 +24,6 @@ import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.constraints.GenericMandatoryConstraint;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.model.utility.DiscoverableOptions;
-import com.top_logic.layout.form.model.utility.LazyListOptionModel;
-import com.top_logic.layout.form.model.utility.ListOptionModel;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.selection.SelectDialogConfig;
 import com.top_logic.layout.form.selection.SelectDialogProvider;
@@ -110,7 +108,7 @@ public class ComplexFieldProvider extends AbstractSelectFieldProvider
 			options = getConfig().getOptionProvider().getOptions(editContext);
 			comparator = null;
 		}
-		options = filterOptions(options, editContext);
+		options = DiscoverableOptions.discoverable(options);
 		SelectField selectField =
 			newSelectField(fieldName, options, editContext.isMultiple(), false, isSearch, isMandatory,
 				mandatoryChecker,
@@ -139,22 +137,6 @@ public class ComplexFieldProvider extends AbstractSelectFieldProvider
 			selectField.setSelectDialogProvider(_selectDialog);
 		}
 		return selectField;
-	}
-
-	private OptionModel<?> filterOptions(OptionModel<?> options, EditContext editContext) {
-		if (!(options instanceof ListOptionModel)) {
-			return DiscoverableOptions.discoverable(options);
-		}
-		ListOptionModel<?> baseListModel = (ListOptionModel<?>) options;
-		return new LazyListOptionModel<Object>(
-			() -> AttributeOperations.adjustOptions(editContext, baseListModel.getBaseModel())) {
-
-			@Override
-			public void resetBaseModel() {
-				super.resetBaseModel();
-				baseListModel.resetBaseModel();
-			}
-		};
 	}
 
 }

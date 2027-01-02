@@ -143,9 +143,9 @@
 							type="Contacts:Contact.Company"
 						>
 							<annotations>
-								<constraint>
-									<config-reference name="CompanyContact"/>
-								</constraint>
+								<options>
+									<options-by-expression function="x -> all(`Contacts:CompanyContact`)"/>
+								</options>
 							</annotations>
 						</reference>
 						<reference name="lead"
@@ -153,9 +153,9 @@
 							type="Contacts:Contact.Person"
 						>
 							<annotations>
-								<constraint>
-									<config-reference name="PersonContact"/>
-								</constraint>
+								<options>
+									<options-by-expression function="x -> all(`Contacts:PersonContact`)"/>
+								</options>
 							</annotations>
 						</reference>
 					</attributes>
@@ -176,9 +176,9 @@
 							type="Contacts:Contact.Person"
 						>
 							<annotations>
-								<constraint>
-									<config-reference name="PersonContact"/>
-								</constraint>
+								<options>
+									<options-by-expression function="x -> all(`Contacts:PersonContact`)"/>
+								</options>
 							</annotations>
 						</reference>
 					</attributes>

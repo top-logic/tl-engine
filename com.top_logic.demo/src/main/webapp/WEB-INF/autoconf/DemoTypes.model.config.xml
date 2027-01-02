@@ -51,17 +51,6 @@
 			</instance>
 		</config>
         
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.FilterFactory">
-			<instance>
-				<filters>
-					<filter name="IsAssignable">
-						<filter-by-expression
-							predicate="self -> value -> $value.get(`DemoTypes:DemoTypes.C.All#isAssignable`)"/>
-					</filter>
-				</filters>
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.tool.boundsec.SecurityObjectProviderManager">
 			<instance>
 				<providers>

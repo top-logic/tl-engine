@@ -14,7 +14,6 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ModelCategory;
 import com.top_logic.dob.ex.NoSuchAttributeException;
-import com.top_logic.element.meta.kbbased.filtergen.FilterFactory;
 import com.top_logic.element.meta.kbbased.filtergen.GeneratorFactory;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -33,7 +32,6 @@ import com.top_logic.model.TLStructuredTypePart;
 @ServiceDependencies({
 	AttributeSettings.Module.class,
 	PersistencyLayer.Module.class, 
-	FilterFactory.Module.class,
 	GeneratorFactory.Module.class})
 @Label("Model attribute factory")
 @ServiceCategory.Of(ModelCategory.class)

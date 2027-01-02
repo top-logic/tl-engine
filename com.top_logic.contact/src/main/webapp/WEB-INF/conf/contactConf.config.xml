@@ -37,17 +37,6 @@
             </instance>
         </config>
 		
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.FilterFactory">
-			<instance>
-				<filters>
-					<filter name="Supplier" impl="com.top_logic.contact.filter.SupplierFilter"/>
-					<filter name="Client" impl="com.top_logic.contact.filter.ClientFilter"/>
-					<filter name="PersonContact" impl="com.top_logic.contact.filter.PersonContactFilter"/>
-					<filter name="CompanyContact" impl="com.top_logic.contact.filter.CompanyContactFilter"/>
-				</filters>
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.basic.util.ResourcesModule">
 			<instance>
 				<bundles>

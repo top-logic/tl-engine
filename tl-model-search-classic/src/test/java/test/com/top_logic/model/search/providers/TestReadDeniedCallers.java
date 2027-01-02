@@ -5,7 +5,6 @@
  */
 package test.com.top_logic.model.search.providers;
 
-import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -24,7 +23,6 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.dob.identifier.ObjectKey;
-import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KBUtils;
@@ -49,7 +47,6 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.providers.ColorByExpression;
 import com.top_logic.model.search.providers.DownloadNameByExpression;
 import com.top_logic.model.search.providers.ExecutabilityByExpression;
-import com.top_logic.model.search.providers.FilterByExpression;
 import com.top_logic.model.search.providers.IconProviderByExpression;
 import com.top_logic.model.search.providers.LabelByExpression;
 import com.top_logic.model.search.providers.ListModelByExpression;
@@ -172,13 +169,6 @@ public class TestReadDeniedCallers extends AbstractSearchExpressionTest {
 		becomeUser(_user);
 		ScriptedFilter filter = create(ScriptedFilter.class, "predicate", "p -> " + CONFIDENTIAL + " == null");
 		assertFalse(filter.accept(_p));
-	}
-
-	public void testFilterByExpressionDeniedRejects() throws Exception {
-		becomeUser(_user);
-		FilterByExpression filter =
-			create(FilterByExpression.class, "predicate", "o -> p -> " + CONFIDENTIAL + " == null");
-		assertFalse(filter.accept(_p, editContextWithoutOverlay()));
 	}
 
 	public void testModeSelectorDeniedHides() throws Exception {
@@ -308,14 +298,6 @@ public class TestReadDeniedCallers extends AbstractSearchExpressionTest {
 		Expr expr = parse(script);
 		TypedConfigUtil.setProperty(config, property, expr);
 		return TypedConfigUtil.createInstance(config);
-	}
-
-	/**
-	 * An {@link EditContext} that has no overlay; the tested filter uses no other of its methods.
-	 */
-	private static EditContext editContextWithoutOverlay() {
-		return (EditContext) Proxy.newProxyInstance(TestReadDeniedCallers.class.getClassLoader(),
-			new Class<?>[] { EditContext.class }, (proxy, method, args) -> null);
 	}
 
 	public static Test suite() {

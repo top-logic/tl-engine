@@ -108,15 +108,6 @@
 			/>
 		</config>
 	
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.FilterFactory">
-			<instance class="com.top_logic.element.meta.kbbased.filtergen.FilterFactory">
-				<filters>
-					<filter name="Mandator" impl="com.top_logic.element.structured.util.MandatorFilter"/>
-					<filter name="CurrentAttributedDocument" impl="com.top_logic.element.meta.kbbased.filtergen.CurrentAttributedDocumentFilter"/>
-				</filters>
-			</instance>
-		</config>
-	
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
 			<instance>
 				<modules>

@@ -268,9 +268,9 @@
 					type="Contact.Company"
 				>
 					<annotations>
-						<constraint>
-							<config-reference name="CompanyContact"/>
-						</constraint>
+						<options>
+							<options-by-expression function="x -> all(`Contacts:CompanyContact`)"/>
+						</options>
 						<sort-order value="240.0"/>
 						<delete-protected/>
 					</annotations>

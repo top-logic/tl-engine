@@ -633,11 +633,17 @@
 					type="DemoTypes.All"
 				>
 					<annotations>
-						<constraint>
-							<config-reference name="HasEvenNumberInName"/>
-						</constraint>
 						<options>
-							<config-reference name="Siblings"/>
+							<options-by-expression>
+								<function><![CDATA[// All siblings with an even number in their name
+x -> {
+    even = regex("[02468]([^0-9]|$)");
+    $x.get(`tl.element:StructuredElement#parent`)
+        .get(`tl.element:StructuredElementContainer#children`)
+        .filter(s -> $s != $x)
+        .filter(s -> $even.regexSearch($s.get(`DemoTypes:DemoTypes.All#name`)))
+}]]></function>
+							</options-by-expression>
 						</options>
 					</annotations>
 				</reference>
@@ -849,9 +855,9 @@
 					type="C"
 				>
 					<annotations>
-						<constraint>
-							<config-reference name="IsAssignable"/>
-						</constraint>
+						<options>
+							<options-by-expression function="x -> all(`DemoTypes:C`).filter(o -> $o.get(`DemoTypes:DemoTypes.C.All#isAssignable`))"/>
+						</options>
 					</annotations>
 				</reference>
 				<reference name="typedWrapperGenerated"
@@ -910,9 +916,16 @@
 					type="C"
 				>
 					<annotations>
-						<constraint>
-							<config-reference name="ChildOfDependency1"/>
-						</constraint>
+						<options>
+							<options-by-expression>
+								<function><![CDATA[// All objects of type C at or below the object selected in dependency1
+x -> {
+    ancestor = $x.get(`DemoTypes:DemoTypes.A#dependency1`);
+    all(`DemoTypes:C`)
+        .filter(c -> $c.recursion(n -> $n.get(`tl.element:StructuredElement#parent`)).containsElement($ancestor))
+}]]></function>
+							</options-by-expression>
+						</options>
 						<reference-display value="drop-down"/>
 					</annotations>
 				</reference>
@@ -2067,9 +2080,9 @@
 					type="C"
 				>
 					<annotations>
-						<constraint>
-							<config-reference name="IsAssignable"/>
-						</constraint>
+						<options>
+							<options-by-expression function="x -> all(`DemoTypes:C`).filter(o -> $o.get(`DemoTypes:DemoTypes.C.All#isAssignable`))"/>
+						</options>
 						<storage-algorithm>
 							<query expr="x -> $x.container().get(`DemoTypes:DemoTypes.A#typedWrapperFiltered`)"/>
 						</storage-algorithm>

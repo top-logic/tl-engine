@@ -48,6 +48,8 @@ import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.model.SelectFieldUtils;
+import com.top_logic.layout.form.model.utility.DefaultListOptionModel;
+import com.top_logic.layout.form.model.utility.DiscoverableOptions;
 import com.top_logic.layout.form.model.utility.ListOptionModel;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.model.utility.OptionModel;
@@ -201,13 +203,11 @@ public class TestClassicDiscoverForm extends BasicTestCase {
 	}
 
 	/**
-	 * Options adjusted to an attribute (e.g. those of a configured option provider) are restricted
-	 * to the discoverable objects.
+	 * The options of a configured option provider are restricted to the discoverable objects.
 	 */
-	public void testAdjustedOptionsOnlyDiscoverable() {
-		List<?> options = asUser(() -> AttributeOperations.adjustOptions(
-			SimpleEditContext.createContext(_holder, part(TARGETS)),
-			List.of(_own, _hidden, _hiddenStored, "text")));
+	public void testProvidedOptionsOnlyDiscoverable() {
+		List<?> options = asUser(() -> ((ListOptionModel<?>) DiscoverableOptions.discoverable(
+			new DefaultListOptionModel<>(List.of(_own, _hidden, _hiddenStored, "text")))).getBaseModel());
 		assertEquals(List.of(_own, "text"), options);
 	}
 

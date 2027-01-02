@@ -7,8 +7,7 @@ package com.top_logic.element.core.util;
 
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.TLID;
-import com.top_logic.element.meta.form.EditContext;
-import com.top_logic.element.meta.kbbased.filtergen.ContextFreeAttributeValueFilter;
+import com.top_logic.basic.col.Filter;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.knowledge.service.KBUtils;
 
@@ -19,7 +18,7 @@ import com.top_logic.knowledge.service.KBUtils;
  * @author     <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
 @Deprecated
-public class TLElementIDFilter extends ContextFreeAttributeValueFilter {
+public class TLElementIDFilter implements Filter<Object> {
 
     /** The ID of the element to be found. */
 	private TLID id;
@@ -49,8 +48,6 @@ public class TLElementIDFilter extends ContextFreeAttributeValueFilter {
     }
 
     /**
-     * @see com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter#accept(Object, EditContext)
-     * 
      * @throws    ClassCastException    If given object is not a {@link StructuredElement}.
      */
     @Override

@@ -1,0 +1,15 @@
+<model>
+	<module name="com.top_logic.contact.business.TestContactOptions">
+		<class name="OtherCompany">
+			<generalizations>
+				<generalization type="Contacts:Contact.Company"/>
+			</generalizations>
+		</class>
+
+		<class name="OtherPerson">
+			<generalizations>
+				<generalization type="Contacts:Contact.Person"/>
+			</generalizations>
+		</class>
+	</module>
+</model>

@@ -358,11 +358,6 @@
 				<value-factory class="com.top_logic.element.meta.kbbased.TLOptionsFactory" />
 			</storage>
 		</mo_attribute>
-		<mo_attribute class="com.top_logic.dob.attr.ComputedMOAttribute" att_name="constraint" att_type="Void"  mandatory="false">
-			<storage class="com.top_logic.dob.attr.storage.CachedComputedAttributeStorage">
-				<value-factory class="com.top_logic.element.meta.kbbased.TLConstraintFactory" />
-			</storage>
-		</mo_attribute>
 		<mo_attribute class="com.top_logic.dob.attr.ComputedMOAttribute" att_name="validityCheck" att_type="Void"  mandatory="false">
 			<storage class="com.top_logic.dob.attr.storage.CachedComputedAttributeStorage">
 				<value-factory class="com.top_logic.element.meta.kbbased.TLValidityCheckFactory" />

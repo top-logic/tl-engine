@@ -28,9 +28,9 @@
 							type="Contacts:Contact.Person"
 						>
 							<annotations>
-								<constraint>
-									<config-reference name="PersonContact"/>
-								</constraint>
+								<options>
+									<options-by-expression function="x -> all(`Contacts:PersonContact`)"/>
+								</options>
 							</annotations>
 						</reference>
 						<reference name="personList"
@@ -44,9 +44,9 @@
 							type="Contacts:Contact.Person"
 						>
 							<annotations>
-								<constraint>
-									<config-reference name="PersonContact"/>
-								</constraint>
+								<options>
+									<options-by-expression function="x -> all(`Contacts:PersonContact`)"/>
+								</options>
 							</annotations>
 						</reference>
 						<reference name="securityA"

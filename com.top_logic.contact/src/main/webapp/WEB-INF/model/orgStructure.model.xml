@@ -63,9 +63,6 @@
 							type="Contacts:PersonContact"
 						>
 							<annotations>
-								<constraint>
-									<config-reference name="PersonContact"/>
-								</constraint>
 								<sort-order value="20.0"/>
 								<delete-protected/>
 							</annotations>
@@ -76,9 +73,6 @@
 							type="Contacts:PersonContact"
 						>
 							<annotations>
-								<constraint>
-									<config-reference name="PersonContact"/>
-								</constraint>
 								<sort-order value="21.0"/>
 								<delete-protected/>
 							</annotations>

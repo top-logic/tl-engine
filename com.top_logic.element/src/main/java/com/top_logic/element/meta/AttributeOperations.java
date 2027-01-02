@@ -21,17 +21,12 @@ import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.col.ConcatenatedClosableIterator;
 import com.top_logic.basic.col.EmptyClosableIterator;
-import com.top_logic.basic.col.Filter;
-import com.top_logic.basic.col.FilterUtil;
-import com.top_logic.basic.col.LazyListUnmodifyable;
-import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.basic.col.map.MultiMaps;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -46,16 +41,13 @@ import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.config.annotation.FolderType;
-import com.top_logic.element.config.annotation.TLConstraint;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.config.annotation.TLValidityCheck;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.kbbased.AttributeUtil;
 import com.top_logic.element.meta.kbbased.ConfiguredAttributeImpl;
-import com.top_logic.element.meta.kbbased.KBBasedMetaAttribute;
 import com.top_logic.element.meta.kbbased.PersistentObjectImpl;
 import com.top_logic.element.meta.kbbased.TLOptionsFactory;
-import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -81,7 +73,6 @@ import com.top_logic.knowledge.wrap.list.FastList;
 import com.top_logic.layout.form.model.utility.DefaultListOptionModel;
 import com.top_logic.layout.form.model.utility.DiscoverableOptions;
 import com.top_logic.layout.form.model.utility.LazyListOptionModel;
-import com.top_logic.layout.form.model.utility.ListOptionModel;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.ModelKind;
@@ -156,9 +147,6 @@ public class AttributeOperations {
 
 	/** @see #getOptions(TLStructuredTypePart) */
 	private static final String OPTIONS_ATTRIBUTE = "options";
-
-	/** See definition of {@link KBBasedMetaAttribute#OBJECT_NAME} in ElementMeta.xml */
-	private static final String CONSTRAINT_ATTRIBUTE = "constraint";
 
 	private static final StorageImplementation NO_STORAGE = new StorageImplementation() {
 
@@ -460,37 +448,6 @@ public class AttributeOperations {
 	}
 
 	/**
-	 * Adjusts the given options to the concrete attribute.
-	 *
-	 * <p>
-	 * The result contains only options the current user may discover, see
-	 * {@link DiscoverableOptions#discoverable(List)}.
-	 * </p>
-	 */
-	public static List<?> adjustOptions(EditContext editContext, List<?> allOptions) {
-
-		Filter<Object> filter = createOptionsFilter(editContext);
-		return DiscoverableOptions.discoverable(FilterUtil.filterList(filter, allOptions));
-	}
-
-	private static Filter<Object> createOptionsFilter(EditContext context) {
-		AttributedValueFilter filter = context.getFilter();
-		
-		if (filter == null) {
-			return FilterFactory.trueFilter();
-		}
-
-		return new Filter<>() {
-
-			@Override
-			public boolean accept(Object object) {
-				return filter.accept(object, context);
-			}
-
-		};
-	}
-
-	/**
 	 * Potential values that can be set in the given context.
 	 *
 	 * <p>
@@ -509,55 +466,20 @@ public class AttributeOperations {
 	}
 
 	private static OptionModel<?> allOptionsUnfiltered(EditContext editContext) {
-		Filter<Object> optionsFilter = createOptionsFilter(editContext);
 		Generator generator = editContext.getOptions();
 		if (generator == null) {
 			TLType type = editContext.getValueType();
 			if (type instanceof TLEnumeration) {
-				return createFilteredOptionModel(optionsFilter, ((TLEnumeration) type).getClassifiers());
+				return new DefaultListOptionModel<>(((TLEnumeration) type).getClassifiers());
 			} else if (type instanceof TLClass) {
-				return createLazyListOptionModel(optionsFilter, () -> allInstances((TLClass) type, TLObject.class));
+				return new LazyListOptionModel<>(() -> allInstances((TLClass) type, TLObject.class));
 			} else {
 				return new DefaultListOptionModel<>(Collections.emptyList());
 			}
 
 		} else {
-			OptionModel<?> optionModel = generator.generate(editContext);
-			if (optionModel instanceof ListOptionModel) {
-				if (FilterFactory.isTrue(optionsFilter)) {
-					return optionModel;
-				} else {
-					return createLazyListOptionModel(optionsFilter, () -> (List<?>) optionModel.getBaseModel());
-				}
-			} else {
-				return optionModel;
-			}
+			return generator.generate(editContext);
 		}
-	}
-
-	private static ListOptionModel<?> createLazyListOptionModel(Filter<Object> optionsFilter,
-			Supplier<List<?>> options) {
-		return new LazyListOptionModel<>(() -> FilterUtil.filterList(optionsFilter, options.get()));
-	}
-
-	private static ListOptionModel<?> createFilteredOptionModel(Filter<Object> optionsFilter, List<?> allOptions) {
-		List<?> options;
-		if (FilterFactory.isTrue(optionsFilter)) {
-			options = allOptions;
-		} else if (FilterFactory.isFalse(optionsFilter)) {
-			options = Collections.emptyList();
-		} else {
-			options = new LazyListUnmodifyable<>() {
-
-				@Override
-				protected List<?> initInstance() {
-					return FilterUtil.filterList(optionsFilter, allOptions);
-				}
-
-			};
-		}
-
-		return new DefaultListOptionModel<>(options);
 	}
 
 	/**
@@ -1724,15 +1646,6 @@ public class AttributeOperations {
 			}
 		}
 		return null;
-	}
-
-	/**
-	 * The configured constraint.
-	 * 
-	 * @see TLConstraint
-	 */
-	public static AttributedValueFilter getConstraint(TLStructuredTypePart attribute) {
-		return (AttributedValueFilter) attribute.tGetData(CONSTRAINT_ATTRIBUTE);
 	}
 
 	/**

@@ -11,7 +11,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.AttributeUpdate.StoreAlgorithm;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
-import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
@@ -175,11 +174,6 @@ public class SimpleEditContext implements EditContext {
 	@Override
 	public Generator getOptions() {
 		return AttributeOperations.getOptions(getAttribute());
-	}
-
-	@Override
-	public AttributedValueFilter getFilter() {
-		return AttributeOperations.getConstraint(getAttribute());
 	}
 
 	@Override

@@ -20,8 +20,6 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 /**
  * {@link Filter} that can be configured dynamically using {@link Expr TL-Script}.
  * 
- * @see FilterByExpression
- *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  *
  * @deprecated Configure the property with a TL-Script directly, e.g.

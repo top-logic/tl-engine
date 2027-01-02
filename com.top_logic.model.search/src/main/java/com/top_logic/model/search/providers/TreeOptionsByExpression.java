@@ -23,7 +23,6 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.element.meta.form.EditContext;
-import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.model.utility.TreeOptionModel;
@@ -253,7 +252,6 @@ public class TreeOptionsByExpression extends AbstractConfiguredInstance<TreeOpti
 
 			addConfiguredSelectionFilter(filters, getObject());
 			addInstanceFilter(filters, editContext);
-			addAttributeConstraintFilter(filters, editContext);
 
 			return FilterFactory.and(filters);
 		}
@@ -281,15 +279,6 @@ public class TreeOptionsByExpression extends AbstractConfiguredInstance<TreeOpti
 
 		private void addInstanceFilter(List<Filter<Object>> filters, EditContext context) {
 			filters.add(node -> TLModelUtil.isCompatibleInstance(context.getValueType(), node));
-		}
-
-		@SuppressWarnings("deprecation")
-		private void addAttributeConstraintFilter(List<Filter<Object>> filters, EditContext context) {
-			AttributedValueFilter filter = context.getFilter();
-
-			if (filter != null) {
-				filters.add(node -> filter.accept(node, context));
-			}
 		}
 
 		/**
